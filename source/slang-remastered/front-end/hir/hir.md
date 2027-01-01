@@ -36,13 +36,15 @@ The description of the declarations uses the following terms:
 - A declaration is _overloadable_ when several declarations of its content class can share a name in one scope.
   Functions, constructors and subscripts are overloadable.
 - A _nominal type declaration_ is a `struct` declaration or an `enum` declaration, and a _nominal type_ is the type that such a declaration declares.
+  The term is narrower here than in the specification, whose nominal types are the references to every type declaration, an interface among them: the front end needs a term for the types whose declarations and extensions state conformances.
   The content class `NominalType` contains the classes `Struct` and `Enum`, so that a rule about the bases, the conformances or the members of such a declaration is stated once for both.
 - The _conforming type_ of an interface is the parameter of the interface that stands for a type that conforms to it.
   The declarations of the interface describe that type, and the text of the interface names it `This`.
 - A _conformance_ is the statement, in a declaration, that a type conforms to an interface.
 - An _extension_ is a declaration that states conformances of a nominal type which another declaration declares.
-  The type that it _extends_ is [the fact of `ExtendedType`](#analyses) about it.
-- A _stated conformance_ of a nominal type is a conformance that a base states for the type: a base of the nominal type declaration, or a base of an extension of the type.
+  Its _extended type_ is [the fact of `ExtendedType`](#analyses) about it: the nominal type that its declaration names, in terms of the generic parameters of a generic extension.
+  An extension without generic parameters _extends_ its extended type alone, and a generic extension extends each type that its extended type is at some generic arguments.
+- A _stated conformance_ of a nominal type is a conformance that a base states for the type: a base of the nominal type declaration, or a base of an extension that [applies](../checker/checker.md#conformances-that-extensions-state) to the type.
   The _stating declaration_ of a stated conformance is the nominal type declaration or the extension that holds that base.
 - A _requirement_ of an interface is something that a type provides in order to conform to the interface.
   Each member that the interface declares is a requirement, and a type _satisfies_ a requirement with what it provides for it.
@@ -67,7 +69,7 @@ The description of the declarations uses the following terms:
 - An _implied conformance_ is the conformance of a nominal type to a base of an interface that the nominal type conforms to, when the nominal type has no stated conformance to that base.
   No declaration states an implied conformance, so its witness, an _implied witness_, is the conformance requirement of the base through the witness that the nominal type conforms to the interface: a path to a stated conformance of the nominal type, or another implied witness.
   The _root_ of an implied witness is the path to a stated conformance of the nominal type that such references lead back to, so an implied witness is no abstract witness.
-  The stating declaration of an implied conformance is that of the stated conformance at the root of its implied witness.
+  The stating declaration of the stated conformance at the root of an implied witness counts as the stating declaration of the implied conformance as well.
 - A _generic parameter_ is a parameter of a generic declaration, and is of one of two kinds:
   - A _declared parameter_, which the generic parameters clause declares: a type parameter, a value parameter or a pack parameter
   - The witness parameter of a constraint
@@ -142,7 +144,7 @@ Each base of the bases clause of a nominal type declaration or of an extension i
 For `struct S : I, J { var x: Int; }`, the member scope of `S` holds the bindings of two conformances, in the order of the bases, and then the binding of `x`.
 The binding of a conformance has no name either, and it names the term of its base as the node that it came from.
 The bases clause of an enum can also name the tag type of the enum, and the syntax of a base does not say which of the two it names, so the base that names the tag type has a binding of the class `Conformance` as well.
-[The analysis `ConformanceTarget`](../checker/checker.md#the-analysis-conformancetarget) tells it from a conformance, and the checker reports it, so such a binding has a proposition in every module that the checker reports no error for.
+[The analysis `ConformanceTarget`](../checker/checker.md#the-analysis-conformancetarget) tells it from a conformance, and the checker reports it, so in a module for which the checker reports no error, every binding of the class `Conformance` has a proposition.
 The member scope of an extension holds the bindings of its conformances before the bindings of the members that its body declares, as the member scope of a nominal type declaration does.
 
 The witness parameter of a constraint of a generic declaration has a binding of its own as well, whose content has the class `WitnessParam`.
@@ -234,6 +236,8 @@ A path has four forms:
   - `T.A.m`, through the conformance requirement of a base of the associated type `T.A`
   - `T.m`, through a witness that `T` conforms to a base of an interface: the conformance requirement of that base, through a witness that `T` conforms to the interface
 
+  For a witness that leads back to a conformance that an extension states, `appendValue` writes the reference to the extension in place of the conforming type, because the extended type is a fact and no part of the value.
+
 A path to a generic declaration without a `SpecializedValue` refers to the generic declaration itself, which is no type and no function.
 `getContentOfPath` gives the content that a path reaches: the content that the generic content wraps for a `SpecializedValue`, and the content of the declaration for any other path, which is the generic content when the declaration is generic.
 A member of a generic declaration is named through a `SpecializedValue`, as the field `Box<Int>.v` is, and `getStaticMemberRef` accepts no other base for such a member.
@@ -262,7 +266,7 @@ Either substitution can give the witness parameter of the root of the witness of
 A fact of `Satisfaction` states what a nominal type provides, and a table of values reads no facts, so the caller of a substitution passes a _requirement reducer_ (`RequirementReducer`), which says what a requirement is through a conformance.
 A reference through a chain of conformance requirements asks the reducer once for each step: for `T.A.B`, the substitution asks first for the witness that satisfies the conformance requirement of `A`, and then for `B` through that witness.
 A step for which the reducer gives the error value makes the whole reference the error value.
-What a nominal type provides for the conformance requirement of a base that it does not state is an implied witness, so the reducer can then give a `DynamicMemberRef` again.
+What a nominal type provides for the conformance requirement of a base to which the nominal type has no stated conformance is an implied witness, so the reducer can then give a `DynamicMemberRef` again.
 It gives the first witness of the nominal type that proves the proposition of the base at the generic arguments of the conformance: the reference to the requirement through the conformance, unless an earlier witness of the nominal type proves that proposition.
 A substitution into an implied witness asks the reducer in the same way, with the witness that the implied witness goes through at the new generic arguments.
 A substitution can also give the witness of a `DynamicMemberRef` another abstract witness.
@@ -445,8 +449,8 @@ There are six analyses at present:
 |                     | A conformance requirement                                                                            | The proposition that its base states, about the conforming type of its interface or about its associated type, or the error value when the checker has reported the base                                                                                                                                                                      |
 | `Initializer`       | A variable of any category, a parameter, or a variable without a category                            | The expression of the initial value of the variable or of the default value of the parameter, or nothing when it has none                                                                                                                                                                                                                     |
 | `Body`              | A callable                                                                                           | The `BlockStmt` of the body of the declaration, or nothing when it has none, or when the instance that the body works on has a type with an error, or is an instance of the conforming type of an interface                                                                                                                                   |
-| `ExtendedType`      | An extension                                                                                         | The nominal type that the extension extends, in terms of the generic parameters of a generic extension, or the error value when the checker has reported the extension                                                                                                                                                                        |
-| `ConformanceTarget` | A conformance                                                                                        | The proposition that the conformance states, or the error value when the checker has reported its base                                                                                                                                                                                                                                        |
+| `ExtendedType`      | An extension                                                                                         | The nominal type that the declaration of the extension names, in terms of the generic parameters of a generic extension, or the error value when the checker has reported the extension                                                                                                                                                       |
+| `ConformanceTarget` | A conformance                                                                                        | The proposition that the conformance states, or the error value when the checker has reported its base or, for a conformance that an extension states, the extended type of the extension                                                                                                                                                     |
 | `Satisfaction`      | A stated conformance of a nominal type or an implied conformance, and a requirement of its interface | What the conforming type provides for the requirement: the path to the function that satisfies a requirement that is a function, the type that satisfies an associated type, or the witness that satisfies a conformance requirement. The error value when the type provides nothing for it, or when the checker cannot judge whether it does |
 
 The function type of a function has one parameter for each parameter of the declaration, with the passing mode that the parameter states, and the type of each parameter is a fact of its own.
@@ -454,7 +458,7 @@ A function that states no result type has the tuple type without elements as its
 A constructor states no result type either, and the result type of its function type is the type of the instance that the constructor creates.
 A function that is a member of a nominal type, of an interface or of an extension, and that does not carry the modifier `static`, is _called on an instance_.
 Such a function takes the instance as the first parameter of its function type, with the mode `in`.
-The type of the instance of a function of a nominal type is the nominal type, the type of the instance of a function of an extension is the type that the extension extends, and the type of the instance of a function of an interface is the conforming type of the interface.
+The type of the instance of a function of a nominal type is the nominal type, the type of the instance of a function of an extension is the extended type of the extension, and the type of the instance of a function of an interface is the conforming type of the interface.
 `getInstanceSourceOfCallable` tells how a callable gets the instance that its body works on, and `getDeclaredParamsOfFuncType` gives the parameters of a function type that stand for the parameters of the declaration.
 
 `AnalysisTables`, which `slang-remastered-analyses.h` declares, holds the entries, and computes nothing: [the checker](../checker/checker.md#checking-declarations) runs each analysis and stores its result.
@@ -465,7 +469,7 @@ It does not check the body of a function of an interface that is called on an in
 
 The proposition that a conformance of a nominal type states holds the nominal type, and the interface that the base of the conformance names, at the generic arguments that the base gives it.
 For `struct Box<T> : I<T> {}`, the proposition is `Box<T> : I<T>`.
-For a conformance that an extension states, the nominal type is the type that the extension extends, so the proposition of the conformance of `extension<T> Box<T> : I<T> {}` is `Box<T> : I<T>` as well.
+For a conformance that an extension states, the nominal type is the extended type of the extension, so the proposition of the conformance of `extension<T> Box<T> : I<T> {}` is `Box<T> : I<T>` as well.
 
 `Satisfaction` is the one analysis with several facts about a declaration.
 It has one fact for each requirement of the interface in the proposition of a stated conformance of a nominal type, and none for a conformance whose fact of `ConformanceTarget` is the error value.

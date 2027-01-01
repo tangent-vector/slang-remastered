@@ -1953,7 +1953,7 @@ PreparedTerm Checker::prepareCallTerm(
                 break;
 
             // The call reaches each constructor through the type, so a constructor
-            // of a generic declaration is reached at the generic arguments of the
+            // of a generic nominal type is reached at the generic arguments of the
             // type.
             //
             List<const Value*> constructors;
@@ -2862,12 +2862,25 @@ void Checker::appendCalleesOfBestCandidates(
     // The relation "is applicable to the parameter types of" is transitive. A match
     // with types that themselves match a third list of types is a match with that
     // third list. A witness that the first match found is found again at the types of
-    // the third list: a witness parameter of the second candidate has a witness
-    // there, because the second candidate is applicable to those types, and a
-    // conformance of a nominal type states the same proposition at any generic
-    // arguments, which the search compares by identity. "Better" is the part of the
-    // relation that does not hold in both directions, which then has no cycle. A
-    // comparison that we cannot make drops no candidate, so it adds no cycle.
+    // the third list, whichever of three kinds it is:
+    //
+    // - A witness parameter of the second candidate has a witness there, because the
+    //   second candidate is applicable to those types.
+    // - A conformance that a nominal type declaration states holds at any generic
+    //   arguments: it states the same proposition at each, which the search compares by
+    //   identity.
+    // - A conformance that a generic extension states holds at the generic arguments
+    //   for which each constraint of the extension has a witness. The first match found
+    //   those witnesses, and this same argument finds each of them again.
+    //
+    // A search can also be unable to judge an extension at the types of the third list,
+    // as when the chain of extension applications passes its limit there. A diagnostic
+    // then reports what keeps the search from judging, and the comparison is one that
+    // we cannot make.
+    //
+    // "Better" is the part of the relation that does not hold in both directions, which
+    // then has no cycle. A comparison that we cannot make drops no candidate, so it
+    // adds no cycle.
     //
     // The argument rests on a parameter taking only an argument of exactly its own
     // type, and it has to be made again once the checker handles a conversion between

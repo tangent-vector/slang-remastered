@@ -27,6 +27,7 @@ It does not look at a `where` clause with any other proposition, or at a `where`
 
 The specification under `spec/` does not yet state the rules that the checker implements.
 Its passages about lookup, rates and modifiers describe the Slang project's language, and differ from what the checker does.
+It also uses the term _nominal type_ for a reference to any type declaration, where this document means a struct or an enum alone.
 Until the specification states the rules of the new language, this document and the schemas that it names are their only statement.
 
 ## Checking a Module
@@ -63,7 +64,7 @@ The walk creates six kinds of binding that no declaration node stands for, which
 - The binding of the self witness parameter of an interface, which is the second binding of that scope
 - The binding of a conformance requirement, for each base of an interface, in the member scope of the interface and before the bindings of the declarations of its body
 - The binding of a conformance requirement, for each base of an associated type of an interface, in the member scope of the interface and right after the binding of the associated type
-- The binding of a conformance, for each base of a nominal type declaration, in the member scope of the stating declaration and before the bindings of the declarations of its body
+- The binding of a conformance, for each base of a nominal type declaration or of an extension, in the member scope of the stating declaration and before the bindings of the declarations of its body
 
 `collectDeclarations` also takes the bindings of the modules that the module imports, and makes the member scope of the module import the member scope of each.
 
@@ -204,12 +205,15 @@ The following state of the checker is an exception to the second and the third r
 - While the checker states the proposition of an abstract witness or of an implied witness by a substitution, it holds that witness, so that a search among the witnesses of a type inside the substitution does not ask for the same proposition again.
 - While the checker looks for the first witness of a nominal type in the place of a witness that a substitution has built, it holds that witness, so that a substitution inside the search lets the same witness stand and does not start the search again.
 - While the checker [reduces a requirement through a conformance](#members-through-a-witness), it holds that reduction, so that it finds a reduction that needs itself, and it holds each reduction that it has reported, so that it reports the reduction once.
-- While the checker decides whether an extension applies to a type, it holds that [extension application](#conformances-that-extensions-state), so that a search inside the computation does not ask the same question again, and it holds each extension application that it has reported, so that it reports the application once.
-- While an extension application is in progress, the checker holds the answer to each extension application that has ended, so that it computes each answer once.
-  It also counts the extensions that a search has passed over, which tells it the answers that it may keep.
+- While an [extension application](#conformances-that-extensions-state) is in progress, the checker holds that application, so that a search inside it that asks for its answer does not begin it again, and it holds each extension application that has no answer because a diagnostic has reported it, so that it reports the application once.
+- While an extension application is in progress, the checker holds answers of extension applications that have ended, so that a chain of applications does not compute one answer many times.
+  With each answer, it holds how many of the applications in progress the answer depends on, and it drops the answer when one of those ends.
 
 An entry for a computation in progress says that a computation further up the chain of requests is in progress, as the state of a fact that is being computed does, and the checker removes the entry when that computation ends.
-The checker drops the answers to extension applications when no extension application is in progress, and keeps what it has reported for as long as it checks the module.
+The checker drops the answers of extension applications when no extension application is in progress, and keeps what it has reported for as long as it checks the module.
+
+One result of the checker does depend on the order of the runs: whether a fact and an extension application [need each other](#conformances-that-extensions-state).
+Another way of ordering the runs can give a program with such a pair another report, or none.
 A way of ordering the runs that sets a run aside and takes it up again would have to keep each entry with the chain of requests that it belongs to.
 
 ### The analysis `Signature`
@@ -289,11 +293,11 @@ A reference to a type alias is the type that the alias names, and a reference to
 The name `This` denotes the type that the innermost struct, enum, interface or extension around the term declares or extends, as the code of that declaration sees it.
 Inside a struct or an enum, that type is the [self reference](#generic-arguments) of the declaration: the type of its instances, at the generic parameters of a generic declaration.
 Inside an interface, it is the conforming type of the interface.
-Inside an extension, it is the type that the extension extends, which is the fact of [`ExtendedType`](#the-analysis-extendedtype) about the extension.
+Inside an extension, it is the extended type of the extension, which is the fact of [`ExtendedType`](#the-analysis-extendedtype) about the extension.
 No declaration declares that meaning, so [the lookup](#lookup) does not find it, and `findTypeThatNameThisDenotes` gives the name its meaning in a type term and in an expression.
 A declaration with the name `This` that stands inside that struct, enum, interface or extension takes the place of the meaning, and the lookup finds it: a member of the type, a generic parameter of a member, or a variable of a body.
 Outside a struct, an enum, an interface and an extension, the name has no meaning of its own.
-The terms that a declaration states before its body are outside it in this sense: its generic parameters clause, its bases clause, its `where` clauses, and the term of the type that an extension extends.
+The terms that a declaration states before its body are outside it in this sense: its generic parameters clause, its bases clause, its `where` clauses, and the term of the extended type of an extension.
 In the bases clause of `struct S : I<This> {}`, the name is therefore undefined, and in that of a struct inside another struct it denotes the outer struct.
 
 The type `T[N]` is the type of the arrays of `N` elements of the type `T`.
@@ -375,10 +379,12 @@ The source text does not write that witness: `specializeGenericAtArguments` find
 The proposition that needs a witness is the proposition of the witness parameter at the generic arguments of the declared parameters, and at the witnesses of the other constraints that it mentions.
 For `struct V<A : I>` and `func f<T : I, U : J<V<T>>>()`, the type `V<T>` in the second constraint holds the witness of the first.
 `specializeGenericAtArguments` therefore finds the witness of a constraint once it has found each witness that the constraint mentions, in whatever order the declaration states the constraints.
+A reference to a generic declaration at its own declared parameters is the exception: it is the self reference of the declaration, which a later paragraph of this section defines, and in which each witness parameter is its own argument.
+A search could give another witness there, because two constraints of one declaration can state one proposition, and the first witness of both is then the witness parameter of the first.
 `findWitness` finds a witness of a proposition as follows:
 
-- For a nominal type as the conforming type, the witness is the reference to the first conformance of the nominal type, in the order of its bases, that states the proposition at the generic arguments of the type.
-  When the nominal type states no such conformance, the witness is an implied witness that proves the proposition: the reference to the conformance requirement of a base of an interface through a witness that the nominal type conforms to that interface.
+- For a nominal type as the conforming type, the witness is the reference to the first stated conformance of the nominal type that states the proposition at the generic arguments of the type, in [the order of the stated conformances](#conformances-that-extensions-state): those of the nominal type declaration, and then those of the extensions that apply to the type.
+  When the nominal type has no such stated conformance, the witness is an implied witness that proves the proposition: the reference to the conformance requirement of a base of an interface through a witness that the nominal type conforms to that interface.
 - For a generic type parameter as the conforming type, the witness is the reference to the witness parameter of the constraint that the type parameter states after its name, when that constraint states the proposition.
 - For an associated type through an abstract witness as the conforming type, the witness is the reference, through that same witness, to the conformance requirement of the associated type whose proposition, at that witness, is the one that the search looks for.
 - For either of those two kinds of type, the witness can also be the reference to the witness parameter of a `where` clause that states the proposition, among the `where` clauses of the declarations around the term.
@@ -538,7 +544,7 @@ What `this` denotes in a body depends on the declaration:
 A body with an instance can name a field of the type of the instance by its name alone, unless its declaration is a member of an extension: such a body names the field through the instance, as in `this.x`.
 The body of a constructor returns nothing, because the instance is its result.
 The type of the instance of a function is the type of the first parameter of its function type, which `Signature` computes.
-A function that is not `static` and that is a member of an extension works on an instance of the type that the extension extends, and a constructor of an extension creates one.
+A function that is not `static` and that is a member of an extension works on an instance of the extended type of the extension, and a constructor of an extension creates one.
 When the fact of `ExtendedType` about the extension is the error value, that type is the error value in the function type, and the fact of `Body` about the function or the constructor has no body node.
 `Signature` reports a constructor of an interface as not supported: the result type of its function type is the error value, and the fact of `Body` about the constructor has no body node.
 
@@ -549,7 +555,7 @@ A function of an interface without a body gets no report.
 
 ### The analysis `ExtendedType`
 
-`ExtendedType` computes the type that an extension extends: the nominal type that the term before the bases clause of the extension names.
+`ExtendedType` computes the _extended type_ of an extension: the nominal type that the term before the bases clause of the extension names.
 It evaluates the term in the scope around the members of the extension, in which the generic parameters of a generic extension are in scope, so the fact about a generic extension is stated in terms of those parameters.
 For `extension<T> Box<T> : I {}`, the fact is `Box<T>`.
 The term can name the nominal type through a type alias.
@@ -559,19 +565,21 @@ The checker reports each of the following extensions as not supported, and the f
 - An extension of a type that is no nominal type, such as a tuple type or a generic type parameter
 - A generic extension with a pack parameter
 - A generic extension that states a `where` clause whose proposition is no conformance proposition
+- An extension without generic parameters that states a `where` clause, which the checker does not read
 - A generic extension with a declared parameter that the extended type does not _determine_: one for which a type that the extension extends implies no generic argument, as `U` in `extension<T, U> Box<T> : I {}`
 
 The fact is also the error value when the term has a diagnostic of its own, such as a term that names no type.
 [Validation](#validation) reports an extension without a bases clause, and an extension that does not stand in the scope of a module.
 
 The members of an extension are there to satisfy the requirements of the interfaces of its conformances, as [the analysis `Satisfaction`](#the-analysis-satisfaction) describes.
-The lookup of a member of a type does not look at them, so a term outside the extension cannot name one.
+That an extension adds no member to its extended type is a rule of the language, and not something that the checker has yet to do.
+The lookup of a member of a type therefore does not look at them, so a term outside the extension cannot name one, and the checker reports such a term as it reports any name that is no member of the type.
 Code inside an extension finds a member of the extension by its name alone, and not through an instance or through the type: `this.m()` finds no member `m` that the extension declares.
-It reaches a member of the extended type through an instance, as in `this.x`, and not by its name alone.
+It reaches a member of the extended type through an instance or through the type, as in `this.x`, and not by its name alone.
 
 ### Conformances that extensions state
 
-An extension without generic parameters extends one type.
+An extension without generic parameters _extends_ its extended type alone.
 A generic extension extends each type that its extended type is at some generic arguments, as `extension<T> Box<T> : I {}` extends `Box<Int>`, and its constraints say for which generic arguments it states its conformances.
 An extension _applies_ to a type when it extends the type at generic arguments for which each of its constraints holds.
 A nominal type conforms to the interface of each conformance of its declaration, and of each conformance of an extension that applies to it.
@@ -585,26 +593,41 @@ Code sees the extensions of its own module and of each module that its module im
 
 The witness of a conformance that an extension states is the path to the conformance through the extension, at the generic arguments at which the extension applies to the type and with a witness for each constraint of the extension.
 Code in two modules can see different extensions of one type, and so different first witnesses of one proposition.
-The checker does not report two stated conformances of one type to one interface yet.
+The checker does not report two stated conformances with one proposition yet.
 
-For a generic extension, the search matches the type with the extended type, as [the inference of generic arguments](#inference-of-generic-arguments) matches the type of an argument with the declared type of a parameter, which gives a generic argument for each declared parameter of the extension.
-It then looks for a witness of each constraint of the extension at those generic arguments, as it does for a generic declaration that a term gives generic arguments.
+For a generic extension, the search matches the type with the extended type, as [the inference of generic arguments](#inference-of-generic-arguments) matches the type of an argument with the declared type of a parameter.
+The match gives a generic argument for each declared parameter of the extension.
+The search then looks for a witness of each constraint of the extension at those generic arguments, as it does for a generic declaration that a term gives generic arguments.
 The extension applies when each constraint has a witness, and the extended type at the generic arguments is the type.
 
 A search asks for the fact of `ExtendedType` about an extension only when the term of the extended type could name the type.
-A term that is a name, with or without generic arguments, cannot name the type when the name differs from that of the nominal type declaration and a lookup finds no type alias for it.
-The search passes over an extension whose fact of `ExtendedType` is being computed: the computation of the fact needs the answer of the search, so an answer that used the extension would make the extended type depend on a conformance that the extension itself states.
-When the fact is the error value, the extension could extend the type, so a search that finds no witness then reports nothing more, and the term that needs the witness is an error term.
+A term that is a name, with or without generic arguments, cannot name the type when the name differs from that of the nominal type declaration and a lookup of the name finds nominal type declarations alone.
+Any other term could name the type: a type alias can name any type, a generic type parameter stands for every type, and a term that names no type makes the fact the error value.
+When the fact about an extension that a search asks is the error value, a diagnostic has reported the extension, so a search that finds no witness then reports nothing more, and the term that needs the witness is an error term.
+A search looks at the extensions in the scope of a module, and for a nominal type alone, so an extension that validation has reported for its place, and a use of a type that is no nominal type, still get the report that the type does not conform.
 
-An _extension application_ is the question whether one extension applies to one type.
+A search can meet an extension whose fact of `ExtendedType` is being computed.
+When the computation of that fact itself makes the search, the search passes over the extension: the computation needs the answer of the search, so an answer that used the extension would make the extended type depend on a conformance that the extension itself states.
+When the search belongs to another fact that the computation asked for, that fact and the extended type need each other, and the checker reports [a fact that depends on itself](#how-the-analyses-run).
+
+An _extension application_ is the computation that decides whether one generic extension applies to one type, for code that looks up its names from one scope.
 A constraint of a generic extension can be about a type that the extension itself has to apply to, so an extension application can need its own answer.
 With `interface IHasA { associatedtype A; }`, `struct Box<T> {}`, `extension<T : IHasA> Box<T> : I where T.A : I {}` and `struct S : IHasA { typealias A = Box<S>; }`, the extension applies to `Box<S>` when `S.A`, which is `Box<S>`, conforms to `I`.
-No finite chain of statements shows that such an extension applies, so it does not: a search that asks about an extension application that is in progress passes over the extension, and reports nothing.
-A chain of extension applications can also go on without one of them coming up again, so the checker follows a chain of at most 64 extension applications, each of which needs the next, and reports a longer chain once.
-A search that meets an extension application that the checker has reported reports nothing more, and the term that needs the witness is an error term.
+No finite chain of statements shows that the extension applies to `Box<S>`, so it does not: a search that an extension application makes for its own answer passes over the extension, and reports nothing.
 
-One extension application can come up many times while another is in progress, so the checker keeps the answer to each extension application that has ended while one is in progress.
-An answer that was found while a search passed over an extension holds only while the computation that made the search pass over it is in progress, so the checker keeps no such answer.
+A fact that the checker computes inside an extension application can need the answer of that application as well, as the proposition of a base of `S` would if the base named a type that takes a witness that `Box<S>` conforms to `I`.
+The fact stays for the whole compile, and what a search finds when it passes over the extension holds only while the application is in progress.
+The checker therefore reports the fact and the application as a fact that depends on itself, and the application has no answer.
+Whether a program has such a pair depends on which of the two the checker begins first, and so on the order of the declarations: a fact that the checker has computed before the application begins needs nothing of the application.
+The checker does not yet make the two orders agree, so it can report one order of the declarations of a program and accept another.
+
+A chain of extension applications can also go on without one of them coming up again, so the checker follows a chain of at most 64 extension applications, each of which needs the next, and reports a longer chain once.
+A search that meets an extension application without an answer, which a diagnostic has reported, reports nothing more, and the term that needs the witness is an error term.
+
+One extension application can come up many times while another is in progress, so the checker keeps the answers of the extension applications that have ended, for as long as an application is in progress.
+An answer can depend on a computation in progress, which a search passed over while the checker found the answer, and it then holds only while that computation is in progress.
+For an answer that depends on extension applications in progress, the checker records how many of them have to be in progress for the answer to hold, and drops the answer when one of them ends.
+It keeps no answer that depends on another kind of computation in progress.
 
 ### The analysis `ConformanceTarget`
 
@@ -616,7 +639,7 @@ A base whose term has a diagnostic of its own, such as a name that no declaratio
 
 A base of an enum that names a type which is no interface names the _tag type_ of the enum: the type whose values stand for the cases.
 The syntax of a base does not say which of the two a base names, so collection gives such a base the binding of a conformance as well, and `ConformanceTarget` tells the two apart.
-The checker does not read a tag type yet, so an enum that it checks has the tag type `Int`, which is the tag type of an enum that states none.
+The checker does not read a tag type yet, so an enum that it accepts has the tag type `Int`, which is the tag type of an enum that states none.
 It reports a base of an enum that names no interface, with the first row of the following table that applies, and the fact about such a base is the error value:
 
 | Base                                          | Report                                                    |
@@ -642,7 +665,7 @@ The _witness of the conformance_ is the path to a stated conformance of the nomi
 The fact is the reference to the function that satisfies a function, the type that satisfies an associated type, or the witness that satisfies a conformance requirement.
 It is the error value when the nominal type provides nothing for the requirement, or when the checker cannot judge whether it does.
 
-The _available members_ of a conformance are the members that can satisfy a requirement with a name: the members of the stating declaration of the conformance, and, for a conformance that an extension states, then the members of the nominal type that the extension extends.
+The _available members_ of a conformance are the members that can satisfy a requirement with a name: the members of the stating declaration of the conformance, and, for a conformance that an extension states, then the members of the extended type of the extension.
 A member of the extension stands before a member of the nominal type, so a requirement that both could satisfy is satisfied by the member of the extension.
 The type of a member of a generic nominal type is stated in terms of the generic parameters of its declaration, and a conformance that an extension states takes the member at the generic arguments of the extended type.
 
@@ -653,12 +676,12 @@ A witness satisfies a conformance requirement when it proves the _required propo
 
 - The conforming type of the conformance takes the place of the conforming type of the interface.
 - The generic arguments of the interface in the proposition of the witness of the conformance take the place of the generic parameters of the interface.
-  For a stated conformance of the nominal type, they are the generic arguments that the base of the nominal type states.
+  For a stated conformance of the nominal type, they are the generic arguments that the base of the stating declaration states.
 - The witness of the conformance takes the place of the self witness.
 
 For a base of the interface, the required proposition is therefore that the nominal type conforms to the interface of the base.
 For a base of an associated type, it is that the type with which the nominal type satisfies the associated type conforms to the interface of the base.
-[The search for a witness](#generic-arguments) finds the witness, and the fact is that witness: the reference to a conformance of a nominal type, an implied witness, or an abstract witness that the nominal type can name, such as the witness parameter of a constraint of a generic nominal type.
+[The search for a witness](#generic-arguments) finds the witness, and the fact is that witness: the reference to a conformance of a nominal type, an implied witness, or an abstract witness that the stating declaration can name, such as the witness parameter of a constraint of a generic nominal type declaration or of a generic extension.
 
 A nominal type that conforms to an interface conforms to each base of the interface as well, whether or not a base states that conformance for it.
 When the nominal type has a stated conformance to the base, as `struct S : J, I` has for `interface J : I`, the search finds that conformance, and the fact is the reference to it.
@@ -1105,9 +1128,9 @@ Beside this document, the directory holds the following files:
 - `slang-remastered-checker.h` declares the checking of declarations, and the question of whether the checker takes generic arguments for a declaration. `slang-remastered-checker-internal.h` declares the class `Checker`, which the files below implement, and no other file includes it.
 - `slang-remastered-checker.cpp` runs the analyses, and reports a fact that depends on itself.
 - `slang-remastered-signatures.cpp` holds the analysis `Signature`.
-- `slang-remastered-conformances.cpp` holds the analyses `ExtendedType`, `ConformanceTarget` and `Satisfaction`, computes the proposition of a constraint, finds the witnesses of the constraints of a generic declaration, and builds the reference to the declaration at its generic arguments.
+- `slang-remastered-conformances.cpp` holds the analyses `ExtendedType`, `ConformanceTarget` and `Satisfaction`, computes the proposition of a constraint, finds the witnesses of the constraints of a generic declaration and the extensions that apply to a type, and builds the reference to the declaration at its generic arguments.
 - `slang-remastered-term-checking.cpp` finishes a term of which a type or another static value is expected, builds the reference to a declaration, and decides which generic arguments the checker takes.
 - `slang-remastered-expressions.cpp` prepares every term, and checks expressions and calls.
-- `slang-remastered-inference.cpp` infers the generic arguments of a generic function from the arguments of a call.
+- `slang-remastered-inference.cpp` infers the generic arguments of a generic function from the arguments of a call, and matches a type with the extended type of a generic extension.
 - `slang-remastered-statements.cpp` holds the analyses `Initializer` and `Body`, and checks statements.
 - `slang-remastered-stage-attributes.h` and `slang-remastered-stage-attributes.cpp` hold the reading of the stage attributes of an entry point.

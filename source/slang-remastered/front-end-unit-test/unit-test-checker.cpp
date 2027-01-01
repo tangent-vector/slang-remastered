@@ -3402,8 +3402,8 @@ SLANG_UNIT_TEST(genericArgumentsTakeWitnesses, NoRenderApi)
     // The checker does not read every statement that a type conforms to an
     // interface. Where it finds no witness and such a statement could give one, it
     // reports the term as not supported, and does not say that the constraint does
-    // not hold: inside a declaration with a `where` clause that has no witness
-    // parameter.
+    // not hold. It does so inside a declaration with a `where` clause that has no
+    // witness parameter.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -3840,7 +3840,7 @@ SLANG_UNIT_TEST(oneWitnessProvesOneProposition, NoRenderApi)
 // - The members that the conforming type of an interface has through the self
 //   witness of the interface
 // - The declarations with the name `This` that take the place of that meaning
-// - The reports for the name outside a type declaration and inside an extension
+// - The report for the name outside a type declaration
 //
 SLANG_UNIT_TEST(nameThisDenotesTypeOfDeclaration, NoRenderApi)
 {
@@ -3915,8 +3915,8 @@ SLANG_UNIT_TEST(nameThisDenotesTypeOfDeclaration, NoRenderApi)
         "(Conformance ConformanceTarget:{S : I} Satisfaction:{S.<Conformance>} "
         "Satisfaction:{S.m}) (Conformance ConformanceTarget:{S : B} Satisfaction:{Int})");
 
-    // The name means the innermost struct, enum or interface around it, whatever
-    // declarations around that one have the name.
+    // The name means the innermost struct, enum, interface or extension around it,
+    // whatever declarations around that one have the name.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -3927,9 +3927,9 @@ SLANG_UNIT_TEST(nameThisDenotesTypeOfDeclaration, NoRenderApi)
         "struct S { struct N { func m() -> This { return this; } } }",
         "");
 
-    // A declaration with the name inside that struct, enum or interface takes the
-    // place of this meaning: a generic parameter of a function, a variable of a
-    // body, and a member of the type itself.
+    // A declaration with the name inside that struct, enum, interface or extension
+    // takes the place of this meaning: a generic parameter of a function, a variable of
+    // a body, and a member of the type itself.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -4091,7 +4091,7 @@ SLANG_UNIT_TEST(enumsAreNominalTypes, NoRenderApi)
 // The test `extensionsStateConformances` checks the conformances that the bases of an
 // extension state for a nominal type:
 //
-// - The type that an extension extends, and the reports about an extension that the
+// - The extended type of an extension, and the reports about an extension that the
 //   checker does not support
 // - The conformance that a base of an extension states, and the members that satisfy
 //   the requirements of its interface
@@ -4103,10 +4103,10 @@ SLANG_UNIT_TEST(enumsAreNominalTypes, NoRenderApi)
 //
 SLANG_UNIT_TEST(extensionsStateConformances, NoRenderApi)
 {
-    // The fact of `ExtendedType` about an extension is the nominal type that it
-    // extends, a struct or an enum, and the proposition of a conformance of the
-    // extension is about that type. A function of the extension that is called on an
-    // instance takes an instance of the type.
+    // The fact of `ExtendedType` about an extension is the nominal type that its
+    // declaration names, a struct or an enum, and the proposition of a conformance of
+    // the extension is about that type. A function of the extension that is called on
+    // an instance takes an instance of the type.
     //
     SLANG_CHECK_RENDERING(
         renderFacts,
@@ -4124,8 +4124,8 @@ SLANG_UNIT_TEST(extensionsStateConformances, NoRenderApi)
         "Satisfaction:{<Extension>.m}) "
         "(Func name:m Signature:{(E) -> Int} Body:{(BlockStmt (Return 2))})])");
 
-    // A type alias names the type that an extension extends as well, and a generic
-    // extension extends its extended type at each choice of generic arguments.
+    // The extended type can also be named through a type alias, and a generic extension
+    // extends its extended type at each choice of generic arguments.
     //
     SLANG_CHECK_RENDERING(
         renderFacts,
@@ -4160,8 +4160,8 @@ SLANG_UNIT_TEST(extensionsStateConformances, NoRenderApi)
         "Body:{(BlockStmt (Return 3))})])");
 
     // The type of a member of a generic nominal type is stated in terms of the generic
-    // parameters of its declaration, and the extension sees it at the generic arguments
-    // of its extended type.
+    // parameters of its declaration, and a conformance that an extension states takes
+    // the member at the generic arguments of the extended type.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -4257,8 +4257,36 @@ SLANG_UNIT_TEST(extensionsStateConformances, NoRenderApi)
         "func m() -> Int { return 1; } func n(a: This) -> Int { return g(a) + g(this); } }",
         "");
 
-    // An extension application that needs its own answer does not hold, and a chain of
-    // applications that is longer than the checker follows is reported.
+    // A generic declaration at its own declared parameters is its self reference,
+    // whatever the first witness of each of its constraints is: a struct and an
+    // extension can state one constraint twice, and a constraint of an extension can
+    // follow from another one.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} "
+        "struct Box<T : I> where T : I { func f(b : Box<T>) -> This { return b; } }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { associatedtype A; func m() -> A; } interface J : I {} "
+        "struct Box<T> {} extension<T : I> Box<T> : J where T : I "
+        "{ typealias A = Int; func m() -> Int { return 1; } } "
+        "struct S : I { typealias A = Int; func m() -> Int { return 1; } } "
+        "func g<T : J>(a : T) -> T.A { return a.m(); } "
+        "func f(s : Box<S>) -> Int { return g(s); }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} interface J : I {} interface K0 {} interface K : K0 {} "
+        "struct Box<T> {} extension<T : J> Box<T> : K where T : I {} "
+        "struct S : J {} struct V<U : K0> {} func g<T : K>(v: V<T>) {} "
+        "func f(v: V<Box<S>>) { g<Box<S>>(v); }",
+        "");
+
+    // An extension does not apply to a type when the extension application needs its
+    // own answer, and the checker reports a chain of extension applications that is
+    // longer than it follows.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -4275,7 +4303,44 @@ SLANG_UNIT_TEST(extensionsStateConformances, NoRenderApi)
         "func f(a: Box<G<Int>>) { g<Box<G<Int>>>(a); g(a); }",
         "31441");
 
-    // Inside an extension, the name `This` denotes the type that the extension extends,
+    // A cycle of extension applications ends where it comes back to its first
+    // application, however long it is: each application of the cycle asks for the next
+    // one more than once, and the checker keeps the answer that it found the first
+    // time.
+    //
+    {
+        const Index countOfStructs = 24;
+        StringBuilder text;
+        text << "interface I {} interface H { associatedtype A; } struct Box<T> {} "
+             << "extension<T : H> Box<T> : I where T.A : I {} ";
+        for (Index i = 0; i < countOfStructs; i++)
+        {
+            const Index indexOfNext = (i + 1) % countOfStructs;
+            text << "struct S" << i << " : H { typealias A = Box<S" << indexOfNext << ">; } ";
+        }
+        text << "func g<T: I>(a: T) {} func f(a: Box<S0>) { g<Box<S0>>(a); }";
+        SLANG_CHECK(getDiagnosticIDsOfModule(text.getUnownedSlice()) == "38021");
+    }
+
+    // A fact that the checker computes inside an extension application, and that needs
+    // the answer of that application, depends on itself. The checker computes the facts
+    // of a module in the order of its declarations, so the same declarations in another
+    // order can have no such fact.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface J {} interface K {} interface L<T> {} struct V<X : J> {} "
+        "struct Box<T> {} extension<T : K> Box<T> : J {} "
+        "func f(x : V<Box<S>>) {} struct S : L<V<Box<S>>>, K {}",
+        "31430");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface J {} interface K {} interface L<T> {} struct V<X : J> {} "
+        "struct Box<T> {} extension<T : K> Box<T> : J {} "
+        "struct S : L<V<Box<S>>>, K {} func f(x : V<Box<S>>) {}",
+        "");
+
+    // Inside an extension, the name `This` denotes the extended type of the extension,
     // and `this` is an instance of it.
     //
     SLANG_CHECK_RENDERING(
@@ -4312,9 +4377,10 @@ SLANG_UNIT_TEST(extensionsStateConformances, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S {} extension S : Nope {}", "30015");
 
     // The checker reports an extended type that is no type, and does not support an
-    // extension of a type that is no nominal type, or a generic extension whose
-    // extended type does not determine each of its generic parameters, whose `where`
-    // clause states no conformance, or that has a pack parameter.
+    // extension of a type that is no nominal type, a generic extension whose extended
+    // type does not determine each of its generic parameters, whose `where` clause
+    // states no conformance, or that has a pack parameter, or a `where` clause of an
+    // extension without generic parameters.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -4340,14 +4406,27 @@ SLANG_UNIT_TEST(extensionsStateConformances, NoRenderApi)
     SLANG_CHECK(doesDiagnosticOutputHold(
         "interface I {} struct Box<T> {} extension<T> Box<T> : I where T == Int {}",
         "an extension that states a `where` clause whose proposition is no conformance"));
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "interface I {} struct Box<T> {} extension<each T> Box<Int> : I {}",
+        "an extension with a pack parameter"));
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "interface I {} interface J {} struct Box<T> {} "
+        "extension Box<Int> : I where Int : J {}",
+        "a `where` clause of an extension without generic parameters"));
 
-    // An extension that the checker has reported could extend a type, so the checker
-    // says nothing more about a constraint that the extension could make hold.
+    // A search that meets an extension whose extended type the checker has reported
+    // says nothing more about a constraint that the extension could make hold. An
+    // extension of a generic type parameter is such an extension for every type.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I {} struct Box<T> {} extension<T> Box<T> : I where T == Int {} "
         "func g<T: I>(a: T) {} func f(a: Box<Int>) { g(a); }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct S {} extension<T> T : I {} "
+        "func g<T: I>(a: T) {} func f(a: S) { g(a); }",
         "31431");
 }
 

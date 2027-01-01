@@ -4,35 +4,75 @@
 //
 // # Inferring Generic Arguments
 //
-// A call can name a generic function without stating its generic arguments, as
-// `identity(1)` does for `func identity<T>(value: T) -> T`. The call then calls the
-// function at the generic arguments that its arguments imply. This file finds the
-// part of those generic arguments that the source text could state:
-// `inferGenericArguments` takes the reference to the generic function and the
-// arguments of the call, and gives a generic argument for each *declared parameter*
-// of the function, which is a generic parameter that its generic parameters clause
-// declares. The generic argument of a type parameter is a type, and that of a value
-// parameter is a compile-time value. The code that resolves the call builds the
-// reference to the function at those generic arguments, and treats that reference as
-// it treats a function whose generic arguments the source text states.
+// The source text can use a generic declaration without stating its generic arguments,
+// which are then the ones that the use implies. This file finds the part of those
+// generic arguments that the source text could state: a generic argument for each
+// *declared parameter* of the declaration, which is a generic parameter that its
+// generic parameters clause declares. The generic argument of a type parameter is a
+// type, and that of a value parameter is a compile-time value. The file serves two
+// uses:
+//
+// - A call can name a generic function without stating its generic arguments, as
+//   `identity(1)` does for `func identity<T>(value: T) -> T`. The call then calls the
+//   function at the generic arguments that its arguments imply, which
+//   `inferGenericArguments` finds.
+// - A generic extension applies to a type at the generic arguments that the type
+//   implies, as `extension<T> Box<T> : I {}` applies to `Box<Int>` at `Int`.
+//   `matchTypeWithExtendedTypeOfGenericExtension` finds them.
+//
+// ## The Match of a Type With a Declared Type
+//
+// A *declared type* of a generic declaration is a type that the declaration states, in
+// which the declared parameters of the declaration stand for generic arguments that are
+// not known yet: the type that a function states for a parameter, or the extended type
+// of an extension. Both uses *match* a type with a declared type. The match walks the
+// two types together, and gives each declared parameter what stands in its place in the
+// type. That is a type for a type parameter. For a value parameter, it is the
+// compile-time value that the type states there: the type `Fixed<3>` and the declared
+// type `Fixed<N>` make the value parameter `N` the value `3`. The match fails when the
+// two types differ anywhere else, or when a declared parameter would get two generic
+// arguments that differ. The value table holds one value for each type, so the match is
+// a comparison of values.
+//
+// The declared parameters of the declaration stand in a declared type as themselves.
+// The type can mention the same declared parameters, as the type of an argument does in
+// a generic function that calls itself, and they are types and compile-time values like
+// any other there: the match looks for the declared parameters of the declaration in
+// the declared type only.
+//
+// A declared type can also mention a generic parameter of a declaration around the
+// generic declaration, as a function of `struct Box<T>` can mention `T`. The reference
+// to the generic declaration states the argument of such a parameter, as
+// `Box<Int>.make` states `Int`, and the match reads the parameter as that argument.
+//
+// A generic declaration with a constraint also has a witness parameter for the
+// constraint, which stands in a declared type wherever a type takes the witness. The
+// match gives a witness parameter no argument: the code that uses the match finds the
+// witnesses once each declared parameter has a generic argument.
+//
+// A declared type can name an associated type through such a witness parameter, as
+// `T.Element` does for `func first<T : IBox>(box: T, fallback: T.Element)`. Which type
+// the associated type is depends on the witness, so a declared type that names it says
+// nothing about a declared parameter, and the match lets the associated type agree with
+// any type. The code that uses the match tests the type against the declared type at
+// the witnesses that it finds.
+//
+// ## The Arguments of a Call
+//
+// `inferGenericArguments` takes the reference to a generic function and the arguments
+// of a call, and gives a generic argument for each declared parameter of the function.
+// The code that resolves the call builds the reference to the function at those generic
+// arguments, and treats that reference as it treats a function whose generic arguments
+// the source text states: a function whose constraint does not hold for those generic
+// arguments is not applicable, and neither is one with a parameter whose type, at the
+// witnesses of the constraints, is not that of its argument.
 //
 // The checker handles no conversion between types yet, so a parameter takes an
-// argument only when the argument has exactly the type of the parameter, and the value
-// table holds one value for each type. The inference is therefore a comparison of
-// values, and how it reads an argument depends on whether the argument has a type of
-// its own:
+// argument only when the argument has exactly the type of the parameter. How the
+// inference reads an argument depends on whether the argument has a type of its own:
 //
-// - The *declared type* of a parameter is the type that the function states for it,
-//   in which the declared parameters of the function stand for generic arguments that
-//   are not known yet. We *match* the type of an argument with the declared type of
-//   its parameter when the argument has a type of its own. The match walks the two
-//   types together, and gives each declared parameter what stands in its place in the
-//   type of the argument. That is a type for a type parameter. For a value parameter,
-//   it is the compile-time value that the type of the argument states there: an
-//   argument of the type `Fixed<3>` for a parameter of the declared type `Fixed<N>`
-//   makes the value parameter `N` the value `3`. The match fails when the two types
-//   differ anywhere else, or when a declared parameter would get two generic
-//   arguments that differ.
+// - The inference matches the type of an argument that has a type of its own with the
+//   declared type of its parameter.
 // - A literal and a pending call wait for the type that is expected of them. Such an
 //   argument gives a declared parameter a type only when the declared type of its
 //   parameter is that declared parameter alone, and no argument with a type of its own
@@ -47,38 +87,14 @@
 // call gives a generic argument has no inferred one, and the type that is expected of
 // the call does not help.
 //
-// The declared parameters of the function stand in a declared type as themselves. The
-// type of an argument can mention the same declared parameters, as it does in a generic
-// function that calls itself, and they are types and compile-time values like any
-// other there: the match looks for the declared parameters of the function in the
-// declared type only.
+// ## The Extended Type of an Extension
 //
-// A declared type can also mention a generic parameter of a declaration around the
-// function, as a function of `struct Box<T>` can mention `T`. The reference to the
-// function states the argument of such a parameter, as `Box<Int>.make` states `Int`,
-// and the match reads the parameter as that argument.
-//
-// A function with a constraint also has a witness parameter for the constraint, which
-// stands in a declared type wherever a type takes the witness. The inference gives a
-// witness parameter no argument: the code that resolves the call finds the witnesses
-// once each declared parameter has a generic argument, and a function whose
-// constraint does not hold for those generic arguments is not applicable.
-//
-// A declared type can name an associated type through such a witness parameter, as
-// `T.Element` does for `func first<T : IBox>(box: T, fallback: T.Element)`. Which type
-// the associated type is depends on the witness, so a declared type that names it
-// says nothing about a declared parameter, and the match lets the associated type
-// agree with any type. The code that resolves the call tests the argument against the
-// type that the associated type is at the witness that this code finds.
-//
-// A generic extension has declared parameters as well, and the type that it extends is
-// a declared type: it states, in terms of those parameters, which types the extension
-// extends. `matchTypeWithExtendedTypeOfGenericExtension` matches a type with it, and
-// gives each declared parameter of the extension what stands in its place in the type.
-// What this comment says about a declared type of a function holds for the extended
-// type of an extension as well, with the extension in the place of the function, and
-// with the code that looks for the extensions of a type in the place of the code that
-// resolves a call.
+// `matchTypeWithExtendedTypeOfGenericExtension` matches a type with the extended type
+// of a generic extension, which is the one declared type of the extension. The code
+// that looks for the extensions that apply to a type finds the witnesses of the
+// constraints of the extension at the generic arguments that the match gives, and then
+// requires that the extended type, at those generic arguments and witnesses, is the
+// type.
 //
 
 namespace SlangRemastered
@@ -90,6 +106,10 @@ namespace
 /// The state of the inference of the generic arguments of one generic declaration: a
 /// generic function, whose generic arguments the arguments of a call imply, or a
 /// generic extension, whose generic arguments a type that it extends implies.
+///
+/// The comments on the functions of the inference call that declaration *the generic
+/// declaration*, and a declaration that it stands in, at any depth, an *enclosing
+/// declaration*.
 ///
 struct Inference
 {
@@ -103,11 +123,11 @@ struct Inference
     RequirementReducer& reducer;
 
     /// The reference to the generic declaration, which states no generic arguments for
-    /// the declaration itself.
+    /// that declaration itself.
     ///
     const Value* referenceToDeclaration = nullptr;
 
-    /// The declared parameters of the declaration.
+    /// The declared parameters of the generic declaration.
     ///
     ConstArrayView<const DeclBinding*> declaredParameters;
 
@@ -135,7 +155,8 @@ Index findIndexOfDeclaredParameter(const Inference& inference, const Value* part
     return inference.declaredParameters.indexOf(getBindingOfPath(partOfDeclaredType));
 }
 
-/// Is `partOfDeclaredType` a witness parameter of the declaration of `inference` alone?
+/// Is `partOfDeclaredType` a witness parameter of the generic declaration of
+/// `inference` alone?
 ///
 bool isWitnessParameterOfDeclaration(const Inference& inference, const Value* partOfDeclaredType)
 {
@@ -148,14 +169,14 @@ bool isWitnessParameterOfDeclaration(const Inference& inference, const Value* pa
 }
 
 /// Match `partOfType` with `partOfDeclaredType`. The two are a type and a declared type
-/// of the declaration of `inference`, or the parts of those two types that stand in the
-/// same place. For a function, they are the type of an argument and the declared type
-/// of its parameter, and for an extension, a type and the extended type. Neither may
-/// have an error.
+/// of the generic declaration of `inference`, or the parts of those two types that
+/// stand in the same place. For a function, they are the type of an argument and the
+/// declared type of its parameter, and for an extension, a type and the extended type.
+/// Neither may have an error.
 ///
 /// Returns whether the two agree. When they agree, each declared parameter of the
-/// declaration that `partOfDeclaredType` mentions has, as its generic argument, what
-/// stands in its place in `partOfType`. When they do not, the function has given a
+/// generic declaration that `partOfDeclaredType` mentions has, as its generic argument,
+/// what stands in its place in `partOfType`. When they do not, the match has given a
 /// generic argument to some of those declared parameters, to all of them or to none.
 ///
 bool matchPartOfTypeWithPartOfDeclaredType(
@@ -163,13 +184,13 @@ bool matchPartOfTypeWithPartOfDeclaredType(
     const Value* partOfType,
     const Value* partOfDeclaredType)
 {
-    // A declared parameter of the declaration gets what stands in its place as its
-    // generic argument, and agrees with whatever stands in its place later when that is
-    // the same value. What stands in the place of a type parameter is a type. What
-    // stands in the place of a value parameter is a compile-time value of its type: a
-    // value parameter is no type, so a declared type without an error holds one only as
-    // the generic argument of a value parameter of some generic declaration, and we
-    // reach that generic argument only once we have found that the type holds a
+    // A declared parameter of the generic declaration gets what stands in its place as
+    // its generic argument, and agrees with whatever stands in its place later when
+    // that is the same value. What stands in the place of a type parameter is a type.
+    // What stands in the place of a value parameter is a compile-time value of its
+    // type: a value parameter is no type, so a declared type without an error holds one
+    // only as the generic argument of a value parameter of some generic declaration,
+    // and we reach that generic argument only once we have found that the type holds a
     // reference to the same declaration there.
     //
     const Index indexOfDeclaredParameter =
@@ -182,12 +203,13 @@ bool matchPartOfTypeWithPartOfDeclaredType(
         return inferredArgument == partOfType;
     }
 
-    // A witness parameter of the declaration stands in a declared type where a type
-    // takes a witness, as `Box<T>` does for a struct `Box` that states a constraint.
-    // What stands in its place in the type is the witness that this type states. We let
-    // the two agree, because the match gives the declaration no witness: the code that
-    // uses the match finds the witnesses for the generic arguments that the match
-    // gives, and then tests the type against the declared type at those witnesses.
+    // A witness parameter of the generic declaration stands in a declared type where a
+    // type takes a witness, as `Box<T>` does for a struct `Box` that states a
+    // constraint. What stands in its place in the type is the witness that this type
+    // states. We let the two agree, because the match gives the generic declaration no
+    // witness: the code that uses the match finds the witnesses for the generic
+    // arguments that the match gives, and then tests the type against the declared type
+    // at those witnesses.
     //
     if (isWitnessParameterOfDeclaration(inference, partOfDeclaredType))
         return true;
@@ -206,14 +228,14 @@ bool matchPartOfTypeWithPartOfDeclaredType(
 
     // Any other requirement through a witness goes through an abstract witness. It is
     // an associated type, or the witness of a conformance requirement where a type
-    // takes a witness. When the witness parameter at the root of its witness is one of
-    // the declaration, it is whatever satisfies the requirement for the witness that
-    // the code which uses the match finds, so we let it agree with anything, as we do
-    // for the witness parameter itself. Any other witness parameter belongs to a
-    // declaration around the declaration of `inference`. The reference to the
-    // declaration of `inference` states the generic arguments of the declaration around
-    // it, which settle what satisfies the requirement, so we compare what the part of
-    // the declared type is at the generic arguments of that reference.
+    // takes a witness. When the witness parameter at the root of its witness belongs to
+    // the generic declaration, the requirement is whatever satisfies it for the witness
+    // that the code which uses the match finds, so we let the requirement agree with
+    // anything, as we do for the witness parameter itself. Any other witness parameter
+    // belongs to an enclosing declaration. The reference to the generic declaration
+    // states the generic arguments of each enclosing declaration, which settle what
+    // satisfies the requirement, so we compare what the part of the declared type is at
+    // the generic arguments of that reference.
     //
     if (partOfDeclaredType->valueClass == ValueClass::DynamicMemberRef)
     {
@@ -236,9 +258,10 @@ bool matchPartOfTypeWithPartOfDeclaredType(
     }
 
     // Any other part of a declared type without operands mentions no generic
-    // parameter of the declaration. It can be a generic parameter of a declaration
-    // around that one, whose argument the reference to the declaration states, so we
-    // compare what the part is at the generic arguments of that reference.
+    // parameter of the generic declaration. It can be a generic parameter of an
+    // enclosing declaration, whose argument the reference to the generic declaration
+    // states, so we compare what the part is at the generic arguments of that
+    // reference.
     //
     const Index operandCount = partOfDeclaredType->operands.getCount();
     if (operandCount == 0)

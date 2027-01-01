@@ -254,8 +254,9 @@ void appendDescriptionOfReduction(StringBuilder& builder, const Reduction& reduc
     // those arguments, and the phrase names that type, where the phrase for the fact of
     // `Satisfaction` names the stating declaration of the conformance. The path to a
     // conformance that an extension states goes through the extension, which has no
-    // name, and the values hold no facts from which we could name the type that it
-    // extends.
+    // name. The extended type of the extension could stand for it, but that type is a
+    // fact in the tables of the checker, and this function has the reduction alone,
+    // which holds values and bindings.
     //
     const Value* pathToStatedConformance =
         getPathToStatedConformance(reduction.witnessOfConformance);
@@ -350,8 +351,9 @@ void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
         builder << "the body of ";
         break;
 
-    // An extension has no name, and the fact of `ExtendedType` is what a report could
-    // name it by, so the phrase for that fact names no declaration.
+    // An extension has no name, and the only other way to identify one is by its
+    // extended type, which is what this fact computes. The phrase for the fact
+    // therefore names no declaration.
     //
     case Analysis::ExtendedType:
         builder << "the type that an extension extends";

@@ -706,12 +706,13 @@ void DeclarationCollector::collectConformanceRequirementsOfAssociatedType(
         return;
 
     // A base of an associated type states that the type which satisfies the
-    // associated type conforms to the interface of the base. A struct that conforms
-    // to the interface of the associated type has to provide a witness of that, as
-    // it provides something for every other requirement. Each base is therefore a
-    // requirement of its own, without a name. The syntax node of its binding is the
-    // term of the base, as the term of a base of a struct is the syntax node of the
-    // binding of a conformance.
+    // associated type conforms to the interface of the base. A nominal type that
+    // conforms to the interface of the associated type has to provide a witness of
+    // that, as it provides something for every other requirement. Each base is
+    // therefore a requirement of its own, without a name. The syntax node of its
+    // binding is the term of the base, as the term of a base of a nominal type
+    // declaration or of an extension is the syntax node of the binding of a
+    // conformance.
     //
     const auto& bases = declaration->bases->bases;
     for (Index i = 0; i < bases.getCount(); i++)
@@ -889,10 +890,10 @@ const Scope* DeclarationCollector::collectMembersOfInterface(
     ScopeBuilder scope = beginScope(getScopeAroundContent(owner), owner);
 
     // A base of an interface states that a type which conforms to the interface
-    // conforms to the interface of the base as well. A struct that conforms to the
-    // interface has to provide a witness of that, as it provides something for every
-    // other requirement, so each base is a requirement of its own, without a name,
-    // whose syntax node is the term of the base. These conformance requirements
+    // conforms to the interface of the base as well. A nominal type that conforms to
+    // the interface has to provide a witness of that, as it provides something for
+    // every other requirement, so each base is a requirement of its own, without a
+    // name, whose syntax node is the term of the base. These conformance requirements
     // stand before the members, which is how
     // `isConformanceRequirementOfBaseOfInterface` tells them from the conformance
     // requirements of an associated type.

@@ -62,10 +62,10 @@ local cstSchema = require("source/slang-remastered/front-end/cst/slang-remastere
 -- item:
 -- `in_("NominalType", "Extension") { allowed = { ... }, required = { ... } }`.
 --
--- A nominal type declaration, which is a `struct` declaration or an `enum`
--- declaration, may hold the same declarations whichever of the two it is, so the
--- rules name the class `NominalType` as their owner. Two rules name one of the two
--- alone: only a struct holds fields, and only an enum holds cases.
+-- A nominal type declaration, which is a `struct` declaration or an `enum` declaration,
+-- may hold the same declarations whichever of the two it is, apart from fields and
+-- cases, so the rules name the class `NominalType` as their owner. Two rules name one
+-- of the two alone: only a struct holds fields, and only an enum holds cases.
 --
 
 local function in_(...)

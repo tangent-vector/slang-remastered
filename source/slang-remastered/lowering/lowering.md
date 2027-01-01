@@ -72,7 +72,7 @@ The body of a function is lowered after that, from a queue, so that a function c
 
 Each instruction of a declaration carries the name of the declaration as a name hint.
 The name of a member of a type follows the names of the types around it, as in `Outer.Inner.member`, and a constructor has the name `init`.
-An extension has no name, so the name of a member of an extension follows the name of the type that the extension extends.
+An extension has no name, so the name of a member of an extension follows the name of its extended type.
 
 A type of the HIR becomes an IR type as follows:
 
@@ -95,6 +95,7 @@ A conformance proposition is no type of a variable: it is the classifier of a wi
 
 A nominal type can have two stated conformances with the same proposition, which the checker does not report yet.
 Both are the one witness table that the IR holds for that interface type and that conforming type.
+The table gets its entries from the one that the checker takes as the witness of the proposition, which is the first of them in [the order of the stated conformances](../front-end/checker/checker.md#conformances-that-extensions-state): lowering lowers the conformances of a nominal type declaration before those of an extension of the type in the same module, and the extensions of a module in the order of the source text.
 
 Lowering creates the instruction of a struct, of an enum, of an interface, of a callable or of a conformance when the walk or a use first needs it, so a declaration can stand before or after its uses in the source text, although an interface, the types of its requirements and the conformances to it can each mention the others.
 Lowering a type can lead back to the declaration whose instruction is being created: the type of an IR parameter for a constraint names an interface at generic arguments, a generic argument can take a conformance as a witness, and a witness table names the functions that satisfy the requirements of its interface.
@@ -134,7 +135,7 @@ A _generic_ of the IR is an instruction that holds a block with parameters and w
 A `specialize` instruction names a generic and an argument for each of its parameters, and stands for the value of the generic at those arguments.
 
 A struct, an enum, an interface, a function or a constructor that is generic, or that lies in a generic declaration, gets generics of its own: one for each generic declaration that the declaration is or lies in, with the generic of an outer declaration around that of an inner one.
-A stated conformance whose stating declaration is generic, or lies in a generic declaration, gets such generics around its witness table as well, and so does a member of a generic extension: the generic of a generic extension takes the place that the generic of a generic nominal type declaration has.
+A stated conformance whose stating declaration is generic, or lies in a generic declaration, gets such generics around its witness table as well, and so does a member of a generic extension: a generic extension contributes an IR generic around its members and its conformances, as a generic nominal type declaration does.
 The instructions inside the generic of an interface name the interface _at its own generic parameters_: a `specialize` of the generic at the parameters of that generic.
 For an interface without generic parameters, the interface at its own generic parameters is the interface type itself.
 Each generic has an IR parameter for each generic parameter of its generic declaration: a parameter of the kind of types for a type parameter, a parameter of the type of the value parameter for a value parameter, and after those a parameter whose type is a witness table type for the witness parameter of each constraint, whether a type parameter states the constraint after its name or a `where` clause states it.

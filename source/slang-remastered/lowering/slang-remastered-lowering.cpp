@@ -41,8 +41,8 @@
 //   instructions of the arguments: the IR type of each type argument, and the witness
 //   of each constraint.
 // - An interface of the HIR holds its requirements, a conformance is a member of its
-//   nominal type, and a term reaches a requirement through a witness. In the IR, a
-//   requirement is a key. An interface type gives each key what a conforming type has
+//   stating declaration, and a term reaches a requirement through a witness. In the IR,
+//   a requirement is a key. An interface type gives each key what a conforming type has
 //   to provide for it: the type of a function, an `associated_type` instruction for an
 //   associated type, or a witness table type for a conformance requirement. A
 //   conformance is a witness table that gives each key what the nominal type provides:
@@ -372,8 +372,8 @@ private:
         const DeclContent* content = getLeafContent(binding);
         switch (content->contentClass)
         {
-        // A nominal type declaration holds its conformances and its members, each
-        // of which has instructions of its own.
+        // A nominal type declaration holds its conformances and its members, and
+        // lowering them is part of lowering the declaration.
         //
         case DeclContentClass::Struct:
         case DeclContentClass::Enum:
@@ -389,10 +389,10 @@ private:
             return;
 
         // An extension has no instruction of its own. It holds its conformances and its
-        // members, each of which has instructions, as those of a nominal type
-        // declaration have.
+        // members, which we lower as we lower those of a nominal type declaration.
         //
         case DeclContentClass::Extension:
+            lowerConformancesOfDeclarationOfExtendedType(binding);
             lowerDeclarationsOfScope(content->memberScope);
             return;
 
@@ -495,6 +495,55 @@ private:
         if (!scope)
             return nullptr;
         return scope->owner->binding;
+    }
+
+    /// Lower each conformance that the declaration of the nominal type which the
+    /// extension of `extension` extends states, when one of them could share its
+    /// witness table with a conformance of the extension.
+    ///
+    void lowerConformancesOfDeclarationOfExtendedType(const DeclBinding* extension)
+    {
+        // Two stated conformances of one nominal type can state the same proposition,
+        // which the checker does not report yet. Both are then one witness table, and
+        // the first of them that we lower gives the table its entries, as
+        // `addEntriesOfWitnessTable` describes. The checker takes the first stated
+        // conformance as the witness of the proposition, and the conformances of the
+        // nominal type declaration stand before those of an extension in that order,
+        // wherever the extension stands in the source text. We therefore lower them
+        // before those of the extension. The extensions of one module come in the order
+        // of the source text in both orders.
+        //
+        // Two tables are one instruction only when neither lies in an IR generic, so
+        // only an extension and a nominal type declaration that can name no generic
+        // parameter are in question. The conformances of a declaration of another
+        // module are lowered with that module.
+        //
+        if (canNameGenericParams(extension))
+            return;
+        const Value* extendedType = getFact(Analysis::ExtendedType, extension).value;
+        SLANG_ASSERT(isNominalType(extendedType));
+        const DeclBinding* declaration = getBindingOfPath(extendedType);
+        if (canNameGenericParams(declaration))
+            return;
+        if (getOutermostScopeAround(declaration) != getOutermostScopeAround(extension))
+            return;
+        for (const DeclBinding* member : getLeafContent(declaration)->memberScope->bindings)
+        {
+            if (member->content->contentClass == DeclContentClass::Conformance)
+                getInstOfConformance(member);
+        }
+    }
+
+    /// Get the outermost scope around the declaration of `binding`, which is the member
+    /// scope of the module that holds the declaration.
+    ///
+    static const Scope* getOutermostScopeAround(const DeclBinding* binding)
+    {
+        const Scope* scope = binding->scope;
+        SLANG_ASSERT(scope);
+        while (scope->parent)
+            scope = scope->parent;
+        return scope;
     }
 
     /// Can the declaration of `binding` name a generic parameter: is it generic, or does
@@ -952,7 +1001,9 @@ private:
         // of an enum that we lower is `Int`. In an enum whose cases state no values,
         // a case stands for the number of the cases before it. We do not read the
         // value that a case states yet, so we report a case that states one, and
-        // lower it as if it stated none.
+        // lower it as if it stated none. The other members of an enum are its
+        // conformances and the members that a struct can hold as well, and the walk
+        // over the declarations lowers those.
         //
         for (const DeclBinding* member : getLeafContent(binding)->memberScope->bindings)
         {
@@ -1426,9 +1477,9 @@ private:
     }
 
     /// Get what the entry of a witness table pairs with the key of a requirement: what
-    /// the nominal type of the conformance provides for the requirement, which is the
-    /// fact with the key `keyOfSatisfaction`. `environment` is the generic environment
-    /// of the conformance.
+    /// satisfies the requirement for the conformance, which is the fact with the key
+    /// `keyOfSatisfaction`. `environment` is the generic environment of the
+    /// conformance.
     ///
     IRInst* getValueOfWitnessTableEntry(
         const GenericEnvironment& environment,
@@ -1447,18 +1498,26 @@ private:
         case DeclContentClass::AssociatedType:
             return lowerType(environment, satisfier);
 
-        // What satisfies a function is a function of the nominal type, which the fact
-        // names from inside the stating declaration.
+        // What satisfies a function is a function of the stating declaration or, for a
+        // conformance that an extension states, a function of the nominal type that the
+        // extension extends. The fact names the function by a path from inside the
+        // stating declaration. The type of the function is stated in terms of the
+        // generic parameters that the function can name, which are not those of the
+        // stating declaration for a function of the extended type. The path gives each
+        // of them its argument, so we lower the type in the generic environment that
+        // the path gives.
         //
         default:
             {
                 const DeclBinding* member = getBindingOfPath(satisfier);
                 const Value* typeOfMember = getFact(Analysis::Signature, member).value;
+                const GenericEnvironment environmentOfMember =
+                    getGenericEnvironmentAtReference(environment, satisfier);
                 return specializeForReference(
                     environment,
                     satisfier,
                     getInstOfCallable(member),
-                    lowerType(environment, typeOfMember));
+                    lowerType(environmentOfMember, typeOfMember));
             }
         }
     }
@@ -1496,9 +1555,9 @@ private:
 
         // The proposition of the conformance names the interface and the conforming
         // type, in terms of the generic parameters that the stating declaration can
-        // name. A conformance of a generic nominal type is a witness table at each
-        // choice of generic arguments, so it lies in the same IR generics as a member
-        // of the nominal type.
+        // name. A conformance whose stating declaration can name generic parameters is
+        // a witness table at each choice of generic arguments, so it lies in the same
+        // IR generics as a member of the stating declaration.
         //
         const Value* proposition = getFact(Analysis::ConformanceTarget, binding).value;
         GenericsOfDeclaration generics;
@@ -1560,9 +1619,12 @@ private:
     {
         // The IR holds one witness table for an interface type and a conforming type.
         // Two conformances of one nominal type that state the same proposition
-        // therefore share a table, which the checker does not report yet, and the
-        // members that satisfy the requirements are the same for both. The first of
-        // them to arrive here gives the table its entries.
+        // therefore share a table, which the checker does not report yet. The first of
+        // them to arrive here gives the table its entries. The members that satisfy the
+        // requirements can differ between the two, because a conformance that an
+        // extension states takes the members of the extension first, so the order
+        // matters. `lowerConformancesOfDeclarationOfExtendedType` makes it the order in
+        // which the checker takes the first of them as the witness of the proposition.
         //
         if (!m_witnessTablesWithEntries.add(witnessTable))
             return;
@@ -1612,8 +1674,8 @@ private:
     /// at the root of the implied witness. `tableOfImplyingConformance` is the witness
     /// table of the conformance whose fact introduces the implied witness. The function
     /// places the new table before that table, inside the same generics, so that the
-    /// new table can name the generic parameters of the nominal type. The caller adds
-    /// the entry of `tableOfImplyingConformance` that refers to the new table, and
+    /// new table can name the generic parameters of the stating declaration. The caller
+    /// adds the entry of `tableOfImplyingConformance` that refers to the new table, and
     /// nothing else refers to it: a use of the implied witness looks the table up in
     /// `tableOfImplyingConformance`, as `lowerWitness` describes.
     ///
@@ -3427,7 +3489,7 @@ private:
 
     /// Append to `builder` the name of each type that the declaration of `binding` is
     /// nested in, from the outermost inward, each followed by a `.`. A member of an
-    /// extension counts as nested in the nominal type that the extension extends.
+    /// extension counts as nested in the extended type of the extension.
     ///
     void appendNamesOfTypesAround(StringBuilder& builder, const DeclBinding* binding)
     {
@@ -3435,16 +3497,13 @@ private:
         if (container->content->contentClass == DeclContentClass::Module)
             return;
 
-        // An extension has no name, and its members are there for the nominal type that
-        // it extends, so that type is what names them. The extended type of an
-        // extension that the checker has reported is the error value, which names
-        // nothing.
+        // An extension has no name, and its members are there for its extended type, so
+        // that type is what names them.
         //
         if (getLeafContent(container)->contentClass == DeclContentClass::Extension)
         {
             const Value* extendedType = getFact(Analysis::ExtendedType, container).value;
-            if (!isNominalType(extendedType))
-                return;
+            SLANG_ASSERT(isNominalType(extendedType));
             const DeclBinding* declarationOfExtendedType = getBindingOfPath(extendedType);
             appendNamesOfTypesAround(builder, declarationOfExtendedType);
             builder << declarationOfExtendedType->name << ".";

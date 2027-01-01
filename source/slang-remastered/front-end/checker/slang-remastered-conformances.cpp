@@ -9,14 +9,14 @@
 // declares. A base of the bases clause of that declaration states an interface that the
 // nominal type conforms to, and so does a base of an *extension* of the type: a
 // declaration that states conformances of a type which another declaration declares.
-// Collection gives each such base a declaration of its own: a *conformance*. A
-// conformance that a base states for a nominal type is a *stated conformance* of the
-// type, and the nominal type declaration or the extension whose base states it is the
-// *stating declaration* of the conformance. This file implements the analysis about an
-// extension, the two analyses about a conformance, and what the rest of the checker
-// needs in order to work with witnesses:
+// Collection gives each such base a declaration of its own: a *conformance*. Such a
+// conformance is a stated conformance of the nominal type, and the declaration whose
+// base states it is its stating declaration, as `hir.md` defines the two terms. This
+// file implements the analysis about an extension, the two analyses about a
+// conformance, and what the rest of the checker needs in order to work with witnesses:
 //
-// - `ExtendedType` computes the nominal type that an extension extends.
+// - `ExtendedType` computes the extended type of an extension, which a later paragraph
+//   of this comment defines.
 // - `ConformanceTarget` computes the proposition that the conformance states: that the
 //   nominal type conforms to the interface that the base names.
 // - `Satisfaction` computes what the nominal type provides for one requirement of that
@@ -78,18 +78,20 @@
 //
 // The members of an extension are there to satisfy the requirements of the conformances
 // that the extension states, and a term finds none of them as a member of the type. A
-// requirement with a name is satisfied by a member of the stating declaration of the
-// conformance, and, for a conformance that an extension states, also by a member of the
-// nominal type that the extension extends. The comment "Available Members" describes
-// those members.
+// requirement with a name is satisfied by one of the *available members* of the
+// conformance: a member of the stating declaration or, for a conformance that an
+// extension states, a member of the type that the extension names. The comment
+// "Available Members" describes them.
 //
-// An extension without generic parameters extends one type. A generic extension extends
-// each type that its extended type is at some generic arguments, as `extension<T>
-// Box<T> : IShape` extends `Box<Int>`, and its constraints say for which generic
-// arguments it states its conformances. An extension *applies* to a type when it
-// extends the type at generic arguments for which each of its constraints holds. The
-// comment "The Conformances That Extensions State" describes how a search finds the
-// extensions that apply to a type.
+// The *extended type* of an extension is the type that its declaration names, which is
+// the fact of `ExtendedType` about the extension: `Box<Int>` for `extension Box<Int>`,
+// and `Box<T>` for `extension<T> Box<T>`. An extension without generic parameters
+// *extends* its extended type alone. A generic extension extends each type that its
+// extended type is at some generic arguments, as `extension<T> Box<T> : IShape` extends
+// `Box<Int>`, and its constraints say for which generic arguments it states its
+// conformances. An extension *applies* to a type when it extends the type at generic
+// arguments for which each of its constraints holds. The comment "The Conformances That
+// Extensions State" describes how a search finds the extensions that apply to a type.
 //
 // A *witness* is a value that shows that a type conforms to an interface, and `hir.md`
 // describes its forms. The reference to a conformance of a nominal type is one, and an
@@ -419,10 +421,21 @@ AnalysisResult Checker::computeExtendedType(AnalysisRun& run)
         return result;
     }
 
-    // An extension without generic parameters extends that one type.
+    // An extension without generic parameters extends that one type. The checker reads
+    // a `where` clause only as a constraint of a generic declaration, so it would not
+    // read a clause of such an extension, and the extension would then state its
+    // conformances without the condition that the clause sets.
     //
     if (binding->content->contentClass != DeclContentClass::Generic)
     {
+        if (doesDeclarationStateWhereClauseWithoutWitnessParam(binding))
+        {
+            diagnoseNotSupportedYet(
+                context,
+                "a `where` clause of an extension without generic parameters",
+                getRangeToReport(binding));
+            return result;
+        }
         result.value = extendedType;
         return result;
     }
@@ -471,19 +484,20 @@ AnalysisResult Checker::computeExtendedType(AnalysisRun& run)
 }
 
 /// Find the first declared parameter of the generic extension of `extension` that
-/// `extendedType`, the nominal type that the extension extends, does not determine: a
-/// parameter for which a type that the extension extends implies no generic argument.
-/// Returns null when the extended type determines each declared parameter.
+/// `extendedType`, the extended type of the extension, does not determine: a parameter
+/// for which a type that the extension extends implies no generic argument. Returns
+/// null when the extended type determines each declared parameter.
 ///
 const DeclBinding* Checker::findDeclaredParamThatExtendedTypeDoesNotDetermine(
     const CheckContext& context,
     const DeclBinding* extension,
     const Value* extendedType)
 {
-    // The extension extends its extended type at its declared parameters themselves, so
-    // the match of the extended type with itself gives each declared parameter that the
-    // extended type determines the parameter itself as its argument, and leaves every
-    // other one without an argument. A type agrees with itself.
+    // The extension extends its extended type at its declared parameters themselves. A
+    // match of the extended type with itself therefore gives a declared parameter the
+    // parameter itself as its argument when the extended type determines the parameter,
+    // and no argument otherwise. The match succeeds, as the assertion below says,
+    // because a type agrees with itself.
     //
     List<const Value*> declaredArguments;
     const bool doesTypeAgreeWithItself = matchTypeWithExtendedTypeOfGenericExtension(
@@ -543,9 +557,9 @@ AnalysisResult Checker::computeConformanceTarget(AnalysisRun& run)
         return result;
     }
 
-    // The conforming type of a conformance that an extension states is the nominal type
-    // that the extension extends. A diagnostic has reported an extended type that is
-    // the error value.
+    // The conforming type of a conformance that an extension states is the extended
+    // type of the extension. A diagnostic has reported an extended type that is the
+    // error value.
     //
     if (owner->contentClass == DeclContentClass::Extension)
     {
@@ -625,8 +639,8 @@ void Checker::reportBaseThatNamesNoInterface(
             return;
         }
 
-        // The language allows an integer type and `Bool` as a tag type, of which the
-        // core module declares `Int` and `Bool`.
+        // The language allows an integer type or `Bool` as a tag type. The core module
+        // declares one integer type, `Int`, and `Bool`.
         //
         if (base != getCoreType("Int") && base != getCoreType("Bool"))
         {
@@ -638,13 +652,14 @@ void Checker::reportBaseThatNamesNoInterface(
             return;
         }
 
-        // We do not read a tag type yet: an enum that we check has the tag type
-        // `Int`, which is the tag type of an enum that states none.
+        // We do not read a tag type yet: an enum that we accept has the tag type `Int`,
+        // which is the tag type of an enum that states none.
         //
         diagnoseNotSupportedYet(context, "an enum that states its tag type", rangeOfBase);
         return;
 
-    // An extension states conformances alone, so each of its bases names an interface.
+    // An extension states conformances alone, so each of its bases must name an
+    // interface.
     //
     case DeclContentClass::Extension:
         diagnose(
@@ -679,8 +694,8 @@ AnalysisResult Checker::computeSatisfaction(AnalysisRun& run)
     context.scope = run.key.binding->scope;
     context.tree = run.key.binding->tree;
 
-    // The fact is the error value when the nominal type provides nothing for the
-    // requirement, and when we cannot judge whether it does.
+    // The fact is the error value when nothing satisfies the requirement for the
+    // conformance, and when we cannot judge whether something does.
     //
     AnalysisResult result;
     result.value = m_values.getErrorValue();
@@ -777,8 +792,8 @@ const Value* Checker::requireSatisfaction(
         .value;
 }
 
-/// Report that the member of `member`, an available member of a conformance that has
-/// the name `nameOfRequirement`, is not what a requirement of that name asks for.
+/// Report that the member of `member`, which has the name `nameOfRequirement` and is an
+/// available member of a conformance, is not what a requirement of that name asks for.
 ///
 void Checker::reportMemberThatDoesNotMatchRequirement(
     const CheckContext& context,
@@ -795,7 +810,7 @@ void Checker::reportMemberThatDoesNotMatchRequirement(
 /// Report that the conformance `conformance` has no available member for a requirement
 /// with the name `nameOfRequirement`.
 ///
-void Checker::reportNominalTypeWithoutMemberForRequirement(
+void Checker::reportConformanceWithoutAvailableMemberForRequirement(
     const CheckContext& context,
     const ConformanceOfNominalType& conformance,
     UnownedStringSlice nameOfRequirement)
@@ -813,11 +828,11 @@ void Checker::reportNominalTypeWithoutMemberForRequirement(
 //
 // ### Available Members
 //
-// The *available members* of a conformance are the members that can satisfy a
-// requirement with a name. They are the members of the stating declaration of the
-// conformance, and, for a conformance that an extension states, then the members of the
-// nominal type that the extension extends. A member of the extension stands before a
-// member of the nominal type, so a requirement that both could satisfy is satisfied by
+// The *available members* of a conformance are the members among which the checker
+// looks for what satisfies a requirement with a name: the members of the stating
+// declaration of the conformance and, after them, for a conformance that an extension
+// states, the members of the extended type. A member of the extension stands before a
+// member of the extended type, so a requirement that both could satisfy is satisfied by
 // the member of the extension.
 //
 // Each function of this section takes a context whose scope is the member scope of the
@@ -825,9 +840,9 @@ void Checker::reportNominalTypeWithoutMemberForRequirement(
 // `Satisfaction` about the conformance.
 //
 
-/// Get the nominal type that the extension whose member scope the scope of `context` is
-/// extends. Returns null when the scope of `context` is the member scope of a nominal
-/// type declaration.
+/// Get the extended type of an extension, when the scope of `context` is the member
+/// scope of that extension. Returns null when the scope of `context` is the member
+/// scope of a nominal type declaration.
 ///
 const Value* Checker::findTypeThatExtensionOfScopeExtends(const CheckContext& context)
 {
@@ -895,8 +910,8 @@ const Value* Checker::getReferenceToAvailableMember(
     if (member->scope == context.scope)
         return getReferenceFromInside(context, member);
 
-    // Any other available member is a member of the nominal type that an extension
-    // extends, and the code of the extension reaches it through that type.
+    // Any other available member is a member of the extended type of an extension, and
+    // the code of the extension reaches it through that type.
     //
     const Value* extendedType = findTypeThatExtensionOfScopeExtends(context);
     SLANG_ASSERT(extendedType);
@@ -917,9 +932,9 @@ const Value* Checker::getTypeOfAvailableMember(
     if (member->scope == context.scope)
         return requireFact(context.run, Analysis::Signature, member).value;
 
-    // The fact about a member of the nominal type that an extension extends is stated
-    // in terms of the generic parameters of the declaration of the nominal type, and
-    // the reference through the extended type gives those parameters their arguments.
+    // The fact about a member of the extended type of an extension is stated in terms
+    // of the generic parameters of the nominal type declaration, and the reference
+    // through the extended type gives those parameters their arguments.
     //
     return getTypeOfReference(context, getReferenceToAvailableMember(context, member));
 }
@@ -942,9 +957,9 @@ const Value* Checker::getTypeOfAvailableMember(
 /// Returns the error value when a diagnostic has reported one of the following:
 ///
 /// - The base that states the requirement has an error.
-/// - The nominal type lacks an associated type that the proposition of the requirement
-///   names: the associated type whose base states the requirement, or one that the
-///   term of the base names.
+/// - No available member of the conformance satisfies an associated type that the
+///   proposition of the requirement names: the associated type whose base states the
+///   requirement, or one that the term of the base names.
 ///
 const Value* Checker::getRequiredPropositionOfConformanceRequirement(
     const CheckContext& context,
@@ -964,8 +979,8 @@ const Value* Checker::getRequiredPropositionOfConformanceRequirement(
     if (isValueOfClass(propositionOfRequirement, ValueClass::ErrorValue))
         return m_values.getErrorValue();
 
-    // The substitution gives the error value when the nominal type provides nothing for
-    // an associated type that the proposition names.
+    // The substitution gives the error value when nothing satisfies, for the
+    // conformance, an associated type that the proposition names.
     //
     return substituteArgumentsOfWitness(
         context,
@@ -1076,9 +1091,21 @@ const Value* Checker::computeSatisfactionOfConformanceRequirement(
     // proposition is known, and the reference when its own proposition is known. The
     // proposition of the witness of this conformance is known, because the fact that
     // we compute has a key only then. The proposition of the reference is the
-    // required proposition, which we have computed above. Execution therefore reaches
-    // this point only for a base of an associated type, and the assertion below
-    // depends on which witnesses the search passes over.
+    // required proposition, which we have computed above.
+    //
+    // For a conformance that an extension states, the search gathers the witness of
+    // this conformance when it finds that the extension applies to its own extended
+    // type, at its own declared parameters. The fact of `ExtendedType` about the
+    // extension is known and is no error value, because the proposition of the
+    // conformance is known. For those arguments, `specializeGenericAtArguments` gives
+    // the self reference of the extension without a search, so the extension
+    // application for them needs no other application, and is not in progress when a
+    // search of this run asks for it. An error that keeps the search from telling
+    // whether the extension applies makes the search return the error value, with which
+    // the function has returned above.
+    //
+    // Execution therefore reaches this point only for a base of an associated type, and
+    // the assertion below depends on which witnesses the search passes over.
     //
     SLANG_ASSERT(!isConformanceRequirementOfBaseOfInterface(requirement));
 
@@ -1147,8 +1174,8 @@ const Value* Checker::computeSatisfactionOfAssociatedType(
         return getReferenceToAvailableMember(context, member);
 
     // One report stands for all the requirements of a name, as it does for the
-    // functions of an interface: the first of them that the nominal type does not
-    // satisfy gets it.
+    // functions of an interface: the first of them that no available member of the
+    // conformance satisfies gets it.
     //
     if (doesEarlierRequirementOfNameLackMember(context, conformance, requirement))
         return m_values.getErrorValue();
@@ -1167,7 +1194,7 @@ const Value* Checker::computeSatisfactionOfAssociatedType(
     // The conformance has no available member with the name, so no member is at fault,
     // and the report points at the base that states the conformance.
     //
-    reportNominalTypeWithoutMemberForRequirement(context, conformance, name);
+    reportConformanceWithoutAvailableMemberForRequirement(context, conformance, name);
     return m_values.getErrorValue();
 }
 
@@ -1194,9 +1221,9 @@ const Value* Checker::computeSatisfactionOfFunctionRequirement(
     const DeclBinding* requirement)
 {
     // A diagnostic has reported a requirement whose type has an error. The required
-    // type also has an error when it mentions an associated type that the nominal type
-    // does not satisfy, which the analysis of the fact about that associated type has
-    // reported.
+    // type also has an error when it mentions an associated type that no available
+    // member of the conformance satisfies, which the analysis of the fact about that
+    // associated type has reported.
     //
     const Value* requiredType =
         getRequiredTypeOfFunctionRequirement(context, conformance, requirement);
@@ -1349,12 +1376,12 @@ bool Checker::doesEarlierRequirementOfNameLackMember(
 }
 
 /// Append to `outConformances` each conformance of the nominal type of `conformance`
-/// that stands before `conformance` among the conformances of one base of the nominal
-/// type: the stated conformance of the nominal type at the root of the witness of
-/// `conformance`, and then each implied conformance with that root whose witness the
-/// nominal type gathers before the witness of `conformance`. Appends nothing for a
-/// stated conformance of the nominal type. The scope of `context` must be the member
-/// scope of the stating declaration.
+/// that stands before `conformance` among the conformances that one base gives the
+/// nominal type: the stated conformance at the root of the witness of `conformance`,
+/// which that base states, and then each implied conformance with that root whose
+/// witness `appendStatedAndImpliedWitnessesOfNominalType` gathers before the witness of
+/// `conformance`. Appends nothing for a stated conformance of the nominal type. The
+/// scope of `context` must be the member scope of the stating declaration.
 ///
 /// A report about the nominal type and one of these conformances points at the base
 /// that states the conformance at their root, or at an available member, whichever of
@@ -1382,9 +1409,13 @@ void Checker::appendEarlierConformancesOfSameBase(
     // the order in which the first witness of a proposition is chosen. One that we do
     // not find among them has no earlier conformance that we can name.
     //
-    // An extension of which we cannot tell whether it applies has a diagnostic of its
-    // own, and the conformances that it would state stand in no order that we could use
-    // here.
+    // We ignore whether an error keeps the search from telling whether an extension
+    // applies. The list then lacks the conformances that such an extension would state,
+    // and can hold an implied witness of a proposition that one of them would prove.
+    // The implied witnesses with the root of `conformance` keep their order either way.
+    // At worst we therefore name an earlier conformance that the nominal type would not
+    // have if the extension applied, in a module that a diagnostic has already
+    // reported.
     //
     List<const Value*> witnessesOfNominalType;
     bool isBlockedByError = false;
@@ -1479,11 +1510,11 @@ void Checker::reportFunctionRequirementWithoutMember(
     if (doesEarlierRequirementOfNameLackMember(context, conformance, requirement))
         return;
 
-    // A function whose type has an error could be the one that the nominal type means
-    // for the requirement, and a diagnostic has reported its type, so we report nothing
-    // more. A generic function could satisfy the requirement at generic arguments that
-    // the required type implies, when it is called in the same way as the requirement,
-    // and we do not infer such arguments here yet.
+    // A function whose type has an error could be the one that is meant to satisfy the
+    // requirement, and a diagnostic has reported its type, so we report nothing more. A
+    // generic function could satisfy the requirement at generic arguments that the
+    // required type implies, when it is called in the same way as the requirement, and
+    // we do not infer such arguments here yet.
     //
     List<const DeclBinding*> membersWithName;
     appendAvailableMembersWithName(context, requirement->name, membersWithName);
@@ -1493,7 +1524,7 @@ void Checker::reportFunctionRequirementWithoutMember(
     {
         if (getLeafContent(member)->contentClass != DeclContentClass::Func)
             continue;
-        if (doesTypeHaveError(requireFact(context.run, Analysis::Signature, member).value))
+        if (doesTypeHaveError(getTypeOfAvailableMember(context, member)))
             return;
         if (firstGenericFunction)
             continue;
@@ -1549,7 +1580,7 @@ void Checker::reportFunctionRequirementWithoutMember(
     // no available member with the name. No member is then at fault, and the report
     // points at the base that states the conformance.
     //
-    reportNominalTypeWithoutMemberForRequirement(context, conformance, requirement->name);
+    reportConformanceWithoutAvailableMemberForRequirement(context, conformance, requirement->name);
 }
 
 //
@@ -2289,15 +2320,16 @@ void Checker::appendWitnessParamsOfWhereClausesOfScope(
 // conformance, and by implication. With `interface J : I`, a nominal type that conforms
 // to `J` conforms to `I` by implication, once for each interface like `J` that it
 // conforms to. The first witness of a proposition about a nominal type is the first
-// conformance that is stated for it, in the order that the comment "The Conformances
-// That Extensions State" gives: the conformances of the bases clause of the nominal
-// type declaration, and then those of the extensions that apply to the type. When none
-// is stated, it is the first implied witness that proves it, in the order of a
-// breadth-first walk over bases, which `appendStatedAndImpliedWitnessesOfNominalType`
-// makes. The walk starts with the stated conformances of the nominal type, and visits
-// the witnesses in the order in which it gathered them. For each base of the interface
-// of the witness that it visits, in the order of the bases, it gathers the reference to
-// the conformance requirement of that base through that witness.
+// stated conformance of the type that proves the proposition, in the order that the
+// comment "The Conformances That Extensions State" gives: the conformances of the bases
+// clause of the nominal type declaration, and then those of the extensions that apply
+// to the type. When no stated conformance proves the proposition, its first witness is
+// the first implied witness that proves it, in the order of a breadth-first walk over
+// bases, which `appendStatedAndImpliedWitnessesOfNominalType` makes. The walk starts
+// with the stated conformances of the nominal type, and visits the witnesses in the
+// order in which it gathered them. For each base of the interface of the witness that
+// it visits, in the order of the bases, it gathers the reference to the conformance
+// requirement of that base through that witness.
 //
 // Two bases of a generic nominal type can state two propositions for the code of the
 // stating declaration, and one proposition at some generic arguments. With `interface
@@ -2346,10 +2378,17 @@ const Value* Checker::findKnownPropositionOfWitness(
     // witness of a proposition, which gathers the witnesses of a type, and the
     // witness whose proposition is being stated can be among them.
     //
-    if (isPropositionOfWitnessBeingComputed(witness))
+    // What the caller does without the proposition holds only while the proposition is
+    // being stated, so it gives an extension application in progress no answer to keep.
+    //
+    const bool isPropositionBeingStated =
+        isPropositionOfWitnessBeingComputed(witness) ||
+        m_witnessesWhosePropositionIsBeingSubstituted.contains(witness);
+    if (isPropositionBeingStated)
+    {
+        keepNoAnswerOfExtensionApplicationInProgress();
         return nullptr;
-    if (m_witnessesWhosePropositionIsBeingSubstituted.contains(witness))
-        return nullptr;
+    }
     const Value* proposition = getPropositionOfWitness(context, witness);
     if (!isValueOfClass(proposition, ValueClass::ConformanceProposition))
         return nullptr;
@@ -2559,8 +2598,8 @@ const Value* Checker::findWitnessInPlaceOfConformanceRequirement(
 /// but for the implied witnesses of a nominal type: the abstract witnesses of a generic
 /// type parameter, of an associated type and of the conforming type of an interface, as
 /// `appendAbstractWitnessesOfType` gives them for the search `search`, and the
-/// witnesses of a nominal type that `appendStatedWitnessesOfNominalType` gives, with
-/// what that function says about `outIsBlockedByError`.
+/// witnesses of a nominal type that `appendStatedWitnessesOfNominalType` gives. The
+/// function sets `outIsBlockedByError` as `appendStatedWitnessesOfNominalType` does.
 ///
 /// Appends nothing for any other type.
 ///
@@ -2600,17 +2639,22 @@ void Checker::appendWitnessesOfType(
 //
 // Whether an extension applies to a type follows from the fact of `ExtendedType` about
 // the extension, and the computation of that fact can itself ask for the witnesses of a
-// type: the extended type `Box<V<S>>` does, for `struct V<T : I>`. A search therefore
-// first asks the term of the extended type alone whether the extension could extend the
-// type, and asks for the fact only then. A search can still meet an extension whose
-// fact is being computed, and it passes over that extension. The computation of the
-// fact needs the answer of the search, so an answer that used the extension would make
-// the extended type depend on a conformance that the extension itself states.
+// type: the extended type `Box<V<S>>` needs a witness that `S` conforms to `I`, for
+// `struct V<T : I>`. A search therefore first judges from the syntax of the term of the
+// extended type alone, without evaluating it, whether the extension could extend the
+// type, and requires the fact only when it could. A search can still meet an extension
+// whose fact is being computed. When the computation of the fact itself makes the
+// search, the search passes over that extension: the computation needs the answer of
+// the search, so an answer that used the extension would make the extended type depend
+// on a conformance that the extension itself states. When the search belongs to another
+// fact that the computation asked for, that fact and the extended type need each other,
+// and the request for the fact of `ExtendedType` reports the cycle.
 //
 // A generic extension applies to a type at the generic arguments that the match of the
 // type with the extended type gives, when each constraint of the extension has a
-// witness for those arguments. A constraint can be about a type that the extension
-// itself has to apply to. With
+// witness for those arguments. The computation that decides this for one extension, one
+// type and the code of one scope is an *extension application*. A constraint can be
+// about a type that the extension itself has to apply to. With
 //
 //     interface I {}
 //     interface IHasA { associatedtype A; }
@@ -2619,21 +2663,37 @@ void Checker::appendWitnessesOfType(
 //     struct S : IHasA { typealias A = Box<S>; }
 //
 // the extension applies to `Box<S>` when `S.A`, which is `Box<S>`, conforms to `I`. The
-// question whether the extension applies to `Box<S>` then needs its own answer. No
-// finite chain of statements shows that the extension applies, so it does not: a search
-// that asks the question while the question is in progress passes over the extension. A
-// chain of such questions can also go on without one of them coming up again: with
-// `struct S<X> : IHasA { typealias A = Box<S<S<X>>>; }` in place of `S`, each question
-// needs one about a larger type. We cannot tell such a chain from a long one that ends,
-// so we follow a chain up to a fixed length, and report a longer one.
+// extension application for `Box<S>` then needs its own answer. An application that is
+// in progress can only find that the extension applies if the extension applies, which
+// proves nothing, so the extension does not apply to `Box<S>`: a search that an
+// application makes for its own answer passes over the extension.
 //
-// One question can come up many times while another is in progress: each search for the
-// witness of a constraint asks about every extension that could apply, and a constraint
-// can need several searches. Without a record of the answers, the number of questions
-// would double with each link of a chain. We therefore keep the answers to the
-// questions that have ended while a question is in progress. An answer that was found
-// while a search passed over an extension holds only while the computation that made
-// the search pass over it is in progress, so we keep no such answer.
+// A fact that the checker computes inside an application can need the answer of that
+// application as well, as the proposition of a base of `S` would if the base named a
+// type that takes a witness that `Box<S>` conforms to `I`. The fact stays for the whole
+// compile, and what a search finds when it passes over the extension holds only while
+// the application is in progress. The fact and the application therefore need each
+// other, and we report that as a cyclic dependency. The application then has no answer.
+//
+// A chain of applications can also go on without one of them coming up again: with
+// `struct S<X> : IHasA { typealias A = Box<S<S<X>>>; }` in place of `S`, each
+// application needs one for a larger type. We cannot tell such a chain from a long one
+// that ends, so we follow a chain up to a fixed length, and report a longer one.
+//
+// One application can come up many times while another is in progress. A search gathers
+// the stated conformances of a type once to look for the one that proves its
+// proposition and, when it finds none, a second time with the implied witnesses, and
+// each time it asks about every extension that could apply. An application can
+// therefore ask for the next one of a chain twice, and the number of applications would
+// then double with each link of the chain. We therefore keep the answers of the
+// applications that have ended, for as long as an application is in progress.
+//
+// An answer can depend on a computation that is in progress: a search passed over
+// something while the checker found the answer, and the answer then holds only while
+// that computation is in progress. For an answer that depends on applications in
+// progress, we record how many of them have to be in progress for it to hold, and drop
+// the answer when one of them ends. We keep no answer that depends on another kind of
+// computation in progress, because nothing tells us when that computation ends.
 //
 
 /// Could the extension of `extension` extend a nominal type whose declaration has the
@@ -2641,8 +2701,9 @@ void Checker::appendWitnessesOfType(
 /// evaluation?
 ///
 /// Returns false only for a term that is a name, with or without generic arguments,
-/// which differs from `nameOfType` and which a lookup shows to be no name of a type
-/// alias.
+/// which differs from `nameOfType` and for which a lookup finds nominal type
+/// declarations alone. The function takes it that an extension with any other term
+/// could extend the type.
 ///
 static bool couldExtensionExtendTypeWithName(
     const DeclBinding* extension,
@@ -2653,7 +2714,7 @@ static bool couldExtensionExtendTypeWithName(
 
     // A member access names a member of a module or of a type, and a term of any other
     // form names its type without a name that we could compare. We look no further into
-    // either, and take it that the extension could extend the type.
+    // either.
     //
     auto nameTerm = as<CSTNameTerm>(declaration->extendedType);
     if (!nameTerm)
@@ -2662,24 +2723,25 @@ static bool couldExtensionExtendTypeWithName(
     if (name == nameOfType)
         return true;
 
-    // The parser has reported a name term that lacks its name, and such a term names no
-    // type.
-    //
-    if (name.getLength() == 0)
-        return false;
-
-    // A name that differs from the name of the type still names the type when it is the
-    // name of a type alias for the type. The names of the term are looked up from the
-    // scope around the members of the extension.
+    // A name that differs from the name of the type names another type when it is the
+    // name of a nominal type declaration. Any other name could stand for the type: we
+    // cannot tell what a type alias names without evaluating it, and a generic type
+    // parameter stands for every type. A name that finds nothing, or something that is
+    // no type, makes the extended type the error value, and so does a name that the
+    // term lacks. A search that finds no witness says nothing more after the report
+    // about such an extension, so the extension counts as one that could extend the
+    // type. The names of the term are looked up from the scope around the members of
+    // the extension.
     //
     const Scope* scopeOfTerm = getLeafContent(extension)->memberScope->parent;
     const LookupResult result = lookUpName(scopeOfTerm, name);
     for (const LookupItem& item : result.items)
     {
-        if (getLeafContent(item.binding)->contentClass == DeclContentClass::TypeAlias)
+        const DeclContentClass classOfItem = getLeafContent(item.binding)->contentClass;
+        if (!isSameOrContainedClass(classOfItem, DeclContentClass::NominalType))
             return true;
     }
-    return false;
+    return result.items.getCount() == 0;
 }
 
 /// Append to `outWitnesses` the witness of each stated conformance of the nominal type
@@ -2714,7 +2776,11 @@ void Checker::appendStatedWitnessesOfNominalType(
     }
 
     // The member scope of a module is the outermost scope around each scope of the
-    // module, and it names the member scopes of the modules that it imports.
+    // module, and it names the member scopes of the modules that it imports. We ask
+    // about each extension of those modules, whatever interfaces its bases name: a
+    // conformance to one interface implies one to each base of that interface, so we
+    // cannot tell from the names of the bases alone that an extension states nothing
+    // that a search looks for.
     //
     const Scope* scopeOfModule = context.scope;
     while (scopeOfModule->parent)
@@ -2742,8 +2808,14 @@ void Checker::appendStatedWitnessesOfNominalType(
 /// Append to `outWitnesses` the path to each conformance that the extension of
 /// `extension` states, at the generic arguments at which the extension applies to the
 /// nominal type `type`, in the order of the bases clause of the extension. Appends
-/// nothing for an extension that does not apply to the type, and for one whose fact of
-/// `ExtendedType` is being computed.
+/// nothing for an extension that does not apply to the type.
+///
+/// The function also appends nothing for an extension that it passes over, as the
+/// comment "The Conformances That Extensions State" describes: one whose fact of
+/// `ExtendedType` the run of `context` is computing, and one whose extension
+/// application for the type is in progress. Such an extension can turn out to apply
+/// once that computation has ended, and the function records that what the checker
+/// computes at this point depends on the computation.
 ///
 /// The function sets `outIsBlockedByError` when a diagnostic has reported an error that
 /// keeps it from telling whether the extension applies to the type, and leaves
@@ -2767,17 +2839,19 @@ void Checker::appendWitnessesThatExtensionStatesForType(
         return;
 
     // We ask for the fact of `ExtendedType` only about an extension that could extend
-    // the type, and pass over an extension whose fact is being computed, as the comment
-    // "The Conformances That Extensions State" explains.
+    // the type. We pass over an extension whose fact the run of `context` is computing,
+    // as the comment "The Conformances That Extensions State" explains. When another
+    // run is computing the fact, the request below reports that the fact of that run
+    // and the run of `context` need each other, and gives the error value.
     //
     if (!couldExtensionExtendTypeWithName(extension, getBindingOfPath(type)->name))
         return;
     AnalysisKey key;
     key.analysis = Analysis::ExtendedType;
     key.binding = extension;
-    if (m_compileScope.analyses.getStateOfEntry(key) == AnalysisEntryState::Running)
+    if (context.run->key == key)
     {
-        m_countOfExtensionsPassedOver++;
+        keepNoAnswerOfExtensionApplicationInProgress();
         return;
     }
 
@@ -2803,7 +2877,7 @@ void Checker::appendWitnessesThatExtensionStatesForType(
     }
     else
     {
-        referenceToExtension = findReferenceToGenericExtensionThatExtendsType(
+        referenceToExtension = findReferenceToGenericExtensionThatAppliesToType(
             context,
             extension,
             extendedType,
@@ -2826,12 +2900,17 @@ void Checker::appendWitnessesThatExtensionStatesForType(
 /// nominal type `type`. `extendedType` is the fact of `ExtendedType` about the
 /// extension, which must not be the error value.
 ///
-/// Returns null when the extension does not apply to the type. Also returns null, and
-/// sets `outIsBlockedByError`, when a diagnostic has reported what keeps the function
-/// from telling whether the extension applies, as `answerExtensionApplication`
-/// describes. The function leaves `outIsBlockedByError` as it is otherwise.
+/// Returns null when the extension does not apply to the type. Also returns null when
+/// the extension application for the type is in progress and a search of that
+/// application asks: the function then passes over the extension, and records that what
+/// the checker computes at this point depends on the application.
 ///
-const Value* Checker::findReferenceToGenericExtensionThatExtendsType(
+/// Also returns null, and sets `outIsBlockedByError`, when a diagnostic has reported
+/// what keeps the function from telling whether the extension applies, as
+/// `answerExtensionApplication` describes. The function leaves `outIsBlockedByError` as
+/// it is otherwise.
+///
+const Value* Checker::findReferenceToGenericExtensionThatAppliesToType(
     const CheckContext& context,
     const DeclBinding* extension,
     const Value* extendedType,
@@ -2853,89 +2932,219 @@ const Value* Checker::findReferenceToGenericExtensionThatExtendsType(
     if (!doesTypeAgreeWithExtendedType)
         return nullptr;
 
-    // An extension application that needs its own answer has none that a finite chain
-    // of statements shows, so the extension does not apply, as the comment "The
-    // Conformances That Extensions State" explains.
+    // One report says everything about an application that has no answer.
     //
-    AnswerOfExtensionApplication answer;
-    answer.application = ExtensionApplication{extension, type};
-    answer.scope = context.scope;
-    if (m_extensionApplicationsInProgress.contains(answer.application))
+    ExtensionApplication application;
+    application.extension = extension;
+    application.type = type;
+    application.scope = context.scope;
+    if (m_extensionApplicationsWithoutAnswer.contains(application))
     {
-        m_countOfExtensionsPassedOver++;
+        outIsBlockedByError = true;
         return nullptr;
     }
 
-    // We have the answer already when the application has ended while one that is still
-    // in progress was.
+    // An application in progress that asks for its own answer finds that the extension
+    // does not apply, and a fact that the checker computes inside the application
+    // cannot use that answer, as the comment "The Conformances That Extensions State"
+    // explains. The run of such a fact began after the application did, so it is
+    // another run than the one that the application began in.
     //
-    for (const AnswerOfExtensionApplication& earlierAnswer : m_answersOfExtensionApplications)
+    const Index indexOfApplication = findIndexOfExtensionApplicationInProgress(application);
+    if (indexOfApplication != -1)
     {
-        if (!(earlierAnswer.application == answer.application))
-            continue;
-        if (earlierAnswer.scope != answer.scope)
-            continue;
-        if (earlierAnswer.isBlockedByError)
+        if (context.run != m_extensionApplicationsInProgress[indexOfApplication].run)
+        {
+            reportFactThatNeedsExtensionApplicationInProgress(context, indexOfApplication);
             outIsBlockedByError = true;
-        return earlierAnswer.reference;
+            return nullptr;
+        }
+        requireApplicationsInProgressForAnswersInProgress(indexOfApplication + 1);
+        return nullptr;
     }
 
-    // We keep the answer for the applications that are in progress, unless a search
-    // passed over an extension while we found it: the answer then holds only as long as
-    // the computation that made the search pass over the extension is in progress. The
-    // answers are of no use once no application is in progress.
+    // An application that ended while another one was in progress can have left its
+    // answer among the kept answers. What uses that answer depends on whatever the
+    // answer depends on.
     //
-    const Index countOfExtensionsPassedOverBefore = m_countOfExtensionsPassedOver;
-    answerExtensionApplication(
+    for (const AnswerOfExtensionApplication& keptAnswer : m_answersOfExtensionApplications)
+    {
+        if (!(keptAnswer.application == application))
+            continue;
+        requireApplicationsInProgressForAnswersInProgress(
+            keptAnswer.requiredCountOfApplicationsInProgress);
+        if (keptAnswer.isBlockedByError)
+            outIsBlockedByError = true;
+        return keptAnswer.reference;
+    }
+
+    const AnswerOfExtensionApplication answer = answerExtensionApplication(
         context,
+        application,
         extendedType,
-        makeConstArrayView(declaredArguments.getBuffer(), declaredArguments.getCount()),
-        answer);
-    if (m_countOfExtensionsPassedOver == countOfExtensionsPassedOverBefore)
-        m_answersOfExtensionApplications.add(answer);
-    if (m_extensionApplicationsInProgress.getCount() == 0)
+        makeConstArrayView(declaredArguments.getBuffer(), declaredArguments.getCount()));
+
+    // The application has ended, so a kept answer that needs it to be in progress no
+    // longer holds. We keep the new answer for the applications that are still in
+    // progress, unless it needs its own application to be in progress, which is how
+    // `keepNoAnswerOfExtensionApplicationInProgress` marks an answer. The answers are
+    // of no use once no application is in progress.
+    //
+    const Index countOfApplicationsInProgress = m_extensionApplicationsInProgress.getCount();
+    for (Index i = m_answersOfExtensionApplications.getCount() - 1; i >= 0; i--)
+    {
+        const AnswerOfExtensionApplication& keptAnswer = m_answersOfExtensionApplications[i];
+        if (keptAnswer.requiredCountOfApplicationsInProgress > countOfApplicationsInProgress)
+            m_answersOfExtensionApplications.fastRemoveAt(i);
+    }
+    if (countOfApplicationsInProgress == 0)
         m_answersOfExtensionApplications.clear();
+    else if (answer.requiredCountOfApplicationsInProgress <= countOfApplicationsInProgress)
+        m_answersOfExtensionApplications.add(answer);
     if (answer.isBlockedByError)
         outIsBlockedByError = true;
     return answer.reference;
 }
 
-/// Answer the extension application of `answer`, which must not be in progress, for
-/// code that looks up its names from the scope of `context`. `extendedType` is the fact
-/// of `ExtendedType` about the extension, and `declaredArguments` are the generic
-/// arguments that the match of the type with `extendedType` gives the declared
+/// Find the index of `application` among the extension applications in progress.
+/// Returns -1 when the application is not in progress.
+///
+Index Checker::findIndexOfExtensionApplicationInProgress(
+    const ExtensionApplication& application) const
+{
+    for (Index i = 0; i < m_extensionApplicationsInProgress.getCount(); i++)
+    {
+        if (m_extensionApplicationsInProgress[i].application == application)
+            return i;
+    }
+    return -1;
+}
+
+/// Record that what the checker computes at this point holds only while the first
+/// `requiredCount` extension applications in progress stay in progress: a search has
+/// passed over the last of them, or has used a kept answer that depends on them.
+///
+void Checker::requireApplicationsInProgressForAnswersInProgress(Index requiredCount)
+{
+    // The checker is finding the answer of each application that began after those
+    // `requiredCount`, so each of those answers comes to depend on them. The answers of
+    // those `requiredCount` applications do not. The last of them is the one that the
+    // search passed over, and the search passed over it so that its answer does not
+    // rest on itself. An earlier one goes on when the later ones have ended, and uses
+    // the answers that they have then.
+    //
+    for (Index i = requiredCount; i < m_extensionApplicationsInProgress.getCount(); i++)
+    {
+        ExtensionApplicationInProgress& inProgress = m_extensionApplicationsInProgress[i];
+        if (inProgress.requiredCountOfApplicationsInProgress < requiredCount)
+            inProgress.requiredCountOfApplicationsInProgress = requiredCount;
+    }
+}
+
+/// Record that what the checker computes at this point holds only while a computation
+/// that is no extension application is in progress, so that the checker keeps the
+/// answer of no extension application that is in progress at this point.
+///
+void Checker::keepNoAnswerOfExtensionApplicationInProgress()
+{
+    // Nothing tells us when the other computation ends, so we mark each answer as one
+    // that needs its own application to be in progress. No answer is kept that long.
+    //
+    for (Index i = 0; i < m_extensionApplicationsInProgress.getCount(); i++)
+        m_extensionApplicationsInProgress[i].requiredCountOfApplicationsInProgress = i + 1;
+}
+
+/// Report that the fact of the run of `context` and the extension application in
+/// progress at the index `indexOfApplication` need each other: the run began inside the
+/// application, and asks for the answer of the application. The application has no
+/// answer from then on.
+///
+void Checker::reportFactThatNeedsExtensionApplicationInProgress(
+    const CheckContext& context,
+    Index indexOfApplication)
+{
+    const ExtensionApplicationInProgress inProgress =
+        m_extensionApplicationsInProgress[indexOfApplication];
+    const ExtensionApplication& application = inProgress.application;
+    StringBuilder textOfType;
+    appendValue(textOfType, application.type);
+    StringBuilder textAtExtension;
+    textAtExtension << "whether this extension applies to type '" << textOfType << "'";
+    StringBuilder textElsewhere;
+    textElsewhere << "whether an extension applies to type '" << textOfType << "'";
+    const String applicationAtExtension = textAtExtension.produceString();
+    const String applicationElsewhere = textElsewhere.produceString();
+    Diagnostics::CyclicDependency diagnostic{
+        .fact = applicationAtExtension,
+        .decl = getRangeToReport(application.extension)};
+
+    // The notes walk the cycle in the order of the requests: from the application,
+    // through each run that began inside it, to the run of `context`, which asks for
+    // the application again. Each run asked for the next one, and the application asked
+    // for the first of them.
+    //
+    List<AnalysisRun*> runsOfCycle;
+    for (AnalysisRun* run = context.run; run != inProgress.run; run = run->requester)
+    {
+        SLANG_ASSERT(run);
+        runsOfCycle.add(run);
+    }
+    String dependentFact = applicationAtExtension;
+    SourceRange rangeOfDependent = getRangeToReport(application.extension);
+    for (Index i = runsOfCycle.getCount() - 1; i >= 0; i--)
+    {
+        const AnalysisKey& neededKey = runsOfCycle[i]->key;
+        StringBuilder neededFact;
+        appendDescriptionOfFact(neededFact, neededKey);
+        diagnostic.dependencies.add(Diagnostics::CyclicDependency::Dependency{
+            .dependentFact = dependentFact,
+            .neededFact = neededFact.produceString(),
+            .dependent = rangeOfDependent});
+        dependentFact = neededFact.produceString();
+        rangeOfDependent = getRangeToReport(neededKey.binding);
+    }
+    diagnostic.dependencies.add(Diagnostics::CyclicDependency::Dependency{
+        .dependentFact = dependentFact,
+        .neededFact = applicationElsewhere,
+        .dependent = rangeOfDependent});
+    diagnose(context, diagnostic);
+    m_extensionApplicationsWithoutAnswer.add(application);
+}
+
+/// Carry out the extension application `application`, which must not be in progress and
+/// whose scope must be the scope of `context`, and return its answer. `extendedType` is
+/// the fact of `ExtendedType` about the extension, and `declaredArguments` are the
+/// generic arguments that the match of the type with `extendedType` gives the declared
 /// parameters of the extension.
 ///
-/// The function sets the reference of `answer` when the extension applies to the type.
-/// It sets `isBlockedByError` of `answer` when a diagnostic has reported what keeps it
-/// from telling whether the extension applies:
+/// The answer has a reference when the extension applies to the type. The answer is
+/// blocked by an error when a diagnostic has reported what keeps the checker from
+/// telling whether the extension applies:
 ///
-/// - An error in a constraint of the extension, or in what could state that a type
-///   conforms as a constraint asks
-/// - A chain of more than `kMaxCountOfExtensionApplicationsInProgress` extension
-///   applications, which the function reports once
+/// - An error in a constraint of the extension, or in a base or a `where` clause that
+///   could give a constraint its witness
+/// - A chain of `kMaxCountOfExtensionApplicationsInProgress` extension applications
+///   that needs one more, which the function reports once
+/// - A fact that the checker computes inside the application and that needs the answer
+///   of the application
 ///
-void Checker::answerExtensionApplication(
+AnswerOfExtensionApplication Checker::answerExtensionApplication(
     const CheckContext& context,
+    const ExtensionApplication& application,
     const Value* extendedType,
-    ConstArrayView<const Value*> declaredArguments,
-    AnswerOfExtensionApplication& answer)
+    ConstArrayView<const Value*> declaredArguments)
 {
-    // Several searches can ask for one application beyond the limit, and one report
-    // says everything about it.
-    //
-    const ExtensionApplication& application = answer.application;
-    if (m_extensionApplicationsBeyondLimit.contains(application))
-    {
-        answer.isBlockedByError = true;
-        return;
-    }
+    SLANG_ASSERT(application.scope == context.scope);
+    AnswerOfExtensionApplication answer;
+    answer.application = application;
     if (m_extensionApplicationsInProgress.getCount() >= kMaxCountOfExtensionApplicationsInProgress)
     {
-        // The report is about the application that began the chain. The one that we
-        // refuse here is about a type that few people could read.
+        // The report is about the application that began the chain, because the code of
+        // the module led to that one directly. The type of the one that we refuse here
+        // can be one that only the chain has built.
         //
-        const ExtensionApplication& firstApplication = m_extensionApplicationsInProgress[0];
+        const ExtensionApplication& firstApplication =
+            m_extensionApplicationsInProgress[0].application;
         StringBuilder textOfType;
         appendValue(textOfType, firstApplication.type);
         diagnose(
@@ -2944,39 +3153,79 @@ void Checker::answerExtensionApplication(
                 .type = textOfType.produceString(),
                 .limit = String(int64_t(kMaxCountOfExtensionApplicationsInProgress)),
                 .decl = getRangeToReport(firstApplication.extension)});
-        m_extensionApplicationsBeyondLimit.add(application);
+        m_extensionApplicationsWithoutAnswer.add(application);
         answer.isBlockedByError = true;
-        return;
+        return answer;
     }
 
-    // The extension applies when each of its constraints has a witness for the generic
-    // arguments. The search for those witnesses can ask whether an extension applies to
-    // another type, so the applications in progress are a chain in which each needs the
-    // next.
+    // The search for the witnesses of the constraints can ask whether an extension
+    // applies to another type, so the applications in progress are a chain in which
+    // each needs the next.
     //
-    m_extensionApplicationsInProgress.add(application);
+    ExtensionApplicationInProgress inProgress;
+    inProgress.application = application;
+    inProgress.run = context.run;
+    m_extensionApplicationsInProgress.add(inProgress);
+    answer =
+        decideExtensionApplicationInProgress(context, application, extendedType, declaredArguments);
+    answer.requiredCountOfApplicationsInProgress =
+        m_extensionApplicationsInProgress.getLast().requiredCountOfApplicationsInProgress;
+    m_extensionApplicationsInProgress.removeLast();
+
+    // A fact that the checker computed inside the application can have asked for the
+    // answer of the application, which
+    // `reportFactThatNeedsExtensionApplicationInProgress` has then reported.
+    //
+    if (m_extensionApplicationsWithoutAnswer.contains(application))
+    {
+        answer.reference = nullptr;
+        answer.isBlockedByError = true;
+    }
+    return answer;
+}
+
+/// Decide whether the extension of `application`, an extension application that the
+/// caller has put among those in progress, applies to the type of the application, and
+/// return the answer without the number of applications that it needs to be in
+/// progress. The other parameters are those of `answerExtensionApplication`.
+///
+AnswerOfExtensionApplication Checker::decideExtensionApplicationInProgress(
+    const CheckContext& context,
+    const ExtensionApplication& application,
+    const Value* extendedType,
+    ConstArrayView<const Value*> declaredArguments)
+{
+    // The extension applies when each of its constraints has a witness for the generic
+    // arguments.
+    //
+    AnswerOfExtensionApplication answer;
+    answer.application = application;
     const SpecializationOfGeneric specialization = specializeGenericAtArguments(
         context,
         getReferenceFromInside(context, application.extension),
         declaredArguments);
-    m_extensionApplicationsInProgress.removeLast();
     switch (specialization.kind)
     {
     case SpecializationOfGeneric::Kind::Specialized:
         break;
 
     // A constraint that does not hold keeps the extension from applying. So does a
-    // constraint that only a statement which we do not read could make hold: the code
-    // that asks for the witness then finds none, and `findUnreadStatementOfConformance`
-    // tells it that such a statement could state the proposition that it asks about.
+    // constraint that only a statement which we do not read could make hold. The search
+    // that asked whether the extension applies then finds no witness of its own
+    // proposition, and its caller asks `findUnreadStatementOfConformance` whether such
+    // a statement could state that proposition. The statement is a `where` clause
+    // around the scope of `context`, which is also the scope of that search, and the
+    // proposition is about a nominal type, which the code of any scope can name. The
+    // caller therefore reports its term as not supported, and does not say that the
+    // type does not conform.
     //
     case SpecializationOfGeneric::Kind::LacksWitness:
     case SpecializationOfGeneric::Kind::NotSupported:
-        return;
+        return answer;
 
     case SpecializationOfGeneric::Kind::BlockedByError:
         answer.isBlockedByError = true;
-        return;
+        return answer;
     }
 
     // The match lets a witness that the extended type holds agree with any witness, and
@@ -2987,8 +3236,9 @@ void Checker::answerExtensionApplication(
     const Value* extendedTypeAtReference =
         substituteArgumentsOfPath(context, extendedType, specialization.reference);
     if (extendedTypeAtReference != application.type)
-        return;
+        return answer;
     answer.reference = specialization.reference;
+    return answer;
 }
 
 /// Append to `outWitnesses` the witnesses of the nominal type that the type `type`
@@ -3221,7 +3471,7 @@ const Value* Checker::getRequirementThroughConformance(
     //
     const Value* pathToStatedConformance = getPathToStatedConformance(witnessOfConformance);
     const Value* witnessFromInside =
-        getWitnessOfNominalTypeFromInside(context, witnessOfConformance);
+        getWitnessFromInsideStatingDeclaration(context, witnessOfConformance);
     const Value* satisfier = requireSatisfaction(context, witnessFromInside, requirement);
 
     const Value* requirementThroughConformance = nullptr;
@@ -3296,7 +3546,10 @@ const Value* Checker::findFirstWitnessOfNominalTypeInPlaceOf(
     // witness stand.
     //
     if (m_witnessesWhoseFirstWitnessIsBeingFound.contains(witness))
+    {
+        keepNoAnswerOfExtensionApplicationInProgress();
         return witness;
+    }
     const Value* proposition = findKnownPropositionOfWitness(context, witness);
     if (!proposition)
         return witness;
@@ -3318,14 +3571,14 @@ const Value* Checker::findFirstWitnessOfNominalTypeInPlaceOf(
 /// to the conformance from inside the stating declaration, or the implied witness with
 /// that reference as its root.
 ///
-const Value* Checker::getWitnessOfNominalTypeFromInside(
+const Value* Checker::getWitnessFromInsideStatingDeclaration(
     const CheckContext& context,
     const Value* witness)
 {
     if (!isImpliedWitness(witness))
         return getReferenceFromInside(context, getBindingOfPath(witness));
     return m_values.getDynamicMemberRef(
-        getWitnessOfNominalTypeFromInside(context, getBaseOfPath(witness)),
+        getWitnessFromInsideStatingDeclaration(context, getBaseOfPath(witness)),
         getBindingOfPath(witness));
 }
 
@@ -3458,10 +3711,14 @@ const Value* Checker::findWitness(const CheckContext& context, const Value* prop
 /// that the documentation of `findWitness` lists: the ones of the statements that the
 /// checker reads, and the implied witnesses of a nominal type.
 ///
-/// Returns null when none of those witnesses proves the proposition. Returns the
-/// error value when none does and a constraint or a base has an error, and when the
-/// proposition of a constraint or of a base is being computed and asks for this
-/// witness, which the function reports.
+/// Returns null when none of those witnesses proves the proposition. Returns the error
+/// value when none does and one of the following holds:
+///
+/// - A constraint or a base has an error.
+/// - A diagnostic has reported what keeps the search from telling whether an extension
+///   applies to the conforming type.
+/// - The proposition of a constraint or of a base is being computed and asks for this
+///   witness, which the function reports.
 ///
 const Value* Checker::findWitnessDisregardingUnreadWhereClauses(
     const CheckContext& context,
@@ -3502,6 +3759,7 @@ const Value* Checker::findWitnessDisregardingUnreadWhereClauses(
         //
         if (isPropositionOfWitnessBeingComputed(witness))
         {
+            keepNoAnswerOfExtensionApplicationInProgress();
             if (!witnessBeingComputed)
                 witnessBeingComputed = witness;
             continue;
@@ -3537,6 +3795,7 @@ const Value* Checker::findWitnessDisregardingUnreadWhereClauses(
         const Value* witness = witnessesOfNominalType[i];
         if (isPropositionOfWitnessBeingComputed(witness))
         {
+            keepNoAnswerOfExtensionApplicationInProgress();
             if (indexOfFirstWitnessBeingComputed == -1)
                 indexOfFirstWitnessBeingComputed = i;
             if (!witnessBeingComputed)
@@ -3551,7 +3810,10 @@ const Value* Checker::findWitnessDisregardingUnreadWhereClauses(
         if (i < countOfStatedWitnesses)
             continue;
         if (m_witnessesWhosePropositionIsBeingSubstituted.contains(witness))
+        {
+            keepNoAnswerOfExtensionApplicationInProgress();
             continue;
+        }
         const Value* propositionOfWitness = getPropositionOfWitness(context, witness);
         if (isValueOfClass(propositionOfWitness, ValueClass::ErrorValue))
             hasWitnessWithError = true;
@@ -3652,6 +3914,46 @@ SpecializationOfGeneric Checker::specializeGenericAtArguments(
     const Index parameterCount = parameters.getCount();
     const Index declaredParameterCount = getDeclaredParamsOfGeneric(genericContent).getCount();
     SLANG_ASSERT(declaredArguments.getCount() == declaredParameterCount);
+
+    // Inside a generic declaration, the declaration at its own declared parameters is
+    // its self reference, in which each witness parameter is its own argument: the
+    // constraints of the declaration hold there by the witness parameters themselves.
+    // The search below could find another witness for one of them, as it does for a
+    // constraint that the declaration states twice, or that another of its constraints
+    // implies. The code of the declaration would then have two references to the
+    // declaration at the same generic arguments, and two types for its own type.
+    //
+    const DeclBinding* bindingOfGeneric = getBindingOfPath(generic);
+    bool areArgumentsOwnDeclaredParams =
+        generic == getReferenceFromInside(context, bindingOfGeneric);
+    for (Index i = 0; i < declaredParameterCount; i++)
+    {
+        if (declaredArguments[i] != m_values.getDirectDeclRef(parameters[i]))
+            areArgumentsOwnDeclaredParams = false;
+    }
+    if (areArgumentsOwnDeclaredParams)
+    {
+        // As for any other arguments, a constraint with an error keeps us from telling
+        // whether the constraints hold. That covers a constraint whose proposition is
+        // being computed: the self reference would make the proposition mention its own
+        // witness parameter, and the request reports that the constraint depends on
+        // itself.
+        //
+        SpecializationOfGeneric specializationAtOwnParams;
+        for (Index i = declaredParameterCount; i < parameterCount; i++)
+        {
+            const Value* constraint =
+                requireFact(context.run, Analysis::Signature, parameters[i]).value;
+            if (isValueOfClass(constraint, ValueClass::ErrorValue))
+            {
+                specializationAtOwnParams.kind = SpecializationOfGeneric::Kind::BlockedByError;
+                return specializationAtOwnParams;
+            }
+        }
+        specializationAtOwnParams.kind = SpecializationOfGeneric::Kind::Specialized;
+        specializationAtOwnParams.reference = getSelfReference(context, bindingOfGeneric);
+        return specializationAtOwnParams;
+    }
 
     List<const Value*> arguments;
     List<bool> hasArgument;

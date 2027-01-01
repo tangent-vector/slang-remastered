@@ -219,69 +219,207 @@ block %51:
 }
 	return_val(%Boxx5Fsides1)
 }
-generic %53	: Generic
+let  %53	: witness_table_t(%Sized)	= thisTypeWitness
+let  %54	: _	= interface_req_entry(%Sizedx5Fsize, Func(Int, this_type(%Sized)))
+[nameHint("Sized")]
+let  %Sized	: Type	= interface(%54)
+[nameHint("Sized.size")]
+let  %Sizedx5Fsize	: _	= key
+[nameHint("Pair.first")]
+let  %Pairx5Ffirst	: _	= key
+[nameHint("Pair.second")]
+let  %Pairx5Fsecond	: _	= key
+[nameHint("Pair")]
+generic %Pair	: Type
 {
-block %54(
+block %55(
 		[nameHint("T")]
-		param %T11	: type_t,
-		param %55	: witness_table_t(%Shape)):
-	return_val(Func(Int, %T11))
+		param %T11	: type_t):
+	[nameHint("Pair")]
+	struct %Pair1	: Type
+	{
+		field(%Pairx5Ffirst, %T11)
+		field(%Pairx5Fsecond, %T11)
+	}
+
+	return_val(%Pair1)
+}
+generic %56	: Generic
+{
+block %57(
+		[nameHint("T")]
+		param %T12	: type_t):
+	return_val(Func(Int, specialize(%Pair, %T12)))
+}
+[nameHint("Pair.size")]
+generic %Pairx5Fsize	: %56
+{
+block %58(
+		[nameHint("T")]
+		param %T13	: type_t):
+	[nameHint("Pair.size")]
+		func %Pairx5Fsize1	: Func(Int, specialize(%Pair, %T13))
+	{
+block %59(
+			[nameHint("this")]
+			param %this4	: specialize(%Pair, %T13)):
+		return_val(2 : Int)
+}
+	return_val(%Pairx5Fsize1)
+}
+generic %60	: Generic
+{
+block %61(
+		[nameHint("U")]
+		param %U	: type_t):
+	return_val(witness_table_t(%Sized))
+}
+generic %62	: %60
+{
+block %63(
+		[nameHint("U")]
+		param %U1	: type_t):
+	witness_table %64	: witness_table_t(%Sized)(specialize(%Pair, %U1))
+	{
+		witness_table_entry(%Sizedx5Fsize,specialize(%Pairx5Fsize, %U1))
+
+	}
+
+	return_val(%64)
+}
+[nameHint("Slot.content")]
+let  %Slotx5Fcontent	: _	= key
+[nameHint("Slot")]
+generic %Slot	: Type
+{
+block %65(
+		[nameHint("T")]
+		param %T14	: type_t):
+	[nameHint("Slot")]
+	struct %Slot1	: Type
+	{
+		field(%Slotx5Fcontent, %T14)
+	}
+
+	return_val(%Slot1)
+}
+generic %66	: Generic
+{
+block %67(
+		[nameHint("T")]
+		param %T15	: type_t):
+	return_val(Func(Int, specialize(%Slot, %T15)))
+}
+[nameHint("Slot.size")]
+generic %Slotx5Fsize	: %66
+{
+block %68(
+		[nameHint("T")]
+		param %T16	: type_t):
+	[nameHint("Slot.size")]
+		func %Slotx5Fsize1	: Func(Int, specialize(%Slot, %T16))
+	{
+block %69(
+			[nameHint("this")]
+			param %this5	: specialize(%Slot, %T16)):
+		return_val(1 : Int)
+}
+	return_val(%Slotx5Fsize1)
+}
+witness_table %70	: witness_table_t(%Sized)(specialize(%Slot, Int))
+{
+	witness_table_entry(%Sizedx5Fsize,specialize(%Slotx5Fsize, Int))
+
+}
+
+[nameHint("Circle")]
+struct %Circle	: Type;
+
+witness_table %71	: witness_table_t(%Sized)(%Circle)
+{
+	witness_table_entry(%Sizedx5Fsize,%Circlex5Fsize)
+
+}
+
+[nameHint("Circle.size")]
+func %Circlex5Fsize	: Func(Int, %Circle)
+{
+block %72(
+		[nameHint("this")]
+		param %this6	: %Circle):
+	return_val(1 : Int)
+}
+[nameHint("Circle.size")]
+func %Circlex5Fsize1	: Func(Int, %Circle)
+{
+block %73(
+		[nameHint("this")]
+		param %this7	: %Circle):
+	return_val(0 : Int)
+}
+generic %74	: Generic
+{
+block %75(
+		[nameHint("T")]
+		param %T17	: type_t,
+		param %76	: witness_table_t(%Shape)):
+	return_val(Func(Int, %T17))
 }
 [nameHint("measure")]
-generic %measure	: %53
+generic %measure	: %74
 {
-block %56(
+block %77(
 		[nameHint("T")]
-		param %T12	: type_t,
-		param %57	: witness_table_t(%Shape)):
-	let  %58	: Func(Int)	= lookupWitness(%57, %Shapex5Fsides)
-	let  %59	: Func(Int, %T12, Int)	= lookupWitness(%57, %Shapex5Farea)
+		param %T18	: type_t,
+		param %78	: witness_table_t(%Shape)):
+	let  %79	: Func(Int)	= lookupWitness(%78, %Shapex5Fsides)
+	let  %80	: Func(Int, %T18, Int)	= lookupWitness(%78, %Shapex5Farea)
 	[nameHint("measure")]
-		func %measure1	: Func(Int, %T12)
+		func %measure1	: Func(Int, %T18)
 	{
-block %60(
+block %81(
 			[nameHint("shape")]
-			param %shape	: %T12):
-		let  %61	: Int	= call %59(%shape, 2 : Int)
-		let  %62	: Int	= call %58()
-		let  %63	: Int	= add(%61, %62)
-		return_val(%63)
+			param %shape	: %T18):
+		let  %82	: Int	= call %80(%shape, 2 : Int)
+		let  %83	: Int	= call %79()
+		let  %84	: Int	= add(%82, %83)
+		return_val(%84)
 }
 	return_val(%measure1)
 }
-generic %64	: Generic
+generic %85	: Generic
 {
-block %65(
+block %86(
 		[nameHint("C")]
 		param %C	: type_t,
-		param %66	: witness_table_t(%Container)):
-	let  %67	: Type	= lookupWitness(%66, %Containerx5FElement)
-	return_val(Func(%67, %C))
+		param %87	: witness_table_t(%Container)):
+	let  %88	: Type	= lookupWitness(%87, %Containerx5FElement)
+	return_val(Func(%88, %C))
 }
 [nameHint("firstOf")]
-generic %firstOf	: %64
+generic %firstOf	: %85
 {
-block %68(
+block %89(
 		[nameHint("C")]
 		param %C1	: type_t,
-		param %69	: witness_table_t(%Container)):
-	let  %70	: Type	= lookupWitness(%69, %Containerx5FElement)
-	let  %71	: Func(%70, %C1)	= lookupWitness(%69, %Containerx5Ffirst)
+		param %90	: witness_table_t(%Container)):
+	let  %91	: Type	= lookupWitness(%90, %Containerx5FElement)
+	let  %92	: Func(%91, %C1)	= lookupWitness(%90, %Containerx5Ffirst)
 	[nameHint("firstOf")]
-		func %firstOf1	: Func(%70, %C1)
+		func %firstOf1	: Func(%91, %C1)
 	{
-block %72(
+block %93(
 			[nameHint("container")]
 			param %container	: %C1):
-		let  %73	: %70	= call %71(%container)
-		return_val(%73)
+		let  %94	: %91	= call %92(%container)
+		return_val(%94)
 }
 	return_val(%firstOf1)
 }
 [nameHint("measureAll")]
 func %measureAll	: Func(Int, %Square, Enum(Int), specialize(%Box, %Square), specialize(%Box, specialize(%Box, %Square)))
 {
-block %74(
+block %95(
 		[nameHint("square")]
 		param %square	: %Square,
 		[nameHint("color")]
@@ -290,15 +428,15 @@ block %74(
 		param %box	: specialize(%Box, %Square),
 		[nameHint("nested")]
 		param %nested	: specialize(%Box, specialize(%Box, %Square))):
-	let  %75	: Int	= call specialize(%measure, %Square, %7)(%square)
-	let  %76	: Int	= call specialize(%measure, Enum(Int), %13)(%color)
-	let  %77	: Int	= add(%75, %76)
-	let  %78	: Int	= call specialize(%measure, specialize(%Box, %Square), specialize(%32, %Square, %7))(%box)
-	let  %79	: Int	= add(%77, %78)
-	let  %80	: Int	= call specialize(%measure, specialize(%Box, specialize(%Box, %Square)), specialize(%32, specialize(%Box, %Square), specialize(%32, %Square, %7)))(%nested)
-	let  %81	: Int	= add(%79, %80)
-	let  %82	: %Square	= call specialize(%firstOf, specialize(%Box, %Square), specialize(%21, %Square))(%box)
-	let  %83	: Int	= call specialize(%measure, %Square, %7)(%82)
-	let  %84	: Int	= add(%81, %83)
-	return_val(%84)
+	let  %96	: Int	= call specialize(%measure, %Square, %7)(%square)
+	let  %97	: Int	= call specialize(%measure, Enum(Int), %13)(%color)
+	let  %98	: Int	= add(%96, %97)
+	let  %99	: Int	= call specialize(%measure, specialize(%Box, %Square), specialize(%32, %Square, %7))(%box)
+	let  %100	: Int	= add(%98, %99)
+	let  %101	: Int	= call specialize(%measure, specialize(%Box, specialize(%Box, %Square)), specialize(%32, specialize(%Box, %Square), specialize(%32, %Square, %7)))(%nested)
+	let  %102	: Int	= add(%100, %101)
+	let  %103	: %Square	= call specialize(%firstOf, specialize(%Box, %Square), specialize(%21, %Square))(%box)
+	let  %104	: Int	= call specialize(%measure, %Square, %7)(%103)
+	let  %105	: Int	= add(%102, %104)
+	return_val(%105)
 }

@@ -312,6 +312,9 @@ const Value* getBaseOfPath(const Value* path);
 /// Is `value` a *nominal type*: a path that reaches the content of a nominal type
 /// declaration, which is a struct or an enum?
 ///
+/// The term is narrower here than in the specification, as `hir.md` says where it
+/// defines the term.
+///
 /// A path to a generic nominal type declaration without its generic arguments reaches a
 /// generic content, and is no type.
 ///
@@ -336,13 +339,13 @@ const Value* getRootOfAbstractWitness(const Value* witness);
 /// Is `value` an *implied witness*: the witness of an implied conformance?
 ///
 /// A nominal type that conforms to an interface conforms to each base of that interface
-/// as well. When no base of the nominal type declaration and no base of an extension
-/// states the conformance of the nominal type to such a base, that conformance is an
-/// *implied conformance*. The witness of an implied conformance is the reference to the
-/// conformance requirement of the base through the witness that the nominal type
-/// conforms to the interface, which is a path to a conformance of the nominal type or
-/// another implied witness. The *root* of an implied witness is the path to a
-/// conformance of a nominal type that such references lead back to.
+/// as well. When the nominal type has no stated conformance to such a base, its
+/// conformance to the base is an *implied conformance*. The witness of an implied
+/// conformance is the reference to the conformance requirement of the base through the
+/// witness that the nominal type conforms to the interface, which is a path to a
+/// conformance of the nominal type or another implied witness. The *root* of an implied
+/// witness is the path to a conformance of a nominal type that such references lead
+/// back to.
 ///
 bool isImpliedWitness(const Value* value);
 

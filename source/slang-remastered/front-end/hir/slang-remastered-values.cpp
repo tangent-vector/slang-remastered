@@ -1088,12 +1088,18 @@ static void appendNameOfBinding(StringBuilder& builder, const DeclBinding* bindi
 /// Append the conforming type of the proposition of the witness `witness`, as the
 /// source text names that type, and return whether the function appended anything.
 ///
+/// For a conformance that an extension states, the function appends the reference to
+/// the extension in place of the conforming type.
+///
 static bool appendConformingTypeOfWitness(StringBuilder& builder, const Value* witness)
 {
     const DeclBinding* binding = getBindingOfPath(witness);
 
-    // A conformance of a nominal type is about the nominal type, which is the container
-    // that the path to the conformance goes through.
+    // The path to a stated conformance goes through its stating declaration. For a
+    // nominal type declaration, that container is the nominal type that the conformance
+    // is about. For an extension, it is the reference to the extension, which we write
+    // in place of the type: the extended type of the extension is a fact of an
+    // analysis, and a value does not hold it.
     //
     if (binding->content->contentClass == DeclContentClass::Conformance)
     {

@@ -111,11 +111,10 @@ const DeclContent* findDeclarationThatGivesNameThisItsMeaning(
     if (name != UnownedStringSlice("This"))
         return nullptr;
 
-    // We walk outward to the member scope of the innermost nominal type
-    // declaration, interface or extension, which is what gives the name its meaning.
-    // A declaration with
-    // the name `This` that stands in a scope on the way, or in that member scope, is
-    // nearer to the term than that meaning, so the name means the declaration with
+    // We walk outward to the member scope of the innermost nominal type declaration,
+    // interface or extension, which is what gives the name its meaning. A declaration
+    // with the name `This` that stands in a scope on the way, or in that member scope,
+    // is nearer to the term than that meaning, so the name means the declaration with
     // the name, and the lookup finds it.
     //
     for (; scope; scope = scope->parent)
@@ -1312,8 +1311,9 @@ const Value* Checker::getTypeOfReference(const CheckContext& context, const Valu
     //   gives, which is never the error value. `getRequirementThroughConformance`
     //   builds it for a witness that has a fact of `Satisfaction`, and
     //   `computeSatisfaction` asserts that such a witness has a conformance
-    //   proposition. `getWitnessOfNominalTypeFromInside` builds again, in the terms of
-    //   the nominal type, a reference that came about in one of those two ways.
+    //   proposition. `getWitnessFromInsideStatingDeclaration` builds again, in the
+    //   terms of the stating declaration, a reference that came about in one of those
+    //   two ways.
     // - A substitution replaces the witness of a reference by a witness that
     //   `findWitness` found for a proposition, which is then the proposition of that
     //   witness.

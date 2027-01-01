@@ -19,11 +19,9 @@ namespace SlangRemastered
 /// nominal type which the fact is about: a stated conformance of the nominal type, or
 /// an implied conformance.
 ///
-/// A *stated conformance* of a nominal type is a conformance that a base states for the
-/// type: a base of the nominal type declaration, or a base of an extension of the type.
-/// The *stating declaration* of a stated conformance is the nominal type declaration or
-/// the extension that holds that base. The stating declaration of an implied
-/// conformance is that of the stated conformance at the root of its implied witness.
+/// `hir.md` defines the *stated conformances* of a nominal type, which the bases of its
+/// declaration and of its extensions state, and the *stating declaration* of a
+/// conformance.
 ///
 /// The *witness of the key* is the witness of that conformance, in terms of the generic
 /// parameters that the stating declaration can name: `impliedWitness` for an implied

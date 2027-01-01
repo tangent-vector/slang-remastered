@@ -165,8 +165,12 @@ const Value* findImpliedWitnessThatFactIntroduces(
     // an implied conformance, the key holds that witness. For a stated conformance of
     // the nominal type, it is the path to the conformance from inside the stating
     // declaration. A fact is stated in terms of the generic parameters that the stating
-    // declaration can name, so every path to that conformance in a fact is the path
-    // from inside the stating declaration, and its binding tells it.
+    // declaration can name, and it refers to the stating declaration at those
+    // parameters as the declaration refers to itself: with each declared parameter and
+    // each witness parameter as its own generic argument. That holds for a generic
+    // extension as for a generic nominal type declaration. Every path to that
+    // conformance in a fact is therefore the path from inside the stating declaration,
+    // and its binding tells it.
     //
     const Value* witnessOfSatisfier = getBaseOfPath(satisfier);
     if (key.impliedWitness)
