@@ -21,7 +21,8 @@
 // function computes the level of the value, checks what every value has to satisfy,
 // and looks for an existing value of the same structure before it creates one. The
 // functions of the table that get a value of one class only put its operands and its
-// payload into the encoding of that class.
+// payload into the encoding of that class. `ValueTable::getCallValue` is the exception:
+// it gives the constant that a call computes where it can, and a stuck call otherwise.
 //
 
 namespace SlangRemastered
@@ -427,6 +428,21 @@ int64_t getIntegerOfIntValue(const Value* intValue)
 {
     SLANG_ASSERT(intValue->valueClass == ValueClass::IntValue);
     return int64_t(intValue->payload.bits);
+}
+
+const Value* getCalleeOfCallValue(const Value* callValue)
+{
+    // A `CallValue` holds the type of its result, then the path to the function, and
+    // then the arguments.
+    //
+    SLANG_ASSERT(callValue->valueClass == ValueClass::CallValue);
+    return callValue->operands[1];
+}
+
+ConstArrayView<const Value*> getArgumentsOfCallValue(const Value* callValue)
+{
+    SLANG_ASSERT(callValue->valueClass == ValueClass::CallValue);
+    return callValue->operands.tail(2);
 }
 
 double getNumberOfFloatValue(const Value* floatValue)
@@ -986,6 +1002,32 @@ const Value* ValueTable::substituteInOperands(
             return getConformanceProposition(interfaceReference, conformingType);
         }
 
+    // A replacement can give an argument of a stuck call a constant, so we build the
+    // call again with the function that computes the result of a call whose arguments
+    // are constants. An argument with an error makes the call the error value, as it
+    // does for a reference to a generic declaration.
+    //
+    case ValueClass::CallValue:
+        {
+            const Value* type = substituteInOperands(getStoredClassifier(value), argumentsOfParams);
+            const Value* callee =
+                substituteInOperands(getCalleeOfCallValue(value), argumentsOfParams);
+            if (doesTypeHaveError(type) || doesTypeHaveError(callee))
+                return getErrorValue();
+            List<const Value*> arguments;
+            for (const Value* argument : getArgumentsOfCallValue(value))
+            {
+                const Value* newArgument = substituteInOperands(argument, argumentsOfParams);
+                if (doesTypeHaveError(newArgument))
+                    return getErrorValue();
+                arguments.add(newArgument);
+            }
+            return getCallValue(
+                type,
+                callee,
+                makeConstArrayView(arguments.getBuffer(), arguments.getCount()));
+        }
+
     // A universe, a kind and the type of modules have no operand that names a
     // declaration. A constant holds its type alone, which is a type of the core
     // module, and the error value holds nothing.
@@ -1029,6 +1071,55 @@ const Value* ValueTable::getIntValue(const Value* type, int64_t value)
     ValuePayload payload;
     payload.bits = uint64_t(value);
     return getConstant(ValueClass::IntValue, type, payload);
+}
+
+const Value* ValueTable::getCallValue(
+    const Value* type,
+    const Value* callee,
+    ConstArrayView<const Value*> arguments)
+{
+    SLANG_ASSERT(isValueOfClass(callee, ValueClass::Path));
+    const KnownOperation operation = findKnownOperationOfFunction(getBindingOfPath(callee));
+    SLANG_ASSERT(operation != KnownOperation::None);
+
+    // The operation computes a constant from constants. Every known operation works on
+    // integers, so an argument that is no `IntValue` is one that is not known yet: a
+    // generic value parameter, or another stuck call.
+    //
+    bool isEachArgumentConstant = true;
+    List<int64_t> integers;
+    for (const Value* argument : arguments)
+    {
+        SLANG_ASSERT(!doesTypeHaveError(argument));
+        if (argument->valueClass != ValueClass::IntValue)
+        {
+            isEachArgumentConstant = false;
+            continue;
+        }
+        integers.add(getIntegerOfIntValue(argument));
+    }
+    if (isEachArgumentConstant)
+    {
+        int64_t result = 0;
+        const bool hasResult = tryComputeKnownOperation(
+            operation,
+            makeConstArrayView(integers.getBuffer(), integers.getCount()),
+            result);
+        if (hasResult)
+            return getIntValue(type, result);
+    }
+
+    // Any other call is stuck, and is a value of its own.
+    //
+    List<const Value*> operands;
+    operands.add(type);
+    operands.add(callee);
+    for (const Value* argument : arguments)
+        operands.add(argument);
+    return getUniqueValue(
+        ValueClass::CallValue,
+        makeConstArrayView(operands.getBuffer(), operands.getCount()),
+        ValuePayload());
 }
 
 const Value* ValueTable::getFloatValue(const Value* type, double value)
@@ -1161,6 +1252,36 @@ static bool appendConformingTypeOfWitness(StringBuilder& builder, const Value* w
     //
     appendNameOfBinding(builder, getTypeParamOfWitnessParam(binding));
     return true;
+}
+
+/// Is `name`, the name of a function, the name of an operator?
+///
+static bool isNameOfOperator(UnownedStringSlice name)
+{
+    // The name of a function is an identifier or an operator, and an identifier starts
+    // with a letter or with `_`.
+    //
+    if (name.getLength() == 0)
+        return false;
+    const char first = name[0];
+    if (first >= 'a' && first <= 'z')
+        return false;
+    if (first >= 'A' && first <= 'Z')
+        return false;
+    return first != '_';
+}
+
+/// Append `argument`, an argument of a stuck call, to `builder`: between parentheses
+/// when it is a stuck call itself, and as `appendValue` writes it otherwise.
+///
+static void appendArgumentOfCallValue(StringBuilder& builder, const Value* argument)
+{
+    const bool isStuckCall = argument->valueClass == ValueClass::CallValue;
+    if (isStuckCall)
+        builder << "(";
+    appendValue(builder, argument);
+    if (isStuckCall)
+        builder << ")";
 }
 
 void appendValue(StringBuilder& builder, const Value* value)
@@ -1298,6 +1419,40 @@ void appendValue(StringBuilder& builder, const Value* value)
     case ValueClass::StringValue:
         builder << "\"" << value->payload.text << "\"";
         return;
+
+    // A stuck call is written as the source text writes the call: an application of an
+    // operator for a function whose name is an operator, and a call of a name for any
+    // other function. An argument that is a stuck call itself stands between
+    // parentheses, so that the text needs no rule of precedence.
+    //
+    case ValueClass::CallValue:
+        {
+            const UnownedStringSlice name = getBindingOfPath(getCalleeOfCallValue(value))->name;
+            const ConstArrayView<const Value*> arguments = getArgumentsOfCallValue(value);
+            const bool isNameAnOperator = isNameOfOperator(name);
+            if (isNameAnOperator && arguments.getCount() == 1)
+            {
+                builder << name;
+                appendArgumentOfCallValue(builder, arguments[0]);
+                return;
+            }
+            if (isNameAnOperator && arguments.getCount() == 2)
+            {
+                appendArgumentOfCallValue(builder, arguments[0]);
+                builder << " " << name << " ";
+                appendArgumentOfCallValue(builder, arguments[1]);
+                return;
+            }
+            builder << name << "(";
+            for (Index i = 0; i < arguments.getCount(); i++)
+            {
+                if (i != 0)
+                    builder << ", ";
+                appendValue(builder, arguments[i]);
+            }
+            builder << ")";
+            return;
+        }
 
     case ValueClass::ErrorValue:
         builder << "<error>";

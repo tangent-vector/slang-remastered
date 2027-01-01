@@ -125,6 +125,18 @@ local definitions = {
     { class = "StringValue", level = 0, payload = "string" },
 
     --
+    -- Stuck calls
+    --
+    -- A `CallValue` is a *stuck call*: a call of one function whose result the front
+    -- end cannot compute, because an argument of the call is not known yet, as the
+    -- generic value parameter `N` is not in `N + 1`. It holds the type of its result as
+    -- its classifier, then the path to the function, and then the arguments of the
+    -- call, in the order of the parameters of the function.
+    --
+
+    { class = "CallValue", level = 0 },
+
+    --
     -- The value that stands for an error
     --
 

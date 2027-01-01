@@ -266,7 +266,8 @@ The static value of a prepared term is the value that the term denotes and that 
 - The reference to the function, for a term that names one function
 - The tuple type, for a tuple each of whose elements has a proper type as its static value
 
-A term without a static value, such as a call, computes its value when the program runs, and nothing evaluates an expression to a constant yet.
+A term without a static value, such as a call, computes its value when the program runs.
+Only the check of a [generic argument](#generic-arguments) evaluates such an expression, to a compile-time value.
 The checker reports such a term where a type is expected, as in "expected a type, got an expression".
 `evaluateStaticTerm` gives the static value of a term of which an interface is expected, as the base of a declaration is, and reports a term that has none, or whose static value is a constant.
 
@@ -306,7 +307,8 @@ It is the struct `Array` of the core module at the generic arguments `T` and `N`
 The brackets of a subscript term follow its base, so the element type of `Float[2][3]` is `Float[2]`: the type is an array of three elements, each of which is an array of two `Float` values.
 The checker reports an array type with more than one element count with the diagnostic of the language for a multi-dimensional array.
 The language requires that an element count is not negative, so `Int[0]` is a type, whose arrays have no elements.
-The checker accepts every constant of the type `Int` that an integer literal can state, and a literal states no negative number: `-1` is an expression, which the checker reports as a generic argument that it does not support.
+`checkElementCountOfArrayType` reports an element count that is a negative constant, as in `Int[-1]` and `Array<Int, 2 - 3>`, with the diagnostic of the language that says that an array size must be non-negative.
+An element count that is a generic value parameter or a stuck call is no constant, so the checker cannot tell whether it is negative, and accepts it.
 
 A term names a _proper type_, which a variable can have, when its value is a struct, an enum, an associated type, a generic type parameter, the conforming type of an interface, a tuple type or a function type.
 The checker reports any other term with what the term denotes, as in "expected a type, got function 'f'".
@@ -346,7 +348,8 @@ When several rows of the following table apply to one term, the checker gives th
 | An argument that is no expression, for a value parameter                                                                                                                                                       | That a value is expected, with what the argument is instead                                                 |
 | An argument that is an expression of another type than its value parameter has                                                                                                                                 | The type of the parameter and the type of the argument                                                      |
 | An argument for a value parameter whose value is known only later than at link time                                                                                                                            | That the value of a generic argument must be known at link time                                             |
-| An argument for a value parameter that is known at link time and is no compile-time value                                                                                                                      | Not supported                                                                                               |
+| An argument for a value parameter that divides by a constant that is zero                                                                                                                                      | That the argument divides by zero                                                                           |
+| An argument for a value parameter that is known at link time and that the checker does not evaluate yet                                                                                                        | Not supported                                                                                               |
 | A type argument for which a constraint that a type parameter states after its name does not hold                                                                                                               | The type argument, its generic parameter, and the interface of the constraint                               |
 | Generic arguments for which the constraint of a `where` clause does not hold                                                                                                                                   | The type that does not conform, the interface of the constraint, and the declaration that states the clause |
 
@@ -363,8 +366,28 @@ The term of an argument does not say what the argument is for, because a name ca
   A constant, an enum case, a generic value parameter, and a constant that a `let` with the rate `Compile` or `Link` declares are known at link time, and so is the result of a call whose arguments are.
   A variable that a statement of a function body declares is not, whatever its initial value is: the checker infers no rate, and it does not read the modifiers of a statement yet, so a `@Compile let` in a function body is as any other `let` there.
 
-The value of an argument that checks against a type is a _compile-time value_: a constant, a reference to an enum case, or a reference to a generic value parameter.
-Nothing evaluates an expression to a constant yet, so the checker reports every other argument that is known at link time as not supported: an expression that computes its value, such as `N + 1`, and a reference to a constant that a `@Compile let` or a `@Link let` declares.
+The value of an argument that checks against a type is a _compile-time value_: a constant, a reference to an enum case, a reference to a generic value parameter, or a _stuck call_, which [the description of the HIR](../hir/hir.md#values) defines.
+`judgeGenericArgumentAgainstType` checks the argument as an expression of the type, and `evaluateExpr` gives the compile-time value of that checked expression:
+
+- A literal is its constant, and a reference to an enum case or to a generic value parameter is that reference.
+- A reference to a constant that a `@Compile let` declares is the value of the initial value of the constant, at the generic arguments that the reference states for the declarations around the constant.
+- A call has a value when its callee is a function of the core module that states a _known operation_ with the attribute `[KnownSemantics(...)]`: an arithmetic operator of the type `Int`.
+  Its value is what `ValueTable::getCallValue` gives for the values of its arguments: the constant that the operation computes from constants, and a stuck call when an argument is not known yet, as `N + 1` is inside a declaration with the value parameter `N`.
+
+A call that divides by a constant that is zero has no value, whatever it divides, and the checker reports it.
+The checker reports every other argument that is known at link time as not supported:
+
+- A call of any other function
+- A reference to a constant that a `@Link let` declares
+- A reference to a constant that a `@Compile let` declares without an initial value
+- An expression of any other form, such as a conditional expression
+
+The checker knows no law of arithmetic, so the stuck calls `N + 1` and `1 + N` are two values, and `Fixed<N + 1>` and `Fixed<1 + N>` are two types.
+The evaluation follows a constant to its initial value each time that a generic argument names the constant.
+Constants that are defined through each other are a cycle of facts, which the checker reports where a term closes the cycle.
+That term is an error term, so the initial value of a constant on the cycle has an error, and the evaluation ends there.
+
+A term that names several generic functions checks one argument against the type of a value parameter of each, and `PreparedGenericArgument` keeps the checked expression of the argument for each such type, so that the checker reports a mistake of the argument once.
 Parentheses around an argument change nothing.
 
 The table above gives the report about each argument that does not check against its classifier.
@@ -951,7 +974,7 @@ The struct `Array` of the core module declares no constructor for such a call, a
 `prepareCallOfArrayType` then prepares the call, and reports the following calls:
 
 - A call with another number of arguments than the array type has elements is reported as a call that no function takes.
-- A call of an array type whose element count is a generic value parameter is reported as not supported, because the checker cannot compare that element count with the number of the arguments.
+- A call of an array type whose element count is no constant, which is a generic value parameter or a stuck call, is reported as not supported, because the checker cannot compare that element count with the number of the arguments.
 - A `try` term before the call is reported as it is before a call of a function that does not throw.
 
 ### Inference of generic arguments
@@ -968,6 +991,8 @@ The checker infers from the arguments of the call alone, by the following rules:
   The two types must be the same but for the declared parameters of the function, and the generic argument of each declared parameter is what stands in its place in the type of the argument: a type for a type parameter, and a compile-time value for a value parameter.
   For `func unbox<T>(box: Box<T>) -> T`, an argument of the type `Box<Int>` gives `T` the generic argument `Int`, and for `func count<let N : Int>(v: Fixed<N>) -> Int`, an argument of the type `Fixed<3>` gives `N` the generic argument `3`.
   The candidate is not applicable when the two types differ anywhere else, or when two arguments give one declared parameter two generic arguments that differ.
+  A stuck call in the type of a parameter gives no declared parameter a generic argument, because the checker does not invert the operation of the call, so the match lets the stuck call agree with whatever stands in its place.
+  For `func next<let N : Int>(a: Fixed<N>, b: Fixed<N + 1>)`, the first argument gives `N` its generic argument, and the candidate is applicable when the second argument has the type `Fixed<N + 1>` at that generic argument.
 - A literal and a pending call wait for the type that is expected of them.
   Such an argument gives a declared parameter a generic argument only when the type of its parameter is that declared parameter alone, and when no argument with a type of its own gives the declared parameter one.
   The generic argument of the declared parameter is then a default type of one of its arguments that wait: the first, in the order of the arguments of the call, that each of those arguments can have.
@@ -1041,7 +1066,7 @@ The checker reports a jump whose label no statement around it has, and a jump wh
 
 The statements of a case of a `switch` statement are the statements of a block of their own, so a variable that one of them declares is in scope to the end of the case.
 The value of a `case` label must be known without running the program.
-Nothing evaluates an expression to a constant yet, so the checker takes a literal of the type `Int` and a case of an enum, and reports any other expression, and a pattern that is no expression, as not supported.
+The check of a `case` label does not evaluate an expression yet, so the checker takes a literal of the type `Int` and a case of an enum, and reports any other expression, and a pattern that is no expression, as not supported.
 A reference to a generic value parameter is such an expression: its value is known for each use of the generic declaration, and not for the declaration itself.
 
 The _deferred statement_ of a `defer` statement is the statement that it defers.

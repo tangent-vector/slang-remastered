@@ -664,8 +664,9 @@ private:
                 break;
 
             // The IR parameter of a value parameter has the type that the parameter
-            // states. The checker accepts only `Int` as that type, so the type
-            // mentions no generic parameter and needs no generic environment.
+            // states. The checker accepts only `Int` and an enum type that states no
+            // generic arguments as that type, so the type mentions no generic parameter
+            // and needs no generic environment.
             //
             case DeclContentClass::GenericValueParam:
                 typeOfParam = lowerType(
@@ -916,12 +917,18 @@ private:
     }
 
     /// Get the instruction of the compile-time value `value`, in code with the generic
-    /// environment `genericEnvironment`: the IR constant of a constant, the IR constant
-    /// that stands for an enum case, or the instruction that `genericEnvironment` gives
-    /// for a generic value parameter.
+    /// environment `genericEnvironment`:
+    ///
+    /// - For a constant, its IR constant.
+    /// - For an enum case, the IR constant that stands for the case.
+    /// - For a generic value parameter, the instruction that `genericEnvironment` gives
+    ///   it.
+    /// - For a stuck call, what `lowerStuckCall` gives.
     ///
     IRInst* lowerCompileTimeValue(const GenericEnvironment& genericEnvironment, const Value* value)
     {
+        if (isValueOfClass(value, ValueClass::CallValue))
+            return lowerStuckCall(genericEnvironment, value);
         if (!isValueOfClass(value, ValueClass::Path))
             return lowerConstant(value);
         const DeclBinding* binding = getBindingOfPath(value);
@@ -938,6 +945,86 @@ private:
         return m_builder.getIntValue(
             lowerType(genericEnvironment, getBaseOfPath(value)),
             getCountOfEnumCasesBefore(binding));
+    }
+
+    /// Get the instruction of the stuck call `call`, in code with the generic
+    /// environment `genericEnvironment`: an IR constant when the instruction of each
+    /// argument is a constant for which the operation of the call gives a value, and
+    /// the instruction of the IR that performs the operation at compile time otherwise.
+    ///
+    IRInst* lowerStuckCall(const GenericEnvironment& genericEnvironment, const Value* call)
+    {
+        // The arguments of a stuck call are compile-time values themselves, so their
+        // instructions are IR constants, parameters of IR generics, and the
+        // instructions of other stuck calls.
+        //
+        IRType* type = lowerType(genericEnvironment, getStoredClassifier(call));
+        List<IRInst*> operands;
+        for (const Value* argument : getArgumentsOfCallValue(call))
+            operands.add(lowerCompileTimeValue(genericEnvironment, argument));
+
+        // A generic environment can give a constant for a generic value parameter, as
+        // the environment at a reference to a generic declaration does. The operands of
+        // a call that is stuck on such a parameter are then all constants. We compute
+        // the result of such a call as the value table does for a call with constant
+        // arguments, so that the argument `N + 1` at an `N` of 3 and the argument `4`
+        // are one IR constant.
+        //
+        const KnownOperation operation =
+            findKnownOperationOfFunction(getBindingOfPath(getCalleeOfCallValue(call)));
+        List<int64_t> integers;
+        for (IRInst* operand : operands)
+        {
+            auto literal = Slang::as<Slang::IRIntLit>(operand);
+            if (!literal)
+                break;
+            integers.add(literal->getValue());
+        }
+        if (integers.getCount() == operands.getCount())
+        {
+            int64_t result = 0;
+            const bool hasResult = tryComputeKnownOperation(
+                operation,
+                makeConstArrayView(integers.getBuffer(), integers.getCount()),
+                result);
+            if (hasResult)
+                return m_builder.getIntValue(type, result);
+        }
+
+        // For every other call, the IR has an instruction for each known operation that
+        // the builder treats as it treats a type. The builder gives one instruction for
+        // one operation at the same operands, and it places that instruction in the
+        // block of the innermost IR generic that defines one of the operands, after the
+        // parameters of the generic and after those operands. An instruction whose
+        // operands are all constants is therefore an instruction of the module. The
+        // passes over the IR compute the result when the operands have become
+        // constants, and they report an operation that gives no value for its operands,
+        // such as a division by zero.
+        //
+        switch (operation)
+        {
+        case KnownOperation::Add:
+            return m_builder.emitConstexprAdd(type, operands[0], operands[1]);
+
+        case KnownOperation::Subtract:
+            return m_builder.emitConstexprSub(type, operands[0], operands[1]);
+
+        case KnownOperation::Multiply:
+            return m_builder.emitConstexprMul(type, operands[0], operands[1]);
+
+        case KnownOperation::Divide:
+            return m_builder.emitConstexprDiv(type, operands[0], operands[1]);
+
+        case KnownOperation::Remainder:
+            return m_builder.emitConstexprIRem(type, operands[0], operands[1]);
+
+        case KnownOperation::Negate:
+            return m_builder.emitConstexprNeg(type, operands[0]);
+
+        default:
+            break;
+        }
+        SLANG_UNREACHABLE("a stuck call of a function that states no known operation");
     }
 
     /// Get the instruction of the witness that the path `witness` refers to, in code

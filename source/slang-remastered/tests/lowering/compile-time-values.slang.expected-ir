@@ -1,0 +1,321 @@
+[nameHint("Fixed.value")]
+let  %Fixedx5Fvalue	: _	= key
+[nameHint("Fixed")]
+generic %Fixed	: Type
+{
+block %1(
+		[nameHint("N")]
+		param %N	: Int):
+	[nameHint("Fixed")]
+	struct %Fixed1	: Type
+	{
+		field(%Fixedx5Fvalue, Int)
+	}
+
+	return_val(%Fixed1)
+}
+generic %2	: Generic
+{
+block %3(
+		[nameHint("N")]
+		param %N1	: Int):
+	let  %4	: Int	= constexprAdd(%N1, 1 : Int)
+	return_val(Func(specialize(%Fixed, %4), specialize(%Fixed, %N1), specialize(%Fixed, %4)))
+}
+[nameHint("Fixed.next")]
+generic %Fixedx5Fnext	: %2
+{
+block %5(
+		[nameHint("N")]
+		param %N2	: Int):
+	let  %6	: Int	= constexprAdd(%N2, 1 : Int)
+	[nameHint("Fixed.next")]
+		func %Fixedx5Fnext1	: Func(specialize(%Fixed, %6), specialize(%Fixed, %N2), specialize(%Fixed, %6))
+	{
+block %7(
+			[nameHint("this")]
+			param %this	: specialize(%Fixed, %N2),
+			[nameHint("other")]
+			param %other	: specialize(%Fixed, %6)):
+		return_val(%other)
+}
+	return_val(%Fixedx5Fnext1)
+}
+generic %8	: Generic
+{
+block %9(
+		[nameHint("N")]
+		param %N3	: Int):
+	let  %10	: Int	= constexprAdd(%N3, 1 : Int)
+	let  %11	: Int	= constexprMul(%10, 2 : Int)
+	return_val(Func(Int, specialize(%Fixed, %N3), specialize(%Fixed, %11)))
+}
+[nameHint("Fixed.twiceNext")]
+generic %Fixedx5FtwiceNext	: %8
+{
+block %12(
+		[nameHint("N")]
+		param %N4	: Int):
+	let  %13	: Int	= constexprAdd(%N4, 1 : Int)
+	let  %14	: Int	= constexprMul(%13, 2 : Int)
+	[nameHint("Fixed.twiceNext")]
+		func %Fixedx5FtwiceNext1	: Func(Int, specialize(%Fixed, %N4), specialize(%Fixed, %14))
+	{
+block %15(
+			[nameHint("this")]
+			param %this1	: specialize(%Fixed, %N4),
+			[nameHint("other")]
+			param %other1	: specialize(%Fixed, %14)):
+		let  %16	: Int	= get_field(%other1, %Fixedx5Fvalue)
+		return_val(%16)
+}
+	return_val(%Fixedx5FtwiceNext1)
+}
+[nameHint("Grid.cells")]
+let  %Gridx5Fcells	: _	= key
+[nameHint("Grid.border")]
+let  %Gridx5Fborder	: _	= key
+[nameHint("Grid")]
+generic %Grid	: Type
+{
+block %17(
+		[nameHint("Width")]
+		param %Width	: Int,
+		[nameHint("Height")]
+		param %Height	: Int):
+	let  %18	: Int	= constexprNeg(%Width)
+	let  %19	: Int	= constexprMul(%Width, %Height)
+	[nameHint("Grid")]
+	struct %Grid1	: Type
+	{
+		field(%Gridx5Fcells, Array(Int, %19))
+		field(%Gridx5Fborder, specialize(%Fixed, %18))
+	}
+
+	return_val(%Grid1)
+}
+generic %20	: Generic
+{
+block %21(
+		[nameHint("Width")]
+		param %Width1	: Int,
+		[nameHint("Height")]
+		param %Height1	: Int):
+	return_val(Func(Int, specialize(%Grid, %Width1, %Height1)))
+}
+[nameHint("Grid.sum")]
+generic %Gridx5Fsum	: %20
+{
+block %22(
+		[nameHint("Width")]
+		param %Width2	: Int,
+		[nameHint("Height")]
+		param %Height2	: Int):
+	let  %23	: Int	= constexprMul(%Width2, %Height2)
+	[nameHint("Grid.sum")]
+		func %Gridx5Fsum1	: Func(Int, specialize(%Grid, %Width2, %Height2))
+	{
+block %24(
+			[nameHint("this")]
+			param %this2	: specialize(%Grid, %Width2, %Height2)):
+		[nameHint("total")]
+		let  %total	: Ptr(Int)	= var
+		store(%total, 0 : Int)
+		let  %25	: Array(Int, %23)	= get_field(%this2, %Gridx5Fcells)
+		let  %26	: Ptr(Int)	= var
+		store(%26, 0 : Int)
+		loop(%27, %28, %29)
+
+block %27:
+		let  %30	: Int	= load(%26)
+		let  %31	: Bool	= cmpLT(%30, %23)
+		ifElse(%31, %32, %28, %32)
+
+block %32:
+		let  %33	: Int	= load(%26)
+		let  %34	: Int	= getElement(%25, %33)
+		let  %35	: Int	= load(%total)
+		let  %36	: Int	= add(%35, %34)
+		store(%total, %36)
+		unconditionalBranch(%29)
+
+block %29:
+		let  %37	: Int	= load(%26)
+		let  %38	: Int	= add(%37, 1 : Int)
+		store(%26, %38)
+		unconditionalBranch(%27)
+
+block %28:
+		let  %39	: Int	= load(%total)
+		return_val(%39)
+}
+	return_val(%Gridx5Fsum1)
+}
+[nameHint("kBase")]
+let  %kBase	: Int	= globalConstant(3 : Int)
+let  %40	: Int	= mul(%kBase, 2 : Int)
+let  %41	: Int	= add(%40, 1 : Int)
+[nameHint("kSize")]
+let  %kSize	: Int	= globalConstant(%41)
+generic %42	: Generic
+{
+block %43(
+		[nameHint("N")]
+		param %N5	: Int):
+	let  %44	: Int	= constexprAdd(%N5, 1 : Int)
+	return_val(Func(specialize(%Fixed, %44), specialize(%Fixed, %N5), specialize(%Fixed, %44)))
+}
+[nameHint("getNext")]
+generic %getNext	: %42
+{
+block %45(
+		[nameHint("N")]
+		param %N6	: Int):
+	let  %46	: Int	= constexprAdd(%N6, 1 : Int)
+	[nameHint("getNext")]
+		func %getNext1	: Func(specialize(%Fixed, %46), specialize(%Fixed, %N6), specialize(%Fixed, %46))
+	{
+block %47(
+			[nameHint("fixed")]
+			param %fixed	: specialize(%Fixed, %N6),
+			[nameHint("next")]
+			param %next	: specialize(%Fixed, %46)):
+		let  %48	: specialize(%Fixed, %46)	= call specialize(%Fixedx5Fnext, %N6)(%fixed, %next)
+		return_val(%48)
+}
+	return_val(%getNext1)
+}
+[nameHint("useCompileTimeValues")]
+func %useCompileTimeValues	: Func(Int, specialize(%Fixed, 3 : Int), specialize(%Fixed, 4 : Int), specialize(%Fixed, 8 : Int), specialize(%Grid, 2 : Int, 3 : Int), specialize(%Fixed, 7 : Int), Array(Int, 6 : Int))
+{
+block %49(
+		[nameHint("a")]
+		param %a	: specialize(%Fixed, 3 : Int),
+		[nameHint("b")]
+		param %b	: specialize(%Fixed, 4 : Int),
+		[nameHint("c")]
+		param %c	: specialize(%Fixed, 8 : Int),
+		[nameHint("grid")]
+		param %grid	: specialize(%Grid, 2 : Int, 3 : Int),
+		[nameHint("sized")]
+		param %sized	: specialize(%Fixed, 7 : Int),
+		[nameHint("cells")]
+		param %cells	: Array(Int, 6 : Int)):
+	let  %50	: specialize(%Fixed, 4 : Int)	= call specialize(%Fixedx5Fnext, 3 : Int)(%a, %b)
+	let  %51	: specialize(%Fixed, 4 : Int)	= call specialize(%getNext, 3 : Int)(%a, %b)
+	let  %52	: Int	= get_field(%50, %Fixedx5Fvalue)
+	let  %53	: Int	= get_field(%51, %Fixedx5Fvalue)
+	let  %54	: Int	= add(%52, %53)
+	let  %55	: Int	= call specialize(%Fixedx5FtwiceNext, 3 : Int)(%a, %c)
+	let  %56	: Int	= add(%54, %55)
+	let  %57	: Int	= call specialize(%Gridx5Fsum, 2 : Int, 3 : Int)(%grid)
+	let  %58	: Int	= add(%56, %57)
+	let  %59	: Int	= get_field(%sized, %Fixedx5Fvalue)
+	let  %60	: Int	= add(%58, %59)
+	return_val(%60)
+}
+[nameHint("IInner")]
+generic %IInner	: Type
+{
+block %61(
+		[nameHint("N")]
+		param %N7	: Int):
+	let  %62	: witness_table_t(specialize(%IInner, %N7))	= thisTypeWitness
+	let  %63	: _	= interface_req_entry(%IInnerx5Fsize, Func(Int, this_type(specialize(%IInner, %N7))))
+	[nameHint("IInner")]
+	let  %IInner1	: Type	= interface(%63)
+	return_val(%IInner1)
+}
+[nameHint("IInner.size")]
+let  %IInnerx5Fsize	: _	= key
+[nameHint("IOuter")]
+generic %IOuter	: Type
+{
+block %64(
+		[nameHint("N")]
+		param %N8	: Int):
+	let  %65	: Int	= constexprAdd(%N8, 1 : Int)
+	let  %66	: witness_table_t(specialize(%IOuter, %N8))	= thisTypeWitness
+	let  %67	: _	= interface_req_entry(%68, witness_table_t(specialize(%IInner, %65)))
+	[nameHint("IOuter")]
+	let  %IOuter1	: Type	= interface(%67)
+	return_val(%IOuter1)
+}
+let  %68	: _	= key
+[nameHint("Sized")]
+struct %Sized	: Type;
+
+witness_table %69	: witness_table_t(specialize(%IInner, 4 : Int))(%Sized)
+{
+	witness_table_entry(%IInnerx5Fsize,%Sizedx5Fsize)
+
+}
+
+witness_table %70	: witness_table_t(specialize(%IOuter, 3 : Int))(%Sized)
+{
+	witness_table_entry(%68,%69)
+
+}
+
+[nameHint("Sized.size")]
+func %Sizedx5Fsize	: Func(Int, %Sized)
+{
+block %71(
+		[nameHint("this")]
+		param %this3	: %Sized):
+	return_val(4 : Int)
+}
+generic %72	: Generic
+{
+block %73(
+		[nameHint("T")]
+		param %T	: type_t,
+		param %74	: witness_table_t(specialize(%IInner, 4 : Int))):
+	return_val(Func(Int, %T))
+}
+[nameHint("useInner")]
+generic %useInner	: %72
+{
+block %75(
+		[nameHint("T")]
+		param %T1	: type_t,
+		param %76	: witness_table_t(specialize(%IInner, 4 : Int))):
+	let  %77	: Func(Int, %T1)	= lookupWitness(%76, %IInnerx5Fsize)
+	[nameHint("useInner")]
+		func %useInner1	: Func(Int, %T1)
+	{
+block %78(
+			[nameHint("value")]
+			param %value	: %T1):
+		let  %79	: Int	= call %77(%value)
+		return_val(%79)
+}
+	return_val(%useInner1)
+}
+generic %80	: Generic
+{
+block %81(
+		[nameHint("T")]
+		param %T2	: type_t,
+		param %82	: witness_table_t(specialize(%IOuter, 3 : Int))):
+	return_val(Func(Int, %T2))
+}
+[nameHint("useOuter")]
+generic %useOuter	: %80
+{
+block %83(
+		[nameHint("T")]
+		param %T3	: type_t,
+		param %84	: witness_table_t(specialize(%IOuter, 3 : Int))):
+	let  %85	: witness_table_t(specialize(%IInner, 4 : Int))	= lookupWitness(%84, %68)
+	[nameHint("useOuter")]
+		func %useOuter1	: Func(Int, %T3)
+	{
+block %86(
+			[nameHint("value")]
+			param %value1	: %T3):
+		let  %87	: Int	= call specialize(%useInner, %T3, %85)(%value1)
+		return_val(%87)
+}
+	return_val(%useOuter1)
+}

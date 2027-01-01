@@ -248,6 +248,131 @@ bool isWitnessParamOfWhereClause(const DeclBinding* binding)
     return is<CSTWhereClause>(binding->syntaxNode);
 }
 
+KnownOperation findKnownOperationOfFunction(const DeclBinding* function)
+{
+    // The node of a function is its declaration, which holds its attributes among its
+    // modifiers. The name of an attribute can have several parts, and the attribute
+    // that we look for has one.
+    //
+    auto declaration = as<CSTDeclaration>(function->syntaxNode);
+    SLANG_ASSERT(declaration);
+    const TokenList& tokenList = *function->tree->tokenList;
+    const CSTAttribute* attribute = nullptr;
+    const CSTList<CSTModifier> modifiers = declaration->modifiers;
+    for (Index i = 0; i < modifiers.getCount(); i++)
+    {
+        auto candidate = as<CSTAttribute>(modifiers[i]);
+        if (!candidate || candidate->name.getCount() != 1)
+            continue;
+        const UnownedStringSlice name = tokenList.tokens[candidate->name.getItem(0)].getSpelling();
+        if (name != UnownedStringSlice("KnownSemantics"))
+            continue;
+        attribute = candidate;
+        break;
+    }
+    if (!attribute)
+        return KnownOperation::None;
+
+    // The argument is one string literal, which we read from its token: its spelling
+    // without the two quotation marks, which every string literal that is not malformed
+    // has. No known operation has a name with an escape in it.
+    //
+    if (!attribute->arguments || attribute->arguments->arguments.getCount() != 1)
+        return KnownOperation::None;
+    auto positionalArgument = as<CSTPositionalArgument>(attribute->arguments->arguments[0]);
+    if (!positionalArgument)
+        return KnownOperation::None;
+    auto literalTerm = as<CSTLiteralTerm>(positionalArgument->value);
+    if (!literalTerm)
+        return KnownOperation::None;
+    const Token& literal = tokenList.tokens[literalTerm->literal];
+    if (literal.isMalformed() || literal.getKind() != LexemeKind::StringLiteral)
+        return KnownOperation::None;
+    const UnownedStringSlice spelling = literal.getSpelling();
+    SLANG_ASSERT(spelling.getLength() >= 2);
+    const UnownedStringSlice nameOfOperation = spelling.subString(1, spelling.getLength() - 2);
+
+    struct NamedOperation
+    {
+        const char* name;
+        KnownOperation operation;
+    };
+    static const NamedOperation kNamedOperations[] = {
+        {"add", KnownOperation::Add},
+        {"subtract", KnownOperation::Subtract},
+        {"multiply", KnownOperation::Multiply},
+        {"divide", KnownOperation::Divide},
+        {"remainder", KnownOperation::Remainder},
+        {"negate", KnownOperation::Negate},
+    };
+    for (const NamedOperation& namedOperation : kNamedOperations)
+    {
+        if (nameOfOperation == UnownedStringSlice(namedOperation.name))
+            return namedOperation.operation;
+    }
+    return KnownOperation::None;
+}
+
+bool tryComputeKnownOperation(
+    KnownOperation operation,
+    ConstArrayView<int64_t> operands,
+    int64_t& outResult)
+{
+    // We compute with `MathIntOps`, the arithmetic with which the passes over the IR
+    // fold the same operations, so that the front end and those passes give one result
+    // for one operation. That arithmetic wraps a result that overflows, and flags a
+    // result that is undefined or that depends on the target.
+    //
+    const MathIntType type = MathIntType::Int32Type;
+    const bool isUnaryOperation = operation == KnownOperation::Negate;
+    SLANG_ASSERT(operands.getCount() == (isUnaryOperation ? 1 : 2));
+    const MathIntValue first = MathIntValue::constructFromValue(type, operands[0]);
+    MathIntResult result;
+    if (isUnaryOperation)
+    {
+        result = MathIntOps::neg(type, first);
+    }
+    else
+    {
+        const MathIntValue second = MathIntValue::constructFromValue(type, operands[1]);
+        switch (operation)
+        {
+        case KnownOperation::Add:
+            result = MathIntOps::add(type, first, second);
+            break;
+
+        case KnownOperation::Subtract:
+            result = MathIntOps::sub(type, first, second);
+            break;
+
+        case KnownOperation::Multiply:
+            result = MathIntOps::mul(type, first, second);
+            break;
+
+        case KnownOperation::Divide:
+            result = MathIntOps::div(type, first, second);
+            break;
+
+        case KnownOperation::Remainder:
+            result = MathIntOps::rem(type, first, second);
+            break;
+
+        default:
+            SLANG_UNREACHABLE("a known operation that takes two integers");
+        }
+    }
+
+    // The operation gives no value when the result is undefined, as the quotient of a
+    // division by zero is, or when it depends on the target, as the quotient of the
+    // least integer and -1 does.
+    //
+    const unsigned flagsOfNoValue = MathIntResult::Undefined | MathIntResult::TargetDefined;
+    if (result.flags & flagsOfNoValue)
+        return false;
+    outResult = result.value.getSignedValue();
+    return true;
+}
+
 const DeclBinding* getTypeParamOfWitnessParam(const DeclBinding* witnessParam)
 {
     // The node of the witness parameter of a constraint is the clause that states

@@ -548,6 +548,24 @@ const Value* Checker::getCoreDeclaration(const char* name)
     return m_values.getDirectDeclRef(bindings[0]);
 }
 
+bool Checker::isDeclarationOfCoreModule(const DeclBinding* binding)
+{
+    // The core module is the module that the compile scope holds as such, or the module
+    // that the checker checks, while the checker checks the core module itself.
+    //
+    const DeclBinding* coreModule = m_compileScope.coreModule;
+    if (!coreModule)
+        coreModule = m_moduleBinding;
+
+    // The binding of a module is the one binding that no scope holds, and the owner of
+    // each scope leads to it.
+    //
+    const DeclBinding* module = binding;
+    while (module->scope)
+        module = module->scope->owner->binding;
+    return module == coreModule;
+}
+
 PreparedTerm Checker::makeErrorTerm(const CSTTerm* term)
 {
     PreparedTerm prepared;
@@ -1037,15 +1055,15 @@ PreparedTerm Checker::specializeOverloadSet(
         return makeErrorTerm(term);
     }
 
-    List<PreparedTerm> arguments;
+    List<PreparedGenericArgument> arguments;
     prepareGenericArguments(context, clause, arguments);
 
     // A function with a declared parameter that does not accept its argument, as a
     // type parameter accepts no value, is no candidate of the term either. A function
     // of which we cannot tell whether its declared parameters accept the arguments
     // could be the one that the language chooses, so we refuse the term: for an
-    // argument that we do not support yet, with that report, and for an argument or a
-    // classifier with an error, without a report of our own.
+    // argument that divides by zero or that we do not support yet, with that report,
+    // and for an argument or a classifier with an error, without a report of our own.
     //
     // The value of an argument belongs to the function whose parameter takes it,
     // because the classifier of the parameter says what the argument is.
@@ -1327,7 +1345,19 @@ PreparedTerm Checker::prepareVariable(
     const bool isConstantWithType =
         leafClass == DeclContentClass::CompileTimeConstant && !doesTypeHaveError(expr->type);
     if (isConstantWithType)
-        requireFact(context.run, Analysis::Initializer, binding);
+    {
+        // The fact of `Initializer` is a body node or nothing, so a result with a value
+        // holds the error value that stands for a fact whose analysis is in progress:
+        // this term closes such a cycle, and the report of the cycle is the report of
+        // its mistake. The term is an error term then, so that the initial value of a
+        // constant on the cycle holds an expression with an error. The evaluation of an
+        // initial value follows the constants that the value names, and it ends at such
+        // an expression.
+        //
+        const AnalysisResult initializer = requireFact(context.run, Analysis::Initializer, binding);
+        if (initializer.value)
+            return makeErrorTerm(term);
+    }
 
     return makePlaceTerm(term, expr, getAccessesOfVariable(binding));
 }
@@ -2085,10 +2115,10 @@ PreparedTerm Checker::prepareCallOfArrayType(
     const CSTTryTerm* tryTerm)
 {
     // The call states the value of each element, so we compare the number of its
-    // arguments with the element count, which must then be a constant. Inside a
-    // generic declaration, the element count can be a value parameter, whose value
-    // differs from one use of the declaration to the next, and we have nothing that
-    // could compare the number of the arguments with such a count.
+    // arguments with the element count, which must then be a constant. Inside a generic
+    // declaration, the element count can be a value parameter, or a call that is stuck
+    // on one. The value of such a count differs from one use of the declaration to the
+    // next, and we have nothing that could compare the number of the arguments with it.
     //
     const Value* elementType = getElementTypeOfArrayType(arrayType);
     const Value* elementCount = getElementCountOfArrayType(arrayType);
@@ -2097,7 +2127,7 @@ PreparedTerm Checker::prepareCallOfArrayType(
     {
         diagnoseNotSupportedYet(
             context,
-            "a call of an array type whose element count is a generic value parameter",
+            "a call of an array type whose element count is no constant",
             range);
         return makeErrorTerm(term);
     }

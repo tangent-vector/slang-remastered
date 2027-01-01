@@ -5,8 +5,10 @@
 /// This file is one of the three imported-names headers of the remastered front end:
 /// the only files of the front end that may hold the text `Slang::`. It imports, into
 /// the namespace `SlangRemastered`, the names of `source/core/` that files of the front
-/// end write: integer types, strings, containers, hashing, memory arenas, and the
-/// function that moves a value. `front-end.md` describes the imported-names headers.
+/// end write: integer types, strings, containers, hashing, memory arenas, the integer
+/// arithmetic that flags a result which is undefined or depends on the target, and
+/// the function that moves a value. `front-end.md` describes the imported-names
+/// headers.
 ///
 
 #include "core/slang-array-view.h"
@@ -14,6 +16,7 @@
 #include "core/slang-dictionary.h"
 #include "core/slang-hash.h"
 #include "core/slang-list.h"
+#include "core/slang-math-int-ops.h"
 #include "core/slang-memory-arena.h"
 #include "core/slang-string.h"
 
@@ -29,6 +32,10 @@ using Slang::HashCode64;
 using Slang::Index;
 using Slang::List;
 using Slang::makeConstArrayView;
+using Slang::MathIntOps;
+using Slang::MathIntResult;
+using Slang::MathIntType;
+using Slang::MathIntValue;
 using Slang::MemoryArena;
 using Slang::String;
 using Slang::StringBuilder;

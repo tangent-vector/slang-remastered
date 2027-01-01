@@ -27,12 +27,14 @@
 // | ID    | Diagnostic                                                     |
 // |-------|----------------------------------------------------------------|
 // | 20001 | Unexpected token, where the grammar requires another           |
+// | 30002 | Division by a constant that is zero                            |
 // | 30003 | `break` outside a loop and outside a `switch` statement        |
 // | 30004 | `continue` outside a loop                                      |
 // | 30006 | `return` without a value in a function that returns one        |
 // | 30011 | Assignment to something that cannot be written                 |
 // | 30015 | Name that no declaration has                                   |
 // | 30019 | Expression of another type than the type that is expected      |
+// | 30025 | Array type whose element count is negative                     |
 // | 30027 | Name that no member of a module or of a type has               |
 // | 30060 | Term that must name a type, and names something else           |
 // | 30090 | `try` before something that is no call                         |
@@ -692,18 +694,30 @@ SLANG_UNIT_TEST(subscriptsAfterTypesNameArrayTypes, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[Int];", "31435");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[1.5];", "30019");
 
-    // An element count between parentheses is the element count itself, and an
-    // element count of zero is allowed. The checker evaluates no other expression to
-    // an element count yet, so it reports one as not supported, and does not say
-    // that it expected a type.
+    // An element count between parentheses is the element count itself, and an element
+    // count of zero is allowed. The element count is the compile-time value of its
+    // expression: the constant that a call of an arithmetic operator computes from
+    // constants, or a stuck call where an argument is a generic value parameter.
     //
     SLANG_CHECK_RENDERING(
         renderFacts,
-        "@Global var a: Int[(3)]; @Global var b: Int[0];",
+        "@Global var a: Int[(3)]; @Global var b: Int[0]; @Global var c: Int[1 + 2];",
         "(GlobalVar name:a Signature:{Array<Int, 3>}) (GlobalVar name:b Signature:{Array<Int, "
-        "0>})");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[-1];", "31431");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Int[1 + 2]) {}", "31431");
+        "0>}) (GlobalVar name:c Signature:{Array<Int, 3>})");
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "struct S<let N: Int> { var a: Int[N * 2]; }",
+        "(Generic name:S parameters:[(GenericValueParam name:N Signature:{Int})] "
+        "inner:(Struct members:[(Field name:a Signature:{Array<Int, N * 2>})]))");
+
+    // An array type has no negative number of elements. The checker reports an element
+    // count that is a negative constant, in either spelling of the array type, and an
+    // element count that divides by zero.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[-1];", "30025");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[2 - 3];", "30025");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Array<Int, -1>;", "30025");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[1 / 0];", "30002");
 
     // An array type states one element count. The checker does not handle the array
     // type that states none yet.
@@ -2308,25 +2322,108 @@ SLANG_UNIT_TEST(genericValueParametersAcceptCompileTimeValues, NoRenderApi)
         "func g<let N: Int>() {} func f(x: Int) { g<x + 1>(); }",
         "31442");
 
-    // The checker reports as not supported each argument that is known at link time and
-    // that it does not evaluate to a compile-time value yet: an expression that
-    // computes a value, a compile-time constant and a link-time constant.
+    // The checker evaluates an argument that is known at link time. A call of an
+    // arithmetic operator of the type `Int` whose arguments are constants is the
+    // constant that the operator computes, which wraps to the 32 bits of the type.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "struct V<let N: Int> {} @Global var g: V<1 + 2>; "
+        "@Global var h: V<-(7 / 2) * 2 + 9 % 4>; @Global var w: V<2147483647 + 1>;",
+        "(Generic name:V parameters:[(GenericValueParam name:N Signature:{Int})] inner:(Struct)) "
+        "(GlobalVar name:g Signature:{V<3>}) (GlobalVar name:h Signature:{V<-5>}) "
+        "(GlobalVar name:w Signature:{V<-2147483648>})");
+
+    // A compile-time constant has the value of its initial value, which can name other
+    // compile-time constants. Constants that are defined through each other have no
+    // value, and the checker reports the cycle.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "@Compile let c = 3; @Compile let d = c * 2; struct V<let N: Int> {} "
+        "@Global var g: V<d + c>;",
+        "(CompileTimeConstant name:c Signature:{Int} Initializer:{3}) "
+        "(CompileTimeConstant name:d Signature:{Int} Initializer:{(Call * (Read c) 2)}) "
+        "(Generic name:V parameters:[(GenericValueParam name:N Signature:{Int})] inner:(Struct)) "
+        "(GlobalVar name:g Signature:{V<9>})");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "@Compile let c: Int = d; @Compile let d: Int = c; struct V<let N: Int> {} "
+        "@Global var g: V<c>;",
+        "31430");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "@Compile let c = d; @Compile let d = c; struct V<let N: Int> {} @Global var g: V<c>;",
+        "31430");
+
+    // The initial value of a compile-time constant of a generic declaration is stated
+    // in terms of the generic parameters of that declaration, and a reference to the
+    // constant has the value at the generic arguments that the reference states.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct S<let N: Int> { @Compile let twice = N * 2; } struct V<let N: Int> {} "
+        "func f<let M: Int>(a: V<S<4>.twice>, b: V<S<M>.twice>) { let c = a; let d = b; }",
+        "(BlockStmt (LocalLet c:V<8> (Read a)) (LocalLet d:V<M * 2> (Read b)))");
+
+    // A call with an argument that is a generic value parameter is a stuck call: a
+    // value of its own, which a type can state as a generic argument. Two calls of one
+    // function with the same arguments are one value, and the checker does not know
+    // that `N + 1` and `1 + N` are equal.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "struct V<let N: Int> {} "
+        "struct W<let M: Int> { var a: V<M + 1>; var b: V<(M + 1) * 2>; var c: V<-M>; }",
+        "(Generic name:V parameters:[(GenericValueParam name:N Signature:{Int})] inner:(Struct)) "
+        "(Generic name:W parameters:[(GenericValueParam name:M Signature:{Int})] "
+        "inner:(Struct members:[(Field name:a Signature:{V<M + 1>}) "
+        "(Field name:b Signature:{V<(M + 1) * 2>}) (Field name:c Signature:{V<-M>})]))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} func f<let N: Int>(a: V<N + 1>) -> V<N + 1> { return a; }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} func f<let N: Int>(a: V<N + 1>) -> V<1 + N> { return a; }",
+        "30019");
+
+    // A stuck call becomes the constant that its function computes once the generic
+    // arguments of a reference make its arguments constants.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct V<let N: Int> {} struct W<let M: Int> { var v: V<(M + 1) * 2>; } "
+        "func f(w: W<3>) -> V<8> { let v = w.v; return v; }",
+        "(BlockStmt (LocalLet v:V<8> (Read (Member w v))) (Return (Read v)))");
+
+    // A division by a constant that is zero has no value, whatever it divides. The
+    // checker reports it once, also when several functions could take the argument.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
-        "struct V<let N: Int> {} @Global var g: V<1 + 2>;",
-        "31431");
+        "struct V<let N: Int> {} @Global var g: V<1 / 0>;",
+        "30002");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
-        "struct V<let N: Int> {} struct W<let M: Int> { var v: V<M + 1>; }",
-        "31431");
+        "struct V<let N: Int> {} struct W<let M: Int> { var v: V<M % 0>; }",
+        "30002");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
-        "@Compile let c = 3; struct V<let N: Int> {} @Global var g: V<c>;",
-        "31431");
+        "func g<let N: Int>() {} func g<let N: Int>(a: Int) {} func f() { g<1 / 0>(); }",
+        "30002");
+
+    // The checker reports as not supported each argument that is known at link time and
+    // that it does not evaluate yet: a link-time constant, and a call of a function
+    // other than an arithmetic operator of the type `Int`.
+    //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "@Link let c = 3; struct V<let N: Int> {} @Global var g: V<c>;",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func two() -> Int { return 2; } struct V<let N: Int> {} @Global var g: V<two()>;",
         "31431");
 
     // A candidate whose value parameter has a type with an error keeps the checker
@@ -2623,6 +2720,28 @@ SLANG_UNIT_TEST(callsInferArgumentsOfValueParameters, NoRenderApi)
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func g<let N: Int>(a: Int) -> Int { return N; } func f() -> Int { return g(1); }",
+        "39999");
+
+    // A stuck call in the declared type of a parameter gives a value parameter no
+    // generic argument, because the inference does not invert the operation of the
+    // call. Another argument can give the value parameter its generic argument, and the
+    // function is then applicable when the stuck call has, at that generic argument,
+    // the value that the type of its argument states.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct V<let N: Int> {} func g<let N: Int>(a: V<N>, b: V<N + 1>) {} "
+        "func f(a: V<3>, b: V<4>) { g(a, b); }",
+        "(BlockStmt (ExprStmt (Call g<3> (Read a) (Read b))))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} func g<let N: Int>(a: V<N>, b: V<N + 1>) {} "
+        "func f(a: V<3>, b: V<5>) { g(a, b); }",
+        "39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct V<let N: Int> {} func g<let N: Int>(b: V<N + 1>) {} "
+        "func f(b: V<4>) { g(b); }",
         "39999");
 }
 

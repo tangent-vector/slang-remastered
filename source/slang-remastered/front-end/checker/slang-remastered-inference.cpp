@@ -58,6 +58,14 @@
 // any type. The code that uses the match tests the type against the declared type at
 // the witnesses that it finds.
 //
+// A declared type can state a stuck call as the generic argument of a value parameter,
+// as `Fixed<N + 1>` does. The match does not invert an operation: it does not find the
+// `N` for which `N + 1` is the value that the type states. Such a generic argument
+// therefore says nothing about a declared parameter either, and the match lets the
+// stuck call agree with any compile-time value. The code that uses the match tests the
+// type against the declared type at the generic arguments that the match gives, for
+// which the stuck call has a value.
+//
 // ## The Arguments of a Call
 //
 // `inferGenericArguments` takes the reference to a generic function, the generic
@@ -261,6 +269,16 @@ bool matchPartOfTypeWithPartOfDeclaredType(
             return true;
         return partAtArgumentsOfReference == partOfType;
     }
+
+    // A stuck call computes a compile-time value from the values of its arguments, as
+    // `N + 1` does in the declared type `Fixed<N + 1>`. We do not invert the operation
+    // of the call to find the arguments for which it gives what stands in its place, so
+    // the call says nothing about a declared parameter, and we let it agree with
+    // anything. The code that uses the match tests the type against the declared type
+    // at the generic arguments that the match gives.
+    //
+    if (partOfDeclaredType->valueClass == ValueClass::CallValue)
+        return true;
 
     // Any other part of a declared type without operands mentions no generic
     // parameter of the generic declaration. It can be a generic parameter of an

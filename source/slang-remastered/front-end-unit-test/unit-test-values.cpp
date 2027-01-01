@@ -219,6 +219,141 @@ SLANG_UNIT_TEST(valueTableMakesConstantsUnique, NoRenderApi)
     SLANG_CHECK(stringValue != values.getStringValue(type, UnownedStringSlice("xbc")));
 }
 
+// The test `valueTableComputesCallsOfKnownOperations` checks the value of a call of a
+// function that states a known operation: the constant that the operation computes from
+// constants, and the stuck call for any other arguments, with its parts, its rendering,
+// and the substitution of generic arguments in it.
+//
+SLANG_UNIT_TEST(valueTableComputesCallsOfKnownOperations, NoRenderApi)
+{
+    ParsedModule parsed(UnownedStringSlice::fromLiteral(
+        "[KnownSemantics(\"add\")] func +(a: Int, b: Int) -> Int; "
+        "[KnownSemantics(\"subtract\")] func -(a: Int, b: Int) -> Int; "
+        "[KnownSemantics(\"multiply\")] func *(a: Int, b: Int) -> Int; "
+        "[KnownSemantics(\"divide\")] func /(a: Int, b: Int) -> Int; "
+        "[KnownSemantics(\"remainder\")] func %(a: Int, b: Int) -> Int; "
+        "[KnownSemantics(\"negate\")] prefix func -(a: Int) -> Int; "
+        "[KnownSemantics(\"add\")] func plus(a: Int, b: Int) -> Int; "
+        "[KnownSemantics(\"shout\")] func shout(a: Int) -> Int; "
+        "func plain(a: Int) -> Int; struct V<let N: Int> {}"));
+    const SyntaxTree* tree = &parsed.getTree();
+    const DeclBinding* moduleBinding = collectDeclarations(
+        makeConstArrayView(&tree, 1),
+        ConstArrayView<const DeclBinding*>(),
+        parsed.arena);
+    ValueTable values(parsed.arena);
+    ReducerThatNothingAsks reducer;
+
+    // The module declares the two functions with the name `-` in the order in which the
+    // checks below take them: the subtraction, and then the negation.
+    //
+    const Scope* moduleScope = moduleBinding->content->memberScope;
+    auto findFunction = [&](const char* name, Index index = 0)
+    { return findBindingsWithName(*moduleScope, UnownedStringSlice(name))[index]; };
+    const Value* add = values.getDirectDeclRef(findFunction("+"));
+    const Value* subtract = values.getDirectDeclRef(findFunction("-"));
+    const Value* multiply = values.getDirectDeclRef(findFunction("*"));
+    const Value* divide = values.getDirectDeclRef(findFunction("/"));
+    const Value* remainder = values.getDirectDeclRef(findFunction("%"));
+    const Value* negate = values.getDirectDeclRef(findFunction("-", 1));
+    const Value* plus = values.getDirectDeclRef(findFunction("plus"));
+
+    // A function states a known operation with an attribute that names one.
+    //
+    SLANG_CHECK(findKnownOperationOfFunction(findFunction("+")) == KnownOperation::Add);
+    SLANG_CHECK(findKnownOperationOfFunction(findFunction("-", 1)) == KnownOperation::Negate);
+    SLANG_CHECK(findKnownOperationOfFunction(findFunction("plus")) == KnownOperation::Add);
+    SLANG_CHECK(findKnownOperationOfFunction(findFunction("shout")) == KnownOperation::None);
+    SLANG_CHECK(findKnownOperationOfFunction(findFunction("plain")) == KnownOperation::None);
+
+    // The table does not look at the type of a call, so the unit type stands in for the
+    // type `Int`. `call` gives the value of a call of `callee` with one or two
+    // arguments.
+    //
+    const Value* type = values.getUnitType();
+    auto call = [&](const Value* callee, const Value* first, const Value* second = nullptr)
+    {
+        const Value* arguments[] = {first, second};
+        return values.getCallValue(type, callee, makeConstArrayView(arguments, second ? 2 : 1));
+    };
+    auto constant = [&](int64_t integer) { return values.getIntValue(type, integer); };
+
+    // A call whose arguments are constants is the constant that the operation computes.
+    // A division rounds toward zero, and its remainder has the sign of the dividend.
+    //
+    SLANG_CHECK(call(add, constant(2), constant(3)) == constant(5));
+    SLANG_CHECK(call(subtract, constant(2), constant(3)) == constant(-1));
+    SLANG_CHECK(call(multiply, constant(4), constant(5)) == constant(20));
+    SLANG_CHECK(call(divide, constant(-7), constant(2)) == constant(-3));
+    SLANG_CHECK(call(remainder, constant(-7), constant(2)) == constant(-1));
+    SLANG_CHECK(call(negate, constant(5)) == constant(-5));
+    SLANG_CHECK(call(plus, constant(2), constant(3)) == constant(5));
+
+    // A result that 32 bits do not hold wraps around.
+    //
+    SLANG_CHECK(call(add, constant(2147483647), constant(1)) == constant(-2147483648LL));
+    SLANG_CHECK(call(multiply, constant(65536), constant(65536)) == constant(0));
+    SLANG_CHECK(call(negate, constant(-2147483648LL)) == constant(-2147483648LL));
+
+    // An operation gives no value for a divisor of zero, nor for the least integer and
+    // a divisor of -1, so such a call is stuck although its arguments are constants.
+    //
+    const Value* divisionByZero = call(divide, constant(1), constant(0));
+    SLANG_CHECK(divisionByZero->valueClass == ValueClass::CallValue);
+    SLANG_CHECK_VALUE(divisionByZero, "1 / 0");
+    SLANG_CHECK_VALUE(call(remainder, constant(1), constant(0)), "1 % 0");
+    SLANG_CHECK_VALUE(call(divide, constant(-2147483648LL), constant(-1)), "-2147483648 / -1");
+
+    // A call with an argument that is no constant is stuck. The same function and the
+    // same arguments give the same value, and other arguments give another.
+    //
+    const DeclBinding* genericV = findBindingsWithName(*moduleScope, UnownedStringSlice("V"))[0];
+    const Value* paramN = values.getDirectDeclRef(genericV->content->parameterScope->bindings[0]);
+    const Value* nPlusOne = call(add, paramN, constant(1));
+    SLANG_CHECK(nPlusOne->valueClass == ValueClass::CallValue);
+    SLANG_CHECK(nPlusOne->level == 0);
+    SLANG_CHECK(getStoredClassifier(nPlusOne) == type);
+    SLANG_CHECK(getCalleeOfCallValue(nPlusOne) == add);
+    SLANG_CHECK(getArgumentsOfCallValue(nPlusOne).getCount() == 2);
+    SLANG_CHECK(getArgumentsOfCallValue(nPlusOne)[0] == paramN);
+    SLANG_CHECK(getArgumentsOfCallValue(nPlusOne)[1] == constant(1));
+    SLANG_CHECK(nPlusOne == call(add, paramN, constant(1)));
+    SLANG_CHECK(nPlusOne != call(add, constant(1), paramN));
+    SLANG_CHECK(nPlusOne != call(plus, paramN, constant(1)));
+
+    // The rendering of a stuck call writes an operator between or before its arguments,
+    // and the name of any other function before them. An argument of an operator stands
+    // between parentheses when it is a stuck call itself.
+    //
+    const Value* nPlusOneTwice = call(multiply, nPlusOne, constant(2));
+    SLANG_CHECK_VALUE(nPlusOne, "N + 1");
+    SLANG_CHECK_VALUE(nPlusOneTwice, "(N + 1) * 2");
+    SLANG_CHECK_VALUE(call(negate, paramN), "-N");
+    SLANG_CHECK_VALUE(call(negate, nPlusOne), "-(N + 1)");
+    SLANG_CHECK_VALUE(call(plus, paramN, nPlusOne), "plus(N, N + 1)");
+
+    // The substitution of generic arguments computes a stuck call again, so the call
+    // becomes a constant when its arguments become constants, and a stuck call of the
+    // arguments that take their place otherwise.
+    //
+    const Value* three = constant(3);
+    const Value* zero = constant(0);
+    const Value* refToV = values.getDirectDeclRef(genericV);
+    const Value* vOfThree = values.getSpecializedValue(refToV, makeConstArrayView(&three, 1));
+    const Value* vOfZero = values.getSpecializedValue(refToV, makeConstArrayView(&zero, 1));
+    const Value* vOfCall = values.getSpecializedValue(refToV, makeConstArrayView(&nPlusOne, 1));
+    SLANG_CHECK_VALUE(vOfCall, "V<N + 1>");
+    SLANG_CHECK(values.substituteArgumentsOfPath(nPlusOne, vOfThree, reducer) == constant(4));
+    SLANG_CHECK(values.substituteArgumentsOfPath(nPlusOneTwice, vOfThree, reducer) == constant(8));
+    SLANG_CHECK_VALUE(
+        values.substituteArgumentsOfPath(nPlusOneTwice, vOfCall, reducer),
+        "((N + 1) + 1) * 2");
+    SLANG_CHECK_VALUE(
+        values.substituteArgumentsOfPath(call(divide, constant(1), paramN), vOfZero, reducer),
+        "1 / 0");
+    SLANG_CHECK_VALUE(values.substituteArgumentsOfPath(vOfCall, vOfThree, reducer), "V<4>");
+}
+
 // The test `valueTableMakesPathsUnique` checks the references to declarations: their
 // levels, which follow from the declarations, and their renderings.
 //

@@ -367,6 +367,71 @@ bool isSelfWitnessParam(const DeclBinding* binding);
 ///
 bool isWitnessParamOfWhereClause(const DeclBinding* binding);
 
+/// A *known operation* is an operation whose result the front end can compute from
+/// constants. A function states that it performs one with the attribute
+/// `[KnownSemantics("name")]`, whose argument is the name of the operation.
+///
+enum class KnownOperation : uint8_t
+{
+    /// No known operation.
+    ///
+    None,
+
+    /// The sum of two integers, with the name `add`.
+    ///
+    Add,
+
+    /// The difference of two integers, with the name `subtract`.
+    ///
+    Subtract,
+
+    /// The product of two integers, with the name `multiply`.
+    ///
+    Multiply,
+
+    /// The quotient of two integers, rounded toward zero, with the name `divide`.
+    ///
+    Divide,
+
+    /// The remainder of the division that `Divide` performs, with the name `remainder`.
+    ///
+    Remainder,
+
+    /// The negation of one integer, with the name `negate`.
+    ///
+    Negate,
+};
+
+/// Get the known operation that the declaration of `function`, a function, states with
+/// an attribute `[KnownSemantics(...)]`, or `KnownOperation::None` when it states none.
+///
+/// The declaration states a known operation when it has such an attribute whose
+/// arguments are one string literal that is the name of a known operation. The function
+/// reads the first attribute with the name `KnownSemantics`, and asks neither which
+/// module declares the function nor which parameters it has: the code that gives a call
+/// its meaning decides which functions may state a known operation.
+///
+KnownOperation findKnownOperationOfFunction(const DeclBinding* function);
+
+/// Compute the integer that the known operation `operation` gives for `operands`, and
+/// set `outResult` to it. `operands` holds one integer of the type `Int` for each
+/// operand of the operation, in the order of the operands.
+///
+/// Returns false, and leaves `outResult` as it is, when the operation gives no value
+/// for the operands. That is so in two cases:
+///
+/// - A division or a remainder with a divisor of zero, whose result is undefined
+/// - A division or a remainder of the least integer of the type by -1, whose result
+///   depends on the target
+///
+/// A result that the 32 bits of the type `Int` do not hold wraps around. `Int` is the
+/// one integer type of the core module.
+///
+bool tryComputeKnownOperation(
+    KnownOperation operation,
+    ConstArrayView<int64_t> operands,
+    int64_t& outResult);
+
 /// Get the binding of the generic type parameter that states, after its name, the
 /// constraint that the witness parameter of `witnessParam` stands for.
 ///

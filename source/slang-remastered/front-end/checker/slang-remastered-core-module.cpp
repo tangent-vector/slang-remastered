@@ -44,12 +44,22 @@ public typealias float = Float;
 //
 // The arithmetic operators
 //
+// The attribute `[KnownSemantics(...)]` names the operation that a function performs,
+// for the front end, which computes the result of a call of such a function when the
+// arguments of the call are constants.
+//
 
+[KnownSemantics("add")]
 public func +(left: Int, right: Int) -> Int;
+[KnownSemantics("subtract")]
 public func -(left: Int, right: Int) -> Int;
+[KnownSemantics("multiply")]
 public func *(left: Int, right: Int) -> Int;
+[KnownSemantics("divide")]
 public func /(left: Int, right: Int) -> Int;
+[KnownSemantics("remainder")]
 public func %(left: Int, right: Int) -> Int;
+[KnownSemantics("negate")]
 public prefix func -(value: Int) -> Int;
 
 public func +(left: Float, right: Float) -> Float;

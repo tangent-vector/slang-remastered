@@ -1,0 +1,121 @@
+// compile-time-values.slang
+
+//
+// The generic argument of a value parameter is a compile-time value, which the checker
+// computes from the expression that states it. This test lowers the compile-time values
+// that are more than a constant or a value parameter alone:
+//
+// - A call of an arithmetic operator with constant arguments is the constant that the
+//   operator computes, and a compile-time constant is the value of its initial value.
+// - A call with an argument that is a value parameter is a stuck call. Lowering gives
+//   it a `constexpr` instruction of the IR, in the block of the IR generic whose
+//   parameter the call is stuck on. The passes over the IR compute the instruction
+//   once a `specialize` instruction gives the generic its arguments.
+//
+
+struct Fixed<let N : Int>
+{
+    var value : Int;
+
+    // The types of this function state the stuck call `N + 1` twice, and the IR generic
+    // of the function holds one instruction for it.
+
+    func next(other: Fixed<N + 1>) -> Fixed<N + 1>
+    {
+        return other;
+    }
+
+    // A stuck call can be an argument of another stuck call.
+
+    func twiceNext(other: Fixed<(N + 1) * 2>) -> Int
+    {
+        return other.value;
+    }
+}
+
+//
+// The element count of an array type is a compile-time value as well. The loop over
+// the array `cells` counts up to the instruction of the stuck call `Width * Height`.
+//
+
+struct Grid<let Width : Int, let Height : Int>
+{
+    var cells : Int[Width * Height];
+    var border : Fixed<-Width>;
+
+    func sum() -> Int
+    {
+        var total = 0;
+        for (cell in cells)
+        {
+            total += cell;
+        }
+        return total;
+    }
+}
+
+//
+// A type that names a compile-time constant states the value of the constant, and a
+// call of an operator with constant arguments states the result: the types of the
+// parameters `sized` and `cells` below are `Fixed<7>` and `Int[6]`.
+//
+// The call of `getNext` infers `N` from its first argument, because the stuck call
+// `N + 1` in the type of the second parameter says nothing about `N`. The call is
+// valid because `N + 1` is 4 for an `N` of 3.
+//
+
+@Compile let kBase = 3;
+@Compile let kSize = kBase * 2 + 1;
+
+func getNext<let N : Int>(fixed: Fixed<N>, next: Fixed<N + 1>) -> Fixed<N + 1>
+{
+    return fixed.next(next);
+}
+
+func useCompileTimeValues(
+    a: Fixed<3>,
+    b: Fixed<4>,
+    c: Fixed<8>,
+    grid: Grid<2, 3>,
+    sized: Fixed<kSize>,
+    cells: Int[kSize - 1]) -> Int
+{
+    let next = a.next(b);
+    let inferred = getNext(a, b);
+    return next.value + inferred.value + a.twiceNext(c) + grid.sum() + sized.value;
+}
+
+//
+// A base of an interface can state a stuck call. A witness that a type conforms to
+// `IOuter<3>` holds a witness that the type conforms to `IInner<N + 1>` for an `N` of
+// 3. Lowering computes that stuck call from the argument of the reference `IOuter<3>`,
+// so the `lookupWitness` instruction in `useOuter` has the type of a witness for
+// `IInner` at the constant 4, which is the type that `useInner` takes.
+//
+
+interface IInner<let N : Int>
+{
+    func size() -> Int;
+}
+
+interface IOuter<let N : Int> : IInner<N + 1>
+{
+}
+
+struct Sized : IOuter<3>
+{
+    func size() -> Int
+    {
+        return 4;
+    }
+}
+
+func useInner<T : IInner<4>>(value: T) -> Int
+{
+    return value.size();
+}
+
+func useOuter<T : IOuter<3>>(value: T) -> Int
+{
+    return useInner(value);
+}

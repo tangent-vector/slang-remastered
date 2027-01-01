@@ -541,10 +541,76 @@ const CSTTerm* getTypeTermOrNull(const CSTTypeAscriptionClause* clause);
 ///   later, such as a variable of a function or a global variable.
 ///
 /// The value of an argument that checks against a type is a *compile-time value*, which
-/// is what the checker can state without an evaluation: a constant, a reference to an
-/// enum case, or a reference to a generic value parameter. Nothing evaluates any other
-/// expression yet.
+/// `Checker::evaluateExpr` gives for the expression of the argument: a constant, a
+/// reference to an enum case, a reference to a generic value parameter, or a stuck
+/// call, whose arguments are compile-time values.
 ///
+
+/// A generic argument of a term: its prepared term, and the expression that the checker
+/// has given the argument for each type that a declared parameter has expected of it.
+///
+/// Several declarations can take the generic arguments of one term, as the functions of
+/// an overload set can, and the classifier of the parameter that takes an argument says
+/// what the argument is. The checker therefore prepares an argument once, and checks it
+/// against a type the first time that a declared parameter of that type takes it. A
+/// later judgment against the same type uses the same expression, so that the check
+/// reports a mistake of the argument once.
+///
+struct PreparedGenericArgument
+{
+    PreparedTerm term;
+
+    /// The expression of the argument, checked as a value of one type.
+    ///
+    struct ExprOfType
+    {
+        const Value* type = nullptr;
+        BodyNode* expr = nullptr;
+    };
+
+    /// The expressions that the checker has given the argument so far, each for another
+    /// type.
+    ///
+    List<ExprOfType> exprsOfTypes;
+};
+
+/// What `Checker::evaluateExpr` finds for a checked expression.
+///
+struct EvaluationOfExpr
+{
+    enum class Kind : uint8_t
+    {
+        /// The expression has the compile-time value `value`.
+        ///
+        Evaluated,
+
+        /// The expression has no value, because it divides by a constant that is zero.
+        ///
+        DividesByZero,
+
+        /// The checker cannot evaluate the expression yet. `unsupportedConstruct` names
+        /// what it does not handle.
+        ///
+        NotSupported,
+
+        /// The expression has an error, or what it names has one, which a diagnostic
+        /// has reported.
+        ///
+        BlockedByError,
+    };
+
+    Kind kind = Kind::BlockedByError;
+
+    /// The value of the expression, in an evaluation of the kind `Evaluated`.
+    ///
+    const Value* value = nullptr;
+
+    /// What the checker does not handle yet, in an evaluation of the kind
+    /// `NotSupported`: a phrase for the diagnostic that reports it.
+    ///
+    const char* unsupportedConstruct = nullptr;
+};
+
 
 /// What `Checker::judgeGenericArgument` finds for one generic argument and the declared
 /// parameter that takes it.
@@ -576,8 +642,13 @@ struct JudgmentOfGenericArgument
         ///
         IsKnownTooLate,
 
-        /// The argument checks against the classifier, and the checker cannot state its
-        /// value yet. `unsupportedConstruct` names what it does not handle.
+        /// The argument checks against the classifier, and it has no value, because it
+        /// divides by a constant that is zero.
+        ///
+        DividesByZero,
+
+        /// The argument checks against the classifier, and the checker cannot evaluate
+        /// it yet. `unsupportedConstruct` names what it does not handle.
         ///
         NotSupported,
 
@@ -601,8 +672,9 @@ struct JudgmentOfGenericArgument
 };
 
 /// Does `kind` say that the argument does not check against the classifier of its
-/// parameter? It does not for an argument that is accepted, and for one that the
-/// checker cannot judge or does not support.
+/// parameter? It does not for an argument that is accepted, for one that checks against
+/// the classifier and has no value, and for one that the checker cannot judge or does
+/// not support.
 ///
 bool doesJudgmentRuleOutGenericArgument(JudgmentOfGenericArgument::Kind kind);
 
@@ -2010,7 +2082,7 @@ private:
         const CSTGenericArgumentsClause* clause,
         SourceRange range);
 
-    /// Prepare each generic argument of `clause`, and add the prepared terms to
+    /// Prepare each generic argument of `clause`, and add the prepared arguments to
     /// `outArguments`, in their order.
     ///
     /// The term of a generic argument does not say what the argument is for: a name can
@@ -2022,7 +2094,7 @@ private:
     void prepareGenericArguments(
         const CheckContext& context,
         const CSTGenericArgumentsClause* clause,
-        List<PreparedTerm>& outArguments);
+        List<PreparedGenericArgument>& outArguments);
 
     /// Get the classifier of `parameter`, a type parameter or a value parameter of a
     /// generic declaration, as the comment on `JudgmentOfGenericArgument` defines it.
@@ -2034,18 +2106,48 @@ private:
         const CheckContext& context,
         const DeclBinding* parameter);
 
-    /// Judge whether `argument`, a prepared generic argument, checks against the
-    /// classifier of `parameter`, a type parameter or a value parameter. The function
-    /// reports nothing.
+    /// Judge whether `ioArgument`, a prepared generic argument, checks against the
+    /// classifier of `parameter`, a type parameter or a value parameter.
+    ///
+    /// Against a type, the function checks the argument as a value of that type, unless
+    /// `ioArgument` holds the expression of an earlier check against the type, and adds
+    /// the expression to `ioArgument`. It reports what that check reports, and nothing
+    /// else. The judgment is of the kind `BlockedByError` when the checked expression
+    /// has an error.
     ///
     JudgmentOfGenericArgument judgeGenericArgument(
         const CheckContext& context,
         const DeclBinding* parameter,
-        const PreparedTerm& argument);
+        PreparedGenericArgument& ioArgument);
     JudgmentOfGenericArgument judgeGenericArgumentAgainstType(
         const CheckContext& context,
         const Value* type,
-        const PreparedTerm& argument);
+        PreparedGenericArgument& ioArgument);
+
+    /// Evaluate `expr`, a checked expression, to its compile-time value.
+    ///
+    /// The value of an expression is one of the following:
+    ///
+    /// - The constant of an expression that states one.
+    /// - The reference of an expression that names an enum case or a generic value
+    ///   parameter, which stands for its value.
+    /// - The value of the initial value of a constant that a `let` with the rate
+    ///   `Compile` declares, at the generic arguments of the reference to the constant.
+    /// - For a call of a function of the core module that states a known operation,
+    ///   what `ValueTable::getCallValue` gives for the values of its arguments: a
+    ///   constant when each of them is one and the operation gives a value for them,
+    ///   and a stuck call otherwise.
+    ///
+    /// A call that divides by a constant that is zero has no value, and the result says
+    /// so. The checker evaluates no other expression yet, and the result then names
+    /// what it does not handle. An expression with an error, or whose type has one, is
+    /// blocked by that error. The function reports nothing.
+    ///
+    EvaluationOfExpr evaluateExpr(const CheckContext& context, const BodyNode* expr);
+
+    /// Is the declaration of `binding` a declaration of the core module?
+    ///
+    bool isDeclarationOfCoreModule(const DeclBinding* binding);
 
     /// Is the value of the prepared term `term` known at link time: does no part of it
     /// read something that the program computes later?
@@ -2070,15 +2172,15 @@ private:
         const PreparedTerm& argument,
         const JudgmentOfGenericArgument& judgment);
 
-    /// Judge each of `arguments`, the prepared generic arguments of a term, against the
-    /// declared parameter of `generic` at its position. `generic` must be a generic
-    /// declaration that takes the number of the arguments and that has no pack
-    /// parameter. The function reports nothing.
+    /// Judge each of `ioArguments`, the prepared generic arguments of a term, against
+    /// the declared parameter of `generic` at its position. `generic` must be a generic
+    /// declaration that declares a parameter for each of the arguments and that has no
+    /// pack parameter. The function reports what `judgeGenericArgument` reports.
     ///
     JudgmentOfGenericArguments judgeGenericArguments(
         const CheckContext& context,
         const DeclBinding* generic,
-        const List<PreparedTerm>& arguments);
+        List<PreparedGenericArgument>& ioArguments);
 
     /// Report the first argument of `arguments` that `judgment` gives as not accepted
     /// by its parameter. `judgment` is what `judgeGenericArguments` found for `generic`
@@ -2087,8 +2189,20 @@ private:
     void reportFirstGenericArgumentNotAccepted(
         const CheckContext& context,
         const DeclBinding* generic,
-        const List<PreparedTerm>& arguments,
+        const List<PreparedGenericArgument>& arguments,
         const JudgmentOfGenericArguments& judgment);
+
+    /// Check that `elementCount`, the compile-time value that a term states as the
+    /// element count of an array type, is no negative constant, and report a negative
+    /// one at `range`. An element count that is no constant has a value that differs
+    /// from one use of a generic declaration to the next, and the function accepts it.
+    ///
+    /// Returns whether the function has accepted the element count.
+    ///
+    bool checkElementCountOfArrayType(
+        const CheckContext& context,
+        const Value* elementCount,
+        SourceRange range);
 
     /// Get the array type that the subscript term `term` denotes when its base
     /// denotes the static value `elementType`: the struct `Array` of the core module

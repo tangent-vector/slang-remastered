@@ -370,6 +370,15 @@ ConstArrayView<const Value*> getArgumentsOfSpecializedValue(const Value* special
 ///
 int64_t getIntegerOfIntValue(const Value* intValue);
 
+/// Get the path to the function that `callValue`, a `CallValue`, calls.
+///
+const Value* getCalleeOfCallValue(const Value* callValue);
+
+/// Get the arguments of `callValue`, a `CallValue`: one for each parameter of the
+/// function that it calls, in the order of the parameters.
+///
+ConstArrayView<const Value*> getArgumentsOfCallValue(const Value* callValue);
+
 /// Does the type `type` have an error: is it the error value, or a tuple type or a
 /// function type of which a part has an error?
 ///
@@ -593,6 +602,9 @@ public:
     /// requirements. The reference becomes the error value when `reducer` gives the
     /// error value for a conformance requirement of the chain.
     ///
+    /// A stuck call becomes what `getCallValue` gives for its arguments after the
+    /// replacement, which is a constant when the replacement gives each of them one.
+    ///
     /// Where a replacement puts an error into a generic argument, the reference with
     /// that argument becomes the error value, and so does a member of that reference.
     /// A conformance proposition whose interface or conforming type gets an error
@@ -635,6 +647,21 @@ public:
     /// Get the integer constant of the type `type` with the value `value`.
     ///
     const Value* getIntValue(const Value* type, int64_t value);
+
+    /// Get the value of a call of the function of the path `callee` with the arguments
+    /// `arguments`, whose result has the type `type`.
+    ///
+    /// The function must state a known operation, as `findKnownOperationOfFunction`
+    /// reads it, and `arguments` must hold one value without an error for each
+    /// parameter of the function, in the order of the parameters. The result is the
+    /// constant that `tryComputeKnownOperation` gives for the arguments, when each
+    /// argument is a constant and the operation gives a value for them, and the stuck
+    /// call of the function with the arguments otherwise.
+    ///
+    const Value* getCallValue(
+        const Value* type,
+        const Value* callee,
+        ConstArrayView<const Value*> arguments);
 
     /// Get the floating-point constant of the type `type` with the value `value`.
     ///

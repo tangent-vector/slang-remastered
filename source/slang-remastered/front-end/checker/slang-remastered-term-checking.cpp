@@ -23,8 +23,14 @@
 //   parameter, and an expression of the type of the parameter, whose value is known at
 //   link time, of the argument of a value parameter.
 // - `findStaticValueOfTerm` says which static value a prepared term has, and the
-//   three functions above share it. Nothing evaluates an expression to a constant
-//   yet, so a term such as a call has no static value.
+//   three functions above share it. A term such as a call has no static value.
+//
+// The value of the argument of a value parameter is the compile-time value of a checked
+// expression, which `evaluateExpr` computes. It is the one function that evaluates an
+// expression: it computes a call of a function of the core module that states a known
+// operation, and it follows a compile-time constant to its initial value. A call that
+// it cannot compute, because an argument is a generic value parameter, is a stuck call,
+// which is a value of its own that `hir.md` describes.
 //
 // The file also holds what `prepareTerm` needs in order to give a name its meaning:
 //
@@ -685,7 +691,7 @@ const Value* Checker::specializeStaticValue(
     // Each argument must check against the classifier of the declared parameter that
     // takes it. A diagnostic has reported what keeps us from telling whether one does.
     //
-    List<PreparedTerm> arguments;
+    List<PreparedGenericArgument> arguments;
     prepareGenericArguments(context, clause, arguments);
     const JudgmentOfGenericArguments judgment = judgeGenericArguments(context, generic, arguments);
     if (judgment.indexOfFirstNotAccepted != -1)
@@ -695,6 +701,16 @@ const Value* Checker::specializeStaticValue(
     }
     const ConstArrayView<const Value*> argumentsOfClause =
         makeConstArrayView(judgment.values.getBuffer(), judgment.values.getCount());
+
+    // The struct `Array` at its generic arguments is an array type, whose second
+    // generic argument is the element count.
+    //
+    if (value == getArrayStruct())
+    {
+        const SourceRange rangeOfElementCount = getRangeOfNode(*context.tree, clause->arguments[1]);
+        if (!checkElementCountOfArrayType(context, argumentsOfClause[1], rangeOfElementCount))
+            return m_values.getErrorValue();
+    }
 
     // The reference also states a witness for each constraint of the declaration,
     // which the source text does not write.
@@ -723,14 +739,16 @@ const Value* Checker::specializeStaticValue(
 void Checker::prepareGenericArguments(
     const CheckContext& context,
     const CSTGenericArgumentsClause* clause,
-    List<PreparedTerm>& outArguments)
+    List<PreparedGenericArgument>& outArguments)
 {
     const auto& argumentNodes = clause->arguments;
     for (Index i = 0; i < argumentNodes.getCount(); i++)
     {
         auto positional = as<CSTPositionalArgument>(argumentNodes[i]);
         SLANG_ASSERT(positional);
-        outArguments.add(prepareTerm(context, positional->value));
+        PreparedGenericArgument argument;
+        argument.term = prepareTerm(context, positional->value);
+        outArguments.add(argument);
     }
 }
 
@@ -759,6 +777,7 @@ bool doesJudgmentRuleOutGenericArgument(JudgmentOfGenericArgument::Kind kind)
         return true;
 
     case JudgmentOfGenericArgument::Kind::Accepted:
+    case JudgmentOfGenericArgument::Kind::DividesByZero:
     case JudgmentOfGenericArgument::Kind::NotSupported:
     case JudgmentOfGenericArgument::Kind::BlockedByError:
         return false;
@@ -769,11 +788,12 @@ bool doesJudgmentRuleOutGenericArgument(JudgmentOfGenericArgument::Kind kind)
 JudgmentOfGenericArgument Checker::judgeGenericArgument(
     const CheckContext& context,
     const DeclBinding* parameter,
-    const PreparedTerm& argument)
+    PreparedGenericArgument& ioArgument)
 {
     // A diagnostic has reported an argument with an error, and a parameter whose
     // classifier has one, and we cannot tell whether the one checks against the other.
     //
+    const PreparedTerm& argument = ioArgument.term;
     JudgmentOfGenericArgument judgment;
     const Value* classifier = getClassifierOfDeclaredParam(context, parameter);
     if (doesTermHaveError(argument) || isValueOfClass(classifier, ValueClass::ErrorValue))
@@ -782,7 +802,7 @@ JudgmentOfGenericArgument Checker::judgeGenericArgument(
     // A classifier that is a type classifies values of the program.
     //
     if (classifier->level == 1)
-        return judgeGenericArgumentAgainstType(context, classifier, argument);
+        return judgeGenericArgumentAgainstType(context, classifier, ioArgument);
 
     // The one kind that a declared parameter can have as its classifier is the kind of
     // proper types, which classifies the types that a variable can have. A tuple of
@@ -803,14 +823,17 @@ JudgmentOfGenericArgument Checker::judgeGenericArgument(
     return judgment;
 }
 
-/// Judge whether `argument`, a prepared generic argument without an error, checks
-/// against `type`, the classifier of a value parameter, which has no error either.
+/// Judge whether `ioArgument`, a prepared generic argument without an error, checks
+/// against `type`, the classifier of a value parameter, which has no error either, as
+/// the documentation of `judgeGenericArgument` says.
 ///
 JudgmentOfGenericArgument Checker::judgeGenericArgumentAgainstType(
     const CheckContext& context,
     const Value* type,
-    const PreparedTerm& argument)
+    PreparedGenericArgument& ioArgument)
 {
+    const PreparedTerm& argument = ioArgument.term;
+
     // The argument must be an expression that a parameter of the type `type` would
     // take. The type of the parameter is stated in terms of the generic parameters of
     // its declaration, and the type of the argument in terms of the code that states
@@ -852,50 +875,213 @@ JudgmentOfGenericArgument Checker::judgeGenericArgumentAgainstType(
         return judgment;
     }
 
-    // The value of the argument is the static value that its term has as it stands. The
-    // language lets any other expression that is known at link time be the argument, as
-    // `N + 1` is, and nothing evaluates such an expression yet.
+    // We check the argument as a value of the type, as the argument of a call is
+    // checked against the type of its parameter, unless an earlier judgment against the
+    // same type has left the checked expression with the argument. A literal and a call
+    // that waits for a type take the type of the parameter there.
     //
-    const Value* value = findStaticValueOfTerm(argument);
-    judgment.kind = JudgmentOfGenericArgument::Kind::NotSupported;
-    if (!value)
+    BodyNode* expr = nullptr;
+    for (const PreparedGenericArgument::ExprOfType& exprOfType : ioArgument.exprsOfTypes)
     {
-        judgment.unsupportedConstruct =
-            "a generic argument that is an expression which the compiler has to evaluate";
-        return judgment;
+        if (exprOfType.type == type)
+            expr = exprOfType.expr;
+    }
+    if (!expr)
+    {
+        expr = checkTerm(context, argument, type);
+        ioArgument.exprsOfTypes.add(PreparedGenericArgument::ExprOfType{type, expr});
     }
 
-    // A literal is the constant of its default type, and the one type that both a
-    // literal and a value parameter can have is `Int`.
+    // The value of the argument is the value of that expression.
     //
-    if (!isValueOfClass(value, ValueClass::Path))
+    const EvaluationOfExpr evaluation = evaluateExpr(context, expr);
+    switch (evaluation.kind)
     {
-        SLANG_ASSERT(getStoredClassifier(value) == type);
+    case EvaluationOfExpr::Kind::Evaluated:
         judgment.kind = JudgmentOfGenericArgument::Kind::Accepted;
-        judgment.value = value;
+        judgment.value = evaluation.value;
+        return judgment;
+
+    case EvaluationOfExpr::Kind::DividesByZero:
+        judgment.kind = JudgmentOfGenericArgument::Kind::DividesByZero;
+        return judgment;
+
+    case EvaluationOfExpr::Kind::NotSupported:
+        judgment.kind = JudgmentOfGenericArgument::Kind::NotSupported;
+        judgment.unsupportedConstruct = evaluation.unsupportedConstruct;
+        return judgment;
+
+    case EvaluationOfExpr::Kind::BlockedByError:
+        judgment.kind = JudgmentOfGenericArgument::Kind::BlockedByError;
         return judgment;
     }
+    SLANG_UNREACHABLE("an evaluation of an expression has no kind");
+}
 
-    // A reference to an enum case or to a generic value parameter stands for its value.
-    // The value of a constant that a `let` declares is its initial value, which nothing
-    // evaluates yet.
+/// Does a call of a function that performs the known operation `operation` divide by a
+/// constant that is zero? `arguments` are the compile-time values of the arguments of
+/// the call.
+///
+static bool doesKnownOperationDivideByZero(
+    KnownOperation operation,
+    ConstArrayView<const Value*> arguments)
+{
+    // A division and a remainder divide their first operand by their second.
     //
-    switch (getLeafContent(getBindingOfPath(value))->contentClass)
+    switch (operation)
     {
-    case DeclContentClass::EnumCase:
-    case DeclContentClass::GenericValueParam:
-        judgment.kind = JudgmentOfGenericArgument::Kind::Accepted;
-        judgment.value = value;
-        return judgment;
-
-    case DeclContentClass::CompileTimeConstant:
-        judgment.unsupportedConstruct = "a generic argument that is a compile-time constant";
-        return judgment;
+    case KnownOperation::Divide:
+    case KnownOperation::Remainder:
+        break;
 
     default:
-        judgment.unsupportedConstruct = "a generic argument that is a link-time constant";
-        return judgment;
+        return false;
     }
+    const Value* divisor = arguments[1];
+    if (!isValueOfClass(divisor, ValueClass::IntValue))
+        return false;
+    return getIntegerOfIntValue(divisor) == 0;
+}
+
+EvaluationOfExpr Checker::evaluateExpr(const CheckContext& context, const BodyNode* expr)
+{
+    // A diagnostic has reported the mistake of an expression with an error, and of an
+    // expression whose type has one.
+    //
+    EvaluationOfExpr evaluation;
+    if (doesTypeHaveError(expr->type))
+        return evaluation;
+    switch (expr->nodeClass)
+    {
+    case BodyNodeClass::ErrorExpr:
+        return evaluation;
+
+    // A read of a place has the value that the place holds.
+    //
+    case BodyNodeClass::Read:
+        return evaluateExpr(context, expr->children[0]);
+
+    case BodyNodeClass::ValueExpr:
+        {
+            // A `ValueExpr` holds a constant, or a reference to a declaration.
+            //
+            const Value* value = expr->value;
+            if (!isValueOfClass(value, ValueClass::Path))
+            {
+                evaluation.kind = EvaluationOfExpr::Kind::Evaluated;
+                evaluation.value = value;
+                return evaluation;
+            }
+
+            const DeclBinding* binding = getBindingOfPath(value);
+            switch (getLeafContent(binding)->contentClass)
+            {
+            // A reference to an enum case or to a generic value parameter stands for
+            // its value.
+            //
+            case DeclContentClass::EnumCase:
+            case DeclContentClass::GenericValueParam:
+                evaluation.kind = EvaluationOfExpr::Kind::Evaluated;
+                evaluation.value = value;
+                return evaluation;
+
+            // The value of a compile-time constant is the value of its initial value,
+            // which is stated in terms of the generic parameters of the declarations
+            // around the constant. The reference states the arguments of those
+            // parameters. Constants that are defined through each other are a cycle of
+            // facts, which the request for the fact reports.
+            //
+            case DeclContentClass::CompileTimeConstant:
+                {
+                    const BodyNode* initialValue =
+                        requireFact(context.run, Analysis::Initializer, binding).node;
+                    if (!initialValue)
+                    {
+                        evaluation.kind = EvaluationOfExpr::Kind::NotSupported;
+                        evaluation.unsupportedConstruct =
+                            "the evaluation of a compile-time constant without an initial value";
+                        return evaluation;
+                    }
+                    evaluation = evaluateExpr(context, initialValue);
+                    if (evaluation.kind != EvaluationOfExpr::Kind::Evaluated)
+                        return evaluation;
+                    evaluation.value = substituteArgumentsOfPath(context, evaluation.value, value);
+                    if (isValueOfClass(evaluation.value, ValueClass::ErrorValue))
+                        evaluation.kind = EvaluationOfExpr::Kind::BlockedByError;
+                    return evaluation;
+                }
+
+            // The value of a link-time constant is known when the program is linked,
+            // and no value stands for it before that yet.
+            //
+            case DeclContentClass::LinkTimeConstant:
+                evaluation.kind = EvaluationOfExpr::Kind::NotSupported;
+                evaluation.unsupportedConstruct =
+                    "the evaluation of an expression that names a link-time constant";
+                return evaluation;
+
+            default:
+                break;
+            }
+            break;
+        }
+
+    case BodyNodeClass::Call:
+        {
+            // The first expression beneath a call is its callee, which refers to one
+            // function. We know what a function does only when it is a function of the
+            // core module that states a known operation. No such function is called on
+            // an instance, so the other expressions beneath the call are its arguments.
+            //
+            const Value* callee = expr->children[0]->value;
+            const DeclBinding* function = getBindingOfPath(callee);
+            KnownOperation operation = KnownOperation::None;
+            if (isDeclarationOfCoreModule(function))
+                operation = findKnownOperationOfFunction(function);
+            if (operation == KnownOperation::None)
+            {
+                evaluation.kind = EvaluationOfExpr::Kind::NotSupported;
+                evaluation.unsupportedConstruct =
+                    "the evaluation of a call of a function other than an arithmetic "
+                    "operator of the type `Int`";
+                return evaluation;
+            }
+
+            List<const Value*> arguments;
+            for (Index i = 1; i < expr->children.getCount(); i++)
+            {
+                const EvaluationOfExpr evaluationOfArgument =
+                    evaluateExpr(context, expr->children[i]);
+                if (evaluationOfArgument.kind != EvaluationOfExpr::Kind::Evaluated)
+                    return evaluationOfArgument;
+                arguments.add(evaluationOfArgument.value);
+            }
+            const ConstArrayView<const Value*> viewOfArguments =
+                makeConstArrayView(arguments.getBuffer(), arguments.getCount());
+
+            // A division by zero has no value, whatever it divides, so the call is a
+            // mistake even when its first argument is not known yet. The value table
+            // would keep such a call as a stuck call.
+            //
+            if (doesKnownOperationDivideByZero(operation, viewOfArguments))
+            {
+                evaluation.kind = EvaluationOfExpr::Kind::DividesByZero;
+                return evaluation;
+            }
+            evaluation.kind = EvaluationOfExpr::Kind::Evaluated;
+            evaluation.value = m_values.getCallValue(expr->type, callee, viewOfArguments);
+            return evaluation;
+        }
+
+    default:
+        break;
+    }
+
+    // We evaluate no expression of any other form yet.
+    //
+    evaluation.kind = EvaluationOfExpr::Kind::NotSupported;
+    evaluation.unsupportedConstruct = "the evaluation of an expression of this form";
+    return evaluation;
 }
 
 bool Checker::isTermKnownAtLinkTime(const PreparedTerm& term)
@@ -1047,6 +1233,10 @@ void Checker::reportGenericArgumentNotAccepted(
     case JudgmentOfGenericArgument::Kind::IsKnownTooLate:
         diagnose(context, Diagnostics::GenericArgumentNotKnownAtLinkTime{.expr = range});
         return;
+
+    case JudgmentOfGenericArgument::Kind::DividesByZero:
+        diagnose(context, Diagnostics::DivideByZero{.location = range});
+        return;
     }
     SLANG_UNREACHABLE("a judgment of a generic argument has no kind");
 }
@@ -1054,17 +1244,17 @@ void Checker::reportGenericArgumentNotAccepted(
 JudgmentOfGenericArguments Checker::judgeGenericArguments(
     const CheckContext& context,
     const DeclBinding* generic,
-    const List<PreparedTerm>& arguments)
+    List<PreparedGenericArgument>& ioArguments)
 {
     const ConstArrayView<const DeclBinding*> parameters =
         getDeclaredParamsOfGeneric(generic->content);
-    SLANG_ASSERT(arguments.getCount() <= parameters.getCount());
+    SLANG_ASSERT(ioArguments.getCount() <= parameters.getCount());
     JudgmentOfGenericArguments judgment;
     judgment.judgmentOfFirstNotAccepted.kind = JudgmentOfGenericArgument::Kind::Accepted;
-    for (Index i = 0; i < arguments.getCount(); i++)
+    for (Index i = 0; i < ioArguments.getCount(); i++)
     {
         const JudgmentOfGenericArgument judgmentOfArgument =
-            judgeGenericArgument(context, parameters[i], arguments[i]);
+            judgeGenericArgument(context, parameters[i], ioArguments[i]);
         if (judgmentOfArgument.kind == JudgmentOfGenericArgument::Kind::Accepted)
         {
             judgment.values.add(judgmentOfArgument.value);
@@ -1081,7 +1271,7 @@ JudgmentOfGenericArguments Checker::judgeGenericArguments(
 void Checker::reportFirstGenericArgumentNotAccepted(
     const CheckContext& context,
     const DeclBinding* generic,
-    const List<PreparedTerm>& arguments,
+    const List<PreparedGenericArgument>& arguments,
     const JudgmentOfGenericArguments& judgment)
 {
     const Index index = judgment.indexOfFirstNotAccepted;
@@ -1089,7 +1279,7 @@ void Checker::reportFirstGenericArgumentNotAccepted(
     reportGenericArgumentNotAccepted(
         context,
         getDeclaredParamsOfGeneric(generic->content)[index],
-        arguments[index],
+        arguments[index].term,
         judgment.judgmentOfFirstNotAccepted);
 }
 
@@ -1208,12 +1398,17 @@ const Value* Checker::getArrayTypeOfSubscriptTerm(
     const ConstArrayView<const DeclBinding*> parameters =
         getDeclaredParamsOfGeneric(getBindingOfPath(getArrayStruct())->content);
     SLANG_ASSERT(parameters.getCount() == 2);
-    const PreparedTerm preparedCount = prepareTerm(context, positional->value);
+    PreparedGenericArgument preparedCount;
+    preparedCount.term = prepareTerm(context, positional->value);
     const JudgmentOfGenericArgument judgmentOfCount =
         judgeGenericArgument(context, parameters[1], preparedCount);
     if (judgmentOfCount.kind != JudgmentOfGenericArgument::Kind::Accepted)
     {
-        reportGenericArgumentNotAccepted(context, parameters[1], preparedCount, judgmentOfCount);
+        reportGenericArgumentNotAccepted(
+            context,
+            parameters[1],
+            preparedCount.term,
+            judgmentOfCount);
         if (!doesElementTypeHaveError)
         {
             // The element type gets its own report when it is no proper type.
@@ -1226,6 +1421,9 @@ const Value* Checker::getArrayTypeOfSubscriptTerm(
         }
         return m_values.getErrorValue();
     }
+    const SourceRange rangeOfElementCount = getRangeOfNode(*context.tree, positional->value);
+    if (!checkElementCountOfArrayType(context, judgmentOfCount.value, rangeOfElementCount))
+        return m_values.getErrorValue();
     if (doesElementTypeHaveError)
         return m_values.getErrorValue();
     return getArrayTypeOfSubscriptTermAtElementCount(
@@ -1233,6 +1431,23 @@ const Value* Checker::getArrayTypeOfSubscriptTerm(
         term,
         elementType,
         judgmentOfCount.value);
+}
+
+bool Checker::checkElementCountOfArrayType(
+    const CheckContext& context,
+    const Value* elementCount,
+    SourceRange range)
+{
+    // The language requires that an element count is not negative. We can tell only for
+    // a constant: a count that mentions a generic value parameter, as `N - 1` does, is
+    // negative for some generic arguments and not for others.
+    //
+    if (!isValueOfClass(elementCount, ValueClass::IntValue))
+        return true;
+    if (getIntegerOfIntValue(elementCount) >= 0)
+        return true;
+    diagnose(context, Diagnostics::InvalidArraySize{.location = range});
+    return false;
 }
 
 const Value* Checker::getArrayTypeOfSubscriptTermAtElementCount(
