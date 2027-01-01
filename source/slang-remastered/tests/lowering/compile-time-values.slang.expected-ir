@@ -319,3 +319,70 @@ block %86(
 }
 	return_val(%useOuter1)
 }
+[nameHint("Ring")]
+generic %Ring	: Type
+{
+block %88(
+		[nameHint("N")]
+		param %N9	: Int):
+	[nameHint("Ring")]
+	struct %Ring1	: Type;
+
+	return_val(%Ring1)
+}
+generic %89	: Generic
+{
+block %90(
+		[nameHint("N")]
+		param %N10	: Int):
+	return_val(Int)
+}
+[nameHint("Ring.capacity")]
+generic %Ringx5Fcapacity	: %89
+{
+block %91(
+		[nameHint("N")]
+		param %N11	: Int):
+	let  %92	: Int	= add(%N11, 1 : Int)
+	[nameHint("Ring.capacity")]
+	let  %Ringx5Fcapacity1	: Int	= globalConstant(%92)
+	return_val(%Ringx5Fcapacity1)
+}
+generic %93	: Generic
+{
+block %94(
+		[nameHint("N")]
+		param %N12	: Int):
+	return_val(Func(Int, specialize(%Ring, %N12), Int))
+}
+[nameHint("Ring.wrap")]
+generic %Ringx5Fwrap	: %93
+{
+block %95(
+		[nameHint("N")]
+		param %N13	: Int):
+	[nameHint("Ring.wrap")]
+		func %Ringx5Fwrap1	: Func(Int, specialize(%Ring, %N13), Int)
+	{
+block %96(
+			[nameHint("this")]
+			param %this4	: specialize(%Ring, %N13),
+			[nameHint("index")]
+			param %index	: Int):
+		let  %97	: Int	= irem(%index, specialize(%Ringx5Fcapacity, %N13))
+		return_val(%97)
+}
+	return_val(%Ringx5Fwrap1)
+}
+[nameHint("useRing")]
+func %useRing	: Func(Int, specialize(%Ring, 4 : Int), Int)
+{
+block %98(
+		[nameHint("ring")]
+		param %ring	: specialize(%Ring, 4 : Int),
+		[nameHint("index")]
+		param %index1	: Int):
+	let  %99	: Int	= call specialize(%Ringx5Fwrap, 4 : Int)(%ring, %index1)
+	let  %100	: Int	= add(%99, specialize(%Ringx5Fcapacity, 4 : Int))
+	return_val(%100)
+}

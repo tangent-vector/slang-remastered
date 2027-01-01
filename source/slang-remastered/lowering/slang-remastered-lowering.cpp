@@ -410,8 +410,8 @@ private:
             getInstOfCallable(binding);
             return;
 
-        // An entry point and a variable with generic parameters in scope would need
-        // generics of their own, which we do not build for them yet.
+        // An entry point and a global variable with generic parameters in scope would
+        // need generics of their own, which we do not build for them yet.
         //
         case DeclContentClass::EntryPoint:
             if (canNameGenericParams(binding))
@@ -426,8 +426,6 @@ private:
             return;
 
         case DeclContentClass::CompileTimeConstant:
-            if (canNameGenericParams(binding))
-                break;
             getCompileTimeConstant(binding);
             return;
 
@@ -612,12 +610,13 @@ private:
     //   a part of the declaration.
     // - `endGenerics` gives each generic its value.
     //
-    // A conformance without generics departs from that order. A witness table names
-    // its interface and its conforming type from the start, so `getInstOfConformance`
-    // lowers both before it creates the table, and then looks whether lowering them
-    // has created the table. The functions for a global variable and for a
-    // compile-time constant lower the type of the variable first, because that type
-    // cannot mention the variable.
+    // A conformance without generics departs from that order. A witness table names its
+    // interface and its conforming type from the start, so `getInstOfConformance`
+    // lowers both before it creates the table, and then looks whether lowering them has
+    // created the table. The function for a global variable lowers the type of the
+    // variable first, because that type cannot mention the variable, and the function
+    // for a compile-time constant lowers the type and the value of the constant before
+    // it creates the IR constant, because neither can mention the constant.
     //
 
     /// Start the IR generics that hold the instructions of the declaration of
@@ -1979,16 +1978,25 @@ private:
         return globalVar;
     }
 
-    /// Get the IR value of the compile-time constant of `binding`.
+    /// Get the instruction that a use of the compile-time constant of `binding` refers
+    /// to: its IR constant, or the outermost of the IR generics that hold the constant.
     ///
     IRInst* getCompileTimeConstant(const DeclBinding* binding)
     {
         if (IRInst** found = m_instsOfDeclarations.tryGetValue(binding))
             return *found;
 
+        // A constant that lies in a generic declaration has a value for each choice of
+        // generic arguments, so its IR constant stands inside generics, as a function
+        // of such a declaration does.
+        //
+        GenericsOfDeclaration generics;
+        beginGenericsAndRecordOutermost(binding, generics);
         const Value* typeOfConstant = getFact(Analysis::Signature, binding).value;
-        IRType* type = lowerType(m_emptyGenericEnvironment, typeOfConstant);
-        const IRBuilderSourceLocRAII sourceLocScope(&m_builder, getSourceLocOfDeclaration(binding));
+        IRType* type = lowerType(generics.environment, typeOfConstant);
+        const IRBuilderSourceLocRAII sourceLocScope(
+            &generics.builder,
+            getSourceLocOfDeclaration(binding));
 
         // A constant without an initial value gets its value from somewhere that we do
         // not know of yet. An IR constant without a value stands for it.
@@ -2000,25 +2008,28 @@ private:
             reportNotSupported(
                 "a compile-time constant without an initial value",
                 getRangeToReport(binding));
-            constant = m_builder.emitGlobalConstant(type);
+            constant = generics.builder.emitGlobalConstant(type);
         }
         else
         {
-            // The instructions that compute the value of a constant stand in the
-            // module, where no block holds them, so the code context has no owner. The
-            // value can read another constant, which this function then lowers first.
-            // The checker has reported constants that are defined through each other,
-            // so that recursion ends.
+            // The instructions that compute the value of a constant stand where the
+            // constant stands: in the module, or in the block of the innermost generic.
+            // No function holds them, so the code context has no owner. The value can
+            // read another constant, which this function then lowers first. The checker
+            // has reported constants that are defined through each other, so that
+            // recursion ends.
             //
             CodeContext code;
-            code.builder = IRBuilder(m_irModule);
+            code.builder = generics.builder;
             code.tree = binding->tree;
-            code.builder.setInsertInto(m_irModule);
-            constant = m_builder.emitGlobalConstant(type, lowerExpr(code, initialValue));
+            code.genericEnvironment = generics.environment;
+            IRInst* value = lowerExpr(code, initialValue);
+            constant = generics.builder.emitGlobalConstant(type, value);
         }
         addNameHint(constant, binding);
-        m_instsOfDeclarations.add(binding, constant);
-        return constant;
+        IRInst* instOfConstant = recordInstUnlessGenericIsRecorded(binding, generics, constant);
+        endGenerics(generics, constant, typeOfConstant);
+        return instOfConstant;
     }
 
     /// Lower the body of `callable` into its IR function.
@@ -3172,26 +3183,32 @@ private:
         if (const LoweredPlace* found = code.variables.tryGetValue(binding))
             return *found;
 
-        // `lowerDeclaration` lowers no variable that can name a generic parameter, so
-        // such a variable has no instruction to use.
-        //
         LoweredPlace place;
-        if (!canNameGenericParams(binding))
+        switch (getLeafContent(binding)->contentClass)
         {
-            switch (getLeafContent(binding)->contentClass)
-            {
-            case DeclContentClass::GlobalVar:
-                place.inst = getGlobalVar(binding);
-                place.isAddress = true;
-                return place;
-
-            case DeclContentClass::CompileTimeConstant:
-                place.inst = getCompileTimeConstant(binding);
-                return place;
-
-            default:
+        // `lowerDeclaration` lowers no global variable that can name a generic
+        // parameter, so such a variable has no instruction to use.
+        //
+        case DeclContentClass::GlobalVar:
+            if (canNameGenericParams(binding))
                 break;
-            }
+            place.inst = getGlobalVar(binding);
+            place.isAddress = true;
+            return place;
+
+        // A constant that lies in a generic declaration is the value of IR generics,
+        // and a use names it at the generic arguments of its reference.
+        //
+        case DeclContentClass::CompileTimeConstant:
+            place.inst = specializeForReference(
+                code.genericEnvironment,
+                node->value,
+                getCompileTimeConstant(binding),
+                lowerType(code.genericEnvironment, node->type));
+            return place;
+
+        default:
+            break;
         }
 
         reportNotSupported(

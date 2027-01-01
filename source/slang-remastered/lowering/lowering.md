@@ -67,7 +67,7 @@ The body of a function is lowered after that, from a queue, so that a function c
 | A function that is called on an instance  | A function whose first parameter is the instance, as in its function type in the HIR                                                                                                                                                       |
 | A constructor                             | A function that returns the instance, which is a variable of its body                                                                                                                                                                      |
 | A global variable                         | A global variable, with a block that returns its initial value when it has one                                                                                                                                                             |
-| A compile-time constant                   | A global constant, whose value stands in the module                                                                                                                                                                                        |
+| A compile-time constant                   | A global constant, whose value stands in the module, or in the innermost of the [generics](#generics) of a constant that a generic declaration holds                                                                                       |
 | A type alias                              | None: a use of the alias is already the type that it names                                                                                                                                                                                 |
 
 Each instruction of a declaration carries the name of the declaration as a name hint.
@@ -106,7 +106,9 @@ For each of those declarations but a conformance without generics, lowering ther
 
 A conformance without generics is the exception: a witness table names its interface and its conforming type from the start, so lowering lowers both before it creates the table.
 It then looks whether lowering them has created the table, and creates nothing more when it has.
-Lowering lowers the type of a global variable or of a compile-time constant before it creates the instruction of the variable, because that type cannot mention the variable.
+Lowering lowers the type of a global variable before it creates the instruction of the variable, because that type cannot mention the variable.
+It lowers the type and the value of a compile-time constant before it creates the global constant, because neither can mention the constant: the checker reports a constant whose value needs the constant itself.
+A constant with generics has its outermost generic recorded first, as every declaration with generics has.
 
 Lowering reports every other declaration: a property, a subscript, and a variable of any other category.
 It reports the following about interfaces:
@@ -164,7 +166,7 @@ One generic parameter therefore has a separate IR parameter in each declaration 
 The table from each binding to its instruction holds the outermost generic of such a declaration, because that is what a use refers to.
 The type of a generic around a struct, an enum or an interface is the kind of types.
 The type of a generic around a function is a generic of its own, with the same parameters, whose value is the type of the function: that is how the IR states the type of a function at each choice of generic arguments.
-The type of a generic around a witness table is such a generic too, whose value is the type of the witness table.
+The type of a generic around a witness table is such a generic too, whose value is the type of the witness table, and so is the type of a generic around a compile-time constant, whose value is the type of the constant.
 
 A type, a `specialize` instruction, a `lookupWitness` instruction or a `constexpr` instruction that names an IR parameter of a generic has to stand in the block of that generic.
 Lowering does not choose that block: the IR marks those instructions as _hoistable_, and the IR builder places a hoistable instruction by the operands of the instruction, in the block of the innermost generic that defines one of them, whatever the insertion point of the builder is.
@@ -175,7 +177,7 @@ The IR builder finds the type of a field only in a struct type, and the type of 
 
 Lowering reports a generic declaration that has a pack parameter among its [declared parameters](../front-end/hir/hir.md#concepts), or that states a `where` clause whose proposition is no conformance proposition, together with everything that it holds.
 Nothing that lowering reads uses such a declaration from outside it, because the checker reports each term of a signature or of a body that gives such a declaration generic arguments.
-Lowering also reports an entry point that can name a generic parameter, and a variable that can.
+Lowering also reports an entry point that can name a generic parameter, and a global variable that can.
 
 ## The Core Module
 
@@ -207,7 +209,7 @@ An expression that denotes a place lowers to an address or to a value, and the c
 | A parameter of the mode `in`               | The parameter, as a value                                                                                |
 | A parameter of any other mode              | The parameter, as an address                                                                             |
 | A global variable                          | The global variable, as an address                                                                       |
-| A compile-time constant                    | The global constant, as a value                                                                          |
+| A compile-time constant                    | The global constant, as a value, or a `specialize` of the outermost generic around it                    |
 | `this` in a function called on an instance | The first parameter, as a value                                                                          |
 | `this` in a constructor                    | The address of the variable that holds the instance                                                      |
 | A field of a place with an address         | The address of the field                                                                                 |

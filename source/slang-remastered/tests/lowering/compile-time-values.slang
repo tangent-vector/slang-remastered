@@ -11,6 +11,8 @@
 //   a `constexpr` instruction of the IR, in the block of the innermost IR generic that
 //   defines a value parameter on which the call depends. The passes over the IR compute
 //   the instruction once a `specialize` instruction gives the generic its arguments.
+// - A compile-time constant that a generic struct declares is an IR constant inside an
+//   IR generic, and a use of it states the generic arguments of its reference.
 //
 
 struct Fixed<let N : Int>
@@ -120,4 +122,27 @@ func useInner<T : IInner<4>>(value: T) -> Int
 func useOuter<T : IOuter<3>>(value: T) -> Int
 {
     return useInner(value);
+}
+
+//
+// A compile-time constant that a generic struct declares has a value for each choice of
+// generic arguments. Its IR constant stands inside an IR generic, as a function of the
+// struct does, and a use of the constant is a `specialize` instruction with the generic
+// arguments of its reference: those of `Ring<4>` in `useRing`, and the generic
+// parameter of the struct itself in `wrap`.
+//
+
+struct Ring<let N : Int>
+{
+    @Compile static let capacity : Int = N + 1;
+
+    func wrap(index: Int) -> Int
+    {
+        return index % capacity;
+    }
+}
+
+func useRing(ring: Ring<4>, index: Int) -> Int
+{
+    return ring.wrap(index) + Ring<4>.capacity;
 }
