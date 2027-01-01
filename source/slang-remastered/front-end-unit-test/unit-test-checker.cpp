@@ -842,6 +842,183 @@ SLANG_UNIT_TEST(scalarTypesConvertThroughConstructors, NoRenderApi)
         "30019");
 }
 
+// The test `operatorsChangePlacesAndBits` checks the increment and decrement operators,
+// the bitwise operators, and the rule for the value that a statement drops.
+//
+SLANG_UNIT_TEST(operatorsChangePlacesAndBits, NoRenderApi)
+{
+    // An increment or a decrement is a call of a function of the core module on a
+    // place, before its operand or after it, for each of the types `Int`, `UInt` and
+    // `Float`. A statement can drop its value.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(a: Int) -> Int { var i = a; let b = i++; let c = --i; i++; return b + c; }",
+        "(BlockStmt (LocalVar i:Int (Read a)) (LocalLet b:Int (Call ++ i)) "
+        "(LocalLet c:Int (Call -- i)) (ExprStmt (Call ++ i)) "
+        "(Return (Call + (Read b) (Read c))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(a: Float, u: UInt) { var x = a; var w = u; x--; ++w; }",
+        "(BlockStmt (LocalVar x:Float (Read a)) (LocalVar w:UInt (Read u)) "
+        "(ExprStmt (Call -- x)) (ExprStmt (Call ++ w)))");
+
+    // The operand is a place that the code can change, of one of those types.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Int) { a++; }", "39999");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Bool) { var x = a; x++; }", "39999");
+
+    // A statement can drop the result of a call of a function that states the attribute
+    // `[DiscardableResult]`, and of no other function.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "[DiscardableResult] func g() -> Int { return 1; } func f() { g(); }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g() -> Int { return 1; } func f() { g(); }",
+        "31436");
+
+    // The bitwise operators and their compound assignments work on two values of the
+    // type `Int` or on two values of the type `UInt`.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(a: Int, b: Int) -> Int { return (a & b) | (a ^ b); }",
+        "(BlockStmt (Return (Call | (Call & (Read a) (Read b)) (Call ^ (Read a) (Read b)))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(a: Int, u: UInt) -> UInt { var r = a; r = ~(r << 2) >> 1; r &= a; r |= a; "
+        "r ^= a; r <<= 1; r >>= 1; return (u & 255u) << 3u; }",
+        "(BlockStmt (LocalVar r:Int (Read a)) "
+        "(Write r (Call >> (Call ~ (Call << (Read r) 2)) 1)) "
+        "(ExprStmt (Call &= r (Read a))) (ExprStmt (Call |= r (Read a))) "
+        "(ExprStmt (Call ^= r (Read a))) (ExprStmt (Call <<= r 1)) (ExprStmt (Call >>= r 1)) "
+        "(Return (Call << (Call & (Read u) 255) 3)))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: Int, u: UInt) -> Int { return a << u; }",
+        "39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: Float) -> Float { return a & a; }",
+        "39999");
+}
+
+// The test `literalsStateTypesWithSuffixes` checks the suffixes of numeric literals.
+//
+SLANG_UNIT_TEST(literalsStateTypesWithSuffixes, NoRenderApi)
+{
+    // An integer literal with the suffix `u` is a `UInt`, and a floating-point literal
+    // with the suffix `f` is a `Float`, with a letter of either case. The names
+    // `uint32_t` and `int32_t` are aliases of `UInt` and `Int`.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(x: Int) { let a = 1u; let b = 0x10U; let c = 1.5f; let d = 2.0F; "
+        "let e : UInt = 4294967295u; let g : uint32_t = 3u; let h : int32_t = 3; }",
+        "(BlockStmt (LocalLet a:UInt 1) (LocalLet b:UInt 16) (LocalLet c:Float 1.5) "
+        "(LocalLet d:Float 2) (LocalLet e:UInt 4294967295) (LocalLet g:UInt 3) "
+        "(LocalLet h:Int 3))");
+
+    // A literal with the suffix `u` is a `UInt` whatever type is expected of it.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a : Float = 1u; }", "30019");
+
+    // The checker reports a literal that does not fit its type, and a literal with
+    // another suffix, as not supported.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 4294967296u; }", "31431");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 2147483648; }", "31431");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 1ul; }", "31431");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 1.5h; }", "31431");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 1.5lf; }", "31431");
+}
+
+// The test `vectorsAreCreatedAndCombined` checks a call whose callee is a vector type,
+// and the operators of vectors.
+//
+SLANG_UNIT_TEST(vectorsAreCreatedAndCombined, NoRenderApi)
+{
+    // The arguments of a call of a vector type state the elements in order: a value of
+    // the element type states one element, and a vector of such elements states its
+    // elements. One value of the element type states every element. A literal takes the
+    // element type.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(v: float3, s: Float) { let a = float3(1.0, 2.0, 3.0); let b = float3(s); "
+        "let c = float4(v, 1.0); let d = float4(v.xy, v.zz); let e = float3(1, 2, 3); "
+        "let g = int2(1, 2); }",
+        "(BlockStmt (LocalLet a:Vector<Float, 3> (MakeVector 1 2 3)) "
+        "(LocalLet b:Vector<Float, 3> (MakeVectorFromScalar (Read s))) "
+        "(LocalLet c:Vector<Float, 4> (MakeVector (Read v) 1)) "
+        "(LocalLet d:Vector<Float, 4> (MakeVector (Swizzle (Read v) 0 1) (Swizzle (Read v) 2 2))) "
+        "(LocalLet e:Vector<Float, 3> (MakeVector 1 2 3)) "
+        "(LocalLet g:Vector<Int, 2> (MakeVector 1 2)))");
+
+    // Arguments that state another number of elements than the vector has are a call
+    // that the vector type does not take.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() { let a = float3(1.0, 2.0); }",
+        "39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(v: float4) { let a = float3(v); }",
+        "39999");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = float3(); }", "39999");
+
+    // An argument that is no vector of the element type has to have the element type.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = float2(true); }", "30019");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(i: int2) { let a = float2(i); }",
+        "30019");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(x: Int) { let a = float3(1.0, 2.0, x); }",
+        "30019");
+
+    // An operator works on two vectors with one element type and one element count, or
+    // on a vector and a value of the type of its elements. A comparison gives a vector
+    // of truth values.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(a: float3, b: float3) { let c = a + b * a - a / 2.0; let d = 2.0 * c; "
+        "let e = -c; var m = a; m += b; m *= 2.0; let lt = a < b; let eq = a == b; }",
+        "(BlockStmt (LocalLet c:Vector<Float, 3> (Call -<3> (Call +<3> (Read a) "
+        "(Call *<3> (Read b) (Read a))) (Call /<3> (Read a) 2))) "
+        "(LocalLet d:Vector<Float, 3> (Call *<3> 2 (Read c))) "
+        "(LocalLet e:Vector<Float, 3> (Call -<3> (Read c))) "
+        "(LocalVar m:Vector<Float, 3> (Read a)) (ExprStmt (Call +=<3> m (Read b))) "
+        "(ExprStmt (Call *=<3> m 2)) "
+        "(LocalLet lt:Vector<Bool, 3> (Call <<3> (Read a) (Read b))) "
+        "(LocalLet eq:Vector<Bool, 3> (Call ==<3> (Read a) (Read b))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(i: int2, u: uint2) { let a = i % 2; let b = u + u; let c = i * int2(1, 2); }",
+        "(BlockStmt (LocalLet a:Vector<Int, 2> (Call %<2> (Read i) 2)) "
+        "(LocalLet b:Vector<UInt, 2> (Call +<2> (Read u) (Read u))) "
+        "(LocalLet c:Vector<Int, 2> (Call *<2> (Read i) (MakeVector 1 2))))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: float3, i: int2) { let c = a + i; }",
+        "39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: float3, b: float2) { let c = a + b; }",
+        "39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: bool2, b: bool2) { let c = a + b; }",
+        "39999");
+}
+
 // The test `tuplesAmongArgumentsTakeElementTypesOfParameters` checks that an argument
 // of a call that is a tuple takes the element types of a parameter of a tuple type, and
 // that the checker infers generic arguments from the elements of such a tuple.
@@ -3282,6 +3459,35 @@ SLANG_UNIT_TEST(callsInferGenericArgumentsThatCalleeLeavesOut, NoRenderApi)
         "func g<T, U : C>(a: T, b: U) -> Bool where U.A : I { return true; } "
         "func f(k: K) -> Bool { return g<Int>(1, k); }",
         "");
+
+    // A constraint counts the same whether a function states it after the name of a
+    // generic parameter or in a `where` clause, so neither of two functions that state
+    // one constraint in those two ways is less general than the other, whichever of
+    // them stands first. A `where` clause with a constraint that implies the other
+    // constraint, or beside a function without a constraint, still makes its function
+    // less general.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct S : I {} func g<T : I>(a: T) -> Bool { return true; } "
+        "func g<U>(a: U) -> Int where U : I { return 1; } func f(s: S) { let r = g(s); }",
+        "39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct S : I {} func g<U>(a: U) -> Int where U : I { return 1; } "
+        "func g<T : I>(a: T) -> Bool { return true; } func f(s: S) { let r = g(s); }",
+        "39999");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "interface I {} interface J : I {} struct S : J {} "
+        "func g<T : I>(a: T) -> Bool { return true; } "
+        "func g<U>(a: U) -> Int where U : J { return 1; } func f(s: S) { let r = g(s); }",
+        "(BlockStmt (LocalLet r:Int (Call g<S> (Read s))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "interface I {} struct S : I {} func g<T>(a: T) -> Bool { return true; } "
+        "func g<U>(a: U) -> Int where U : I { return 1; } func f(s: S) { let r = g(s); }",
+        "(BlockStmt (LocalLet r:Int (Call g<S> (Read s))))");
 
     // Neither of two partially specialized functions with the same parameter types is
     // less general than the other. That holds as well when one parameter type is an
@@ -6099,6 +6305,17 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
     makeArray.nodeClass = BodyNodeClass::MakeArray;
     makeArray.type = typeOfThis;
     SLANG_CHECK(!verifyBodyNode(&makeArray, problem));
+
+    // A `MakeVector` and a `MakeVectorFromScalar` have a vector type, which no tuple
+    // type is.
+    //
+    BodyNode makeVector;
+    makeVector.nodeClass = BodyNodeClass::MakeVector;
+    makeVector.type = typeOfThis;
+    SLANG_CHECK(!verifyBodyNode(&makeVector, problem));
+    makeVector.nodeClass = BodyNodeClass::MakeVectorFromScalar;
+    makeVector.children = makeConstArrayView(&elementOfTuple, 1);
+    SLANG_CHECK(!verifyBodyNode(&makeVector, problem));
 
     // A jump names a loop that is around it, whatever the class of the loop.
     //

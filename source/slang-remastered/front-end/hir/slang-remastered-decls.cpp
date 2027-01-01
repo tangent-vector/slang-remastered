@@ -248,6 +248,46 @@ bool isWitnessParamOfWhereClause(const DeclBinding* binding)
     return is<CSTWhereClause>(binding->syntaxNode);
 }
 
+OperatorFixity getFixityOfFunction(const DeclBinding* function)
+{
+    // The node of a function is its declaration, which holds the fixity modifier among
+    // its modifiers. The validation of declarations has reported a function that states
+    // a fixity and takes none, so the first fixity modifier is the one to read.
+    //
+    auto declaration = as<CSTDeclaration>(function->syntaxNode);
+    SLANG_ASSERT(declaration);
+    const SyntaxTree& tree = *function->tree;
+    const CSTList<CSTModifier> modifiers = declaration->modifiers;
+    for (Index i = 0; i < modifiers.getCount(); i++)
+    {
+        auto fixityModifier = as<CSTFixityModifier>(modifiers[i]);
+        if (!fixityModifier)
+            continue;
+        const UnownedStringSlice keyword = getSpellingOrEmpty(tree, fixityModifier->keyword);
+        if (keyword == UnownedStringSlice("prefix"))
+            return OperatorFixity::Prefix;
+        if (keyword == UnownedStringSlice("postfix"))
+            return OperatorFixity::Postfix;
+    }
+    return OperatorFixity::Infix;
+}
+
+bool doesFunctionStateDiscardableResult(const DeclBinding* function)
+{
+    // The node of a function is its declaration, which holds its attributes among its
+    // modifiers.
+    //
+    auto declaration = as<CSTDeclaration>(function->syntaxNode);
+    SLANG_ASSERT(declaration);
+    const CSTList<CSTModifier> modifiers = declaration->modifiers;
+    for (Index i = 0; i < modifiers.getCount(); i++)
+    {
+        if (asAttributeWithName(*function->tree, modifiers[i], "DiscardableResult"))
+            return true;
+    }
+    return false;
+}
+
 KnownOperation findKnownOperationOfFunction(const DeclBinding* function)
 {
     // The node of a function is its declaration, which holds its attributes among its

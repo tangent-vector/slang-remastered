@@ -110,7 +110,10 @@ Two rules of the language speak of the rate that a rate modifier names, and the 
 - A parameter of an entry point may carry a rate modifier, and its rate must be one that the schema of the HIR marks as a rate of such parameters.
 
 The validation judges no attribute: what an attribute means is up to its declaration, which the checker cannot look up.
-The check reads one attribute by name all the same: `[KnownSemantics(...)]` on a function of the core module, which names the [known operation](#generic-arguments) that the function performs.
+The check reads two attributes by name all the same:
+
+- `[KnownSemantics(...)]` on a function of the core module names the [known operation](#generic-arguments) that the function performs.
+- `[DiscardableResult]` on a function says that [a statement can drop](#statements) the result of a call of the function.
 
 The front end also reads two attributes of an entry point by name, in a function that is no step of the check, because the rest of the compiler needs what they state in order to emit code for the entry point.
 `readStageAttributes`, which `slang-remastered-stage-attributes.h` declares, reads the _stage attributes_ of an entry point from its syntax tree: `[shader("...")]`, which names the pipeline stage, and `[numthreads(x, y, z)]`, which gives the thread group size of a compute entry point.
@@ -437,6 +440,7 @@ A search could give another witness there, because two constraints of one declar
 - For a generic type parameter as the conforming type, the witness is the reference to the witness parameter of the constraint that the type parameter states after its name, when that constraint states the proposition.
 - For an associated type through an abstract witness as the conforming type, the witness is the reference, through that same witness, to the conformance requirement of the associated type whose proposition, at that witness, is the one that the search looks for.
 - For either of those two kinds of type, the witness can also be the reference to the witness parameter of a `where` clause that states the proposition, among the `where` clauses of the declarations around the term.
+  The comparison of two candidates of a call adds the `where` clauses of one more declaration: where it asks whether a candidate would be applicable to the parameter types of the other, the clauses of that other candidate count as well.
 - For either of those two kinds of type, the witness can also be the reference to the conformance requirement of a base of an interface, through a witness that the type conforms to that interface.
   A type that conforms to an interface conforms to each base of the interface, and to the bases of those in turn: for `interface J : I` and `T : J`, the witness of `T : I` is the conformance requirement of the base `I` through the witness parameter of `T`.
 - When the conforming type of the proposition is the conforming type of an interface, which the code of the interface names `This`, the witness is the self witness of the interface when the proposition is that of the self witness parameter.
@@ -450,6 +454,7 @@ The checker therefore gives each proposition one witness, its _first witness_, w
 1. The witnesses that the declaration of the type gives it: the constraint that a type parameter states after its name, the conformance requirements of an associated type, or the self witness of an interface
 2. The witnesses of the bases of the interfaces of those witnesses, and of the bases of those in turn
 3. For each generic declaration around the term, from the outermost inward, the witness parameters of its `where` clauses about the type, and then the witnesses of the bases of their interfaces
+4. The same for the other candidate, in the comparison of two candidates of a call
 
 A proposition about a nominal type can have several witnesses too: a stated conformance of the nominal type, and an implied witness through each conformance of the nominal type to an interface `J` that reaches the interface of the proposition through bases.
 Its first witness is the first stated conformance of the nominal type that proves it, in [the order of the stated conformances](#conformances-that-extensions-state): those of the nominal type declaration, in the order of its bases clause, and then those of the extensions that apply to the type.
@@ -825,9 +830,11 @@ A prepared term has one of the following kinds:
 | Pending call | A call whose arguments leave several [candidates](#calls) to choose among   | Chooses the callee, as [the section on calls](#calls) describes                                                                                                                                                                                            |
 | Error        | A term with a mistake that a diagnostic has reported                        | Nothing                                                                                                                                                                                                                                                    |
 
-An integer literal can have the type `Int`, the type `UInt` or the type `Float`, and `Int` is its default type.
-The checker tests the value of an integer literal against the range of `Int` before it knows the expected type, so it reports a literal that does not fit `Int` as not supported even where a `Float` is expected.
-A floating-point literal has the type `Float`.
+An integer literal without a suffix can have the type `Int`, the type `UInt` or the type `Float`, and `Int` is its default type.
+The checker tests the value of such a literal against the range of `Int` before it knows the expected type, so it reports a literal that does not fit `Int` as not supported even where a `Float` is expected.
+An integer literal with the suffix `u` or `U` states its type: it is a constant of the type `UInt`, and a prepared term of the kind Value, whatever type is expected of it.
+A floating-point literal has the type `Float`, with the suffix `f` or `F` and without a suffix.
+The checker reports a literal with any other suffix as not supported, because each of the other suffixes states a type that the core module does not declare yet.
 The checker finds those types, and the type `Bool` of the literals `true` and `false` and of a condition, as the declarations with those names in the core module.
 
 The accesses of a place are reading, writing, which replaces the value that the place holds, and modifying, which changes that value where it is.
@@ -859,6 +866,7 @@ The checker handles the following terms as expressions:
 | A member of a generic type parameter, of an associated type through a witness or of the conforming type of an interface, or of an expression whose type is one | The requirements with that name that the type has through a witness, as [Members through a witness](#members-through-a-witness) describes |
 | A call                                                                                                                                                         | A `Call` of the function that [the call chooses](#calls)                                                                                  |
 | A call whose callee is an array type                                                                                                                           | A `MakeArray` of the values of the arguments, as [Calls](#calls) describes                                                                |
+| A call whose callee is a vector type                                                                                                                           | A `MakeVector` or a `MakeVectorFromScalar` of the values of the arguments, as [Calls](#calls) describes                                   |
 | A subscript term whose base is a type                                                                                                                          | The array type, as [Type terms](#type-terms) describes                                                                                    |
 | A subscript term whose base is an expression of an array type or of a vector type                                                                              | An `Element` of the array or the vector and of the index, which must have the type `Int` or the type `UInt`                               |
 | A subscript term whose base is an expression of a buffer type                                                                                                  | A `BufferElement` of the buffer and of the index, which must have the type `Int` or the type `UInt`                                       |
@@ -980,6 +988,7 @@ The number of applicable candidates decides what the call is:
   A generic type parameter without a stated argument is a type of its own, which is the same type as no other, and a generic value parameter without one is a compile-time value of its own.
   `f(a: Int)` is better than `f<T>(a: T)`: `f<T>` is applicable to an argument of the type `Int`, and `f(a: Int)` is not applicable to an argument of the type `T`.
   A constraint makes a candidate less general in the same way: `f<T : I>(a: T)` is better than `f<U>(a: U)`, because `U` states no constraint, so `f<T : I>` is not applicable to an argument of the type `U`.
+  A constraint counts the same wherever a candidate states it: neither of `f<T : I>(a: T)` and `f<U>(a: U) where U : I` is better than the other, because the `where` clauses of a candidate hold for its generic parameters in the comparison.
   The comparison is one of types alone, and the passing modes of the parameters take no part in it: neither of `f(a: Int)` and `f(a: inout Int)` is better than the other.
   A candidate whose function type has an error is neither better nor worse than another.
   Neither of two candidates is better when the checker cannot tell whether one of them would be applicable to the parameter types of the other, because of an error that a diagnostic has reported or of a statement of conformance that the checker does not read.
@@ -1011,7 +1020,8 @@ The types of the parameters and of the result of a candidate, and of its callee,
 For a generic function with generic arguments, and for a function of a generic type, they are the types that the declaration states, with each generic parameter replaced by its generic argument.
 
 `1 + 2` is therefore a call of the `+` of `Int` where no type is expected of it, and a call of the `+` of `Float` where a `Float` is expected.
-The rule about default types stands in for two things that are missing. The checker does not rank the applicable candidates by the conversions that their arguments need, because it converts no value from one type to another yet. The core module declares an operator once for each type, and not once as a generic function, for which [inference](#inference-of-generic-arguments) would give a literal its type.
+The rule about default types stands in for two things that are missing. The checker does not rank the applicable candidates by the conversions that their arguments need, because it converts no value from one type to another yet. The core module declares an operator once for each scalar type, and not once as a generic function, for which [inference](#inference-of-generic-arguments) would give a literal its type.
+An operator of vectors is declared once for each element type as well, as a generic function whose one generic parameter is the element count.
 
 A call whose callee is an array type creates an array, and states the value of each element as an argument: `Int[3](1, 2, 3)` is a `MakeArray` of the three values.
 The element type is expected of each argument.
@@ -1022,6 +1032,23 @@ The struct `Array` of the core module declares no constructor for such a call, a
 - A call with another number of arguments than the array type has elements is reported as a call that no function takes.
 - A call of an array type whose element count is no constant, which is a generic value parameter or a stuck call, is reported as not supported, because the checker cannot compare that element count with the number of the arguments.
 - A `try` term before the call is reported as it is before a call of a function that does not throw.
+
+A call whose callee is a vector type creates a vector, and `prepareCallOfVectorType` prepares it.
+The struct `Vector` of the core module declares no constructor for such a call either, because the arguments state the elements in one of two ways that no constructor can declare:
+
+- One argument that is no vector states the value of every element: `float3(s)` is a `MakeVectorFromScalar` of `s`.
+- Otherwise the arguments state the elements in order: `float4(v.xy, 0.0, 1.0)` is a `MakeVector` of the three values.
+  An argument that is a vector with the element type of the callee, and with a constant element count, states as many elements as it has, and every other argument states one element.
+
+The checker tells a vector from the value of one element by the [default type](#calls) of the argument.
+The element type is expected of an argument that states one element, and an argument that is a vector keeps its type.
+`prepareCallOfVectorType` reports the following calls:
+
+- A call whose arguments state another number of elements than the vector type has is reported as a call that no function takes.
+- A call of a vector type whose element count is no constant is reported as not supported.
+- A `try` term before the call is reported as it is before a call of a function that does not throw.
+
+A call with an argument that has an error gets no report of its own, because the checker cannot tell how many elements such an argument states.
 
 ### Inference of generic arguments
 
@@ -1081,23 +1108,23 @@ The initial value of a local variable is checked before the variable is in scope
 
 The checker handles the following statements:
 
-| Statement                   | What the checker requires                                                                                                                                                                                                            |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `let` or `var`              | A pattern that is a name; a type or an initial value; an initial value of the stated type                                                                                                                                            |
-| An assignment               | A target that is a place and allows writing; a value of the type of the place                                                                                                                                                        |
-| An expression statement     | An expression of the type `()`, because the value of any other expression would be lost                                                                                                                                              |
-| A block                     | Nothing                                                                                                                                                                                                                              |
-| `if`, `while`, `do`-`while` | A condition that is an expression of the type `Bool`                                                                                                                                                                                 |
-| A C-style `for`             | A condition, when it has one, that is an expression of the type `Bool`; an initializer and a step that meet what their statements require                                                                                            |
-| `for`-`in`                  | A pattern that is a name; a sequence that is an array; when the pattern states a type, the element type of the array                                                                                                                 |
-| `switch`                    | A subject of the type `Int` or of an enum; in each `case` label, a constant of that type that no other label of the statement states; at most one `default` label                                                                    |
-| `return`                    | A value of the result type of the function, or no value in a function that returns nothing                                                                                                                                           |
-| `break`, `continue`         | For `break`, a loop or a `switch` statement around it, and for `continue`, a loop; with a label, a statement around it that has the label and is of such a kind                                                                      |
-| `throw`                     | A thrown error that has [somewhere to go](#error-handling)                                                                                                                                                                           |
-| `do`-`catch`                | What its statements require; in each clause, one of [the forms that the checker handles](#error-handling)                                                                                                                            |
-| `discard`                   | Nothing                                                                                                                                                                                                                              |
-| `defer`                     | What its deferred statement requires; in the deferred statement, no `return`, and no `break` or `continue` that leaves or continues a statement around the `defer` statement, and no thrown error that leaves the deferred statement |
-| A statement with a label    | What the statement requires                                                                                                                                                                                                          |
+| Statement                   | What the checker requires                                                                                                                                                                                                                                    |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `let` or `var`              | A pattern that is a name; a type or an initial value; an initial value of the stated type                                                                                                                                                                    |
+| An assignment               | A target that is a place and allows writing; a value of the type of the place                                                                                                                                                                                |
+| An expression statement     | An expression whose value a statement can drop: one of the type `()`, or a call of a function that states the attribute `[DiscardableResult]`, with or without a `try` before it. The value of any other expression would be lost without the code saying so |
+| A block                     | Nothing                                                                                                                                                                                                                                                      |
+| `if`, `while`, `do`-`while` | A condition that is an expression of the type `Bool`                                                                                                                                                                                                         |
+| A C-style `for`             | A condition, when it has one, that is an expression of the type `Bool`; an initializer and a step that meet what their statements require                                                                                                                    |
+| `for`-`in`                  | A pattern that is a name; a sequence that is an array; when the pattern states a type, the element type of the array                                                                                                                                         |
+| `switch`                    | A subject of the type `Int` or of an enum; in each `case` label, a constant of that type that no other label of the statement states; at most one `default` label                                                                                            |
+| `return`                    | A value of the result type of the function, or no value in a function that returns nothing                                                                                                                                                                   |
+| `break`, `continue`         | For `break`, a loop or a `switch` statement around it, and for `continue`, a loop; with a label, a statement around it that has the label and is of such a kind                                                                                              |
+| `throw`                     | A thrown error that has [somewhere to go](#error-handling)                                                                                                                                                                                                   |
+| `do`-`catch`                | What its statements require; in each clause, one of [the forms that the checker handles](#error-handling)                                                                                                                                                    |
+| `discard`                   | Nothing                                                                                                                                                                                                                                                      |
+| `defer`                     | What its deferred statement requires; in the deferred statement, no `return`, and no `break` or `continue` that leaves or continues a statement around the `defer` statement, and no thrown error that leaves the deferred statement                         |
+| A statement with a label    | What the statement requires                                                                                                                                                                                                                                  |
 
 A _C-style `for` statement_ has an initializer, a condition and a step between its parentheses, and "`for` statement" means that statement in the rest of this section.
 The initializer of a `for` statement is a `let` or a `var`, an assignment or an expression, and its step is an assignment or an expression.
@@ -1136,6 +1163,8 @@ The checker does not report three mistakes in statements yet:
 
 A compound assignment, as in `x += 1`, is an application of an operator: a call of the functions with the name of the operator, which take the first operand as a place that they change.
 It stands where an expression of the type `()` can: as an expression statement, or as the initializer or the step of a `for` statement.
+An increment or a decrement, as in `i++`, is an application of an operator in the same way.
+Its function gives the number before or after the change, and states the attribute `[DiscardableResult]`, so `i++` can stand in those places as well.
 
 The checker reports each statement that it does not handle yet as not supported: a pattern that takes a value apart, a condition that declares a variable, and a `for`-`in` statement whose sequence is no array.
 The checker does not check that a function returns on every path, or that a variable has a value before it is read.

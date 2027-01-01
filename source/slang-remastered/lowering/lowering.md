@@ -195,21 +195,30 @@ Lowering also reports an entry point that can name a generic parameter, and a gl
 
 A function of [the core module](../front-end/checker/checker.md#checking-a-module) has no body, because it stands for an operation that the IR has an instruction for.
 Lowering does not lower the core module.
-It finds the types that a module uses from it as [core types](../front-end/hir/hir.md#core-types), and the functions in the table below by their names.
-A call of such a function becomes the instruction of its operation on the values of the arguments, and a call of a compound assignment also reads and writes the place of its first operand.
-The table holds for the operands of each scalar type that the core module declares the function for.
+It finds the types that a module uses from it as [core types](../front-end/hir/hir.md#core-types), and the functions in the table below by their names and their fixities.
+A call of such a function becomes the instruction of its operation on the values of the arguments, and a call of a compound assignment, of an increment or of a decrement also reads and writes the place of its first operand.
+The table holds for the operands of each type that the core module declares the function for.
 
-| Function                         | Instruction                                          |
-| -------------------------------- | ---------------------------------------------------- |
-| `+`, `-`, `*`, `/`, `%`          | `add`, `sub`, `mul`, `div`, `irem`                   |
-| `-` with one parameter           | `neg`                                                |
-| `!`                              | `not`                                                |
-| `==`, `!=`, `<`, `<=`, `>`, `>=` | `cmpEQ`, `cmpNE`, `cmpLT`, `cmpLE`, `cmpGT`, `cmpGE` |
-| `+=`, `-=`, `*=`, `/=`, `%=`     | `add`, `sub`, `mul`, `div`, `irem`                   |
+| Function                                | Instruction                                          |
+| --------------------------------------- | ---------------------------------------------------- |
+| `+`, `-`, `*`, `/`, `%`                 | `add`, `sub`, `mul`, `div`, `irem`                   |
+| `-` before its operand                  | `neg`                                                |
+| `!`                                     | `not`                                                |
+| `&`, `\|`, `^`, `<<`, `>>`              | `and`, `or`, `xor`, `shl`, `shr`                     |
+| `~`                                     | `bitnot`                                             |
+| `==`, `!=`, `<`, `<=`, `>`, `>=`        | `cmpEQ`, `cmpNE`, `cmpLT`, `cmpLE`, `cmpGT`, `cmpGE` |
+| `+=`, `-=`, `*=`, `/=`, `%=`            | `add`, `sub`, `mul`, `div`, `irem`                   |
+| `&=`, `\|=`, `^=`, `<<=`, `>>=`         | `and`, `or`, `xor`, `shl`, `shr`                     |
+| `++`, `--`, before or after the operand | `add`, `sub`                                         |
 
 A call of a compound assignment of the core module, such as `+=`, becomes three instructions: a `load` of the place of its first operand, the instruction of its operation on the loaded value and on the second operand, and a `store` of the result to the place.
 Lowering computes the second operand before the `load`, so the `load` reads what the computation of the second operand left in the place.
-The value of a compile-time constant has no block that could hold the `load` and the `store`, so lowering reports a compound assignment there.
+A call of an increment or of a decrement becomes the same three instructions, with the number one of the type of the place as the second operand.
+The value of an operator before its operand is the result that the `store` writes, and the value of an operator after its operand is the value that the `load` reads.
+The value of a compile-time constant has no block that could hold the `load` and the `store`, so lowering reports each of these operators there.
+
+An instruction of the IR that works on the elements of vectors takes two vectors, where an operator of the core module can take a vector and a value of the type of its elements.
+For such a call, a `MakeVectorFromScalar` instruction first makes a vector of that value, with the type of the other operand.
 
 A call of a constructor that a scalar type of the core module declares converts its one argument to that type, and becomes a cast instruction of the IR.
 
@@ -240,6 +249,7 @@ Lowering computes the array of an `Element` before the index, as the source text
 A `BufferElement` that is no place is an element of a `StructuredBuffer`, which a `structuredBufferLoad` reads from the buffer and the index.
 A `Swizzle` is a `swizzle` of the value of its vector and of the positions that its constants state.
 A `MakeArray` is a `makeArray` of the values of its elements.
+A `MakeVector` is a `makeVector` of the values of its parts, in which a part that is a vector stands for its elements, and a `MakeVectorFromScalar` is the instruction of the same name.
 
 A `Read` of a place with an address is a `load`, and a `Read` of a value is the value.
 A `Write` is a `store`, and the checker has shown that its target allows writing, which only a place with an address does.
@@ -324,6 +334,8 @@ For most callables, the arguments are the generic arguments of the reference to 
 A requirement that a call reaches through a witness is the exception: its reference holds no generic argument, and the proposition of the witness states the arguments, which are the generic arguments of its interface and, for the conforming type of the interface, its conforming type.
 The witness itself is the argument of the self witness parameter of the interface.
 The proposition of a witness that is a conformance requirement through another witness is stated in terms of the parameters of the interface of that conformance requirement, and the other witness gives those parameters their arguments in the same way.
+A witness can go through a chain of such witnesses, as the witness of a base of a base of an interface does.
+`getEnvironmentAndWitnessAtRequirement` gives the generic environment at a requirement together with the instruction of the witness that the reference goes through, so that lowering computes each witness of a chain once.
 
 A `Conditional` is an expression that branches as [an `If`](#statements) does: it ends its block with a conditional branch, has a block for each of its two values, and continues in a block after them.
 Each of the two blocks computes one of the values and writes it to a variable of the function, which the block after them reads.

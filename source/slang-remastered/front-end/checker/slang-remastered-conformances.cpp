@@ -2328,6 +2328,8 @@ void Checker::appendWitnessParamsOfWhereClausesOfScope(
 // - For each generic declaration around the code, from the outermost inward, the
 //   witness parameters of its `where` clauses about the type, and then the witnesses
 //   of the bases of their interfaces
+// - The same for the generic declaration whose `where` clauses the check context states
+//   to hold, when that declaration is not around the code
 //
 // The code of an inner declaration sees the witnesses that the code around it sees,
 // in the same order, and after them those of its own `where` clauses. A proposition
@@ -2554,6 +2556,13 @@ void Checker::appendAbstractWitnessesOfType(
         if (scope->owner->contentClass == DeclContentClass::Generic)
             parameterScopesFromInnermost.add(scope);
     }
+
+    // The context can state one more generic declaration whose `where` clauses hold.
+    // Its clauses come last, as those of a declaration inside the code would.
+    //
+    const Scope* statedScope = context.parameterScopeWhoseWhereClausesHold;
+    if (statedScope && !parameterScopesFromInnermost.contains(statedScope))
+        parameterScopesFromInnermost.insert(0, statedScope);
 
     // We take the clauses of the outermost declaration first, so that the code of an
     // inner declaration sees every witness that the code around it sees before a

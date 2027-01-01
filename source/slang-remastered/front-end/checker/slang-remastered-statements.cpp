@@ -750,6 +750,36 @@ BodyNode* Checker::checkAssignment(
     return node;
 }
 
+/// Can a statement drop the value of the expression `expr`, which the statement runs
+/// for what the expression does?
+///
+/// A statement can drop a value of the type `()`, which says nothing, and the result of
+/// a call of a function that states the attribute `[DiscardableResult]`, with or
+/// without a `try` before the call. An application of an operator is a call of the
+/// function of the operator. A value of any other expression would be lost without the
+/// code saying so.
+///
+bool Checker::canStatementDropValueOf(const BodyNode* expr)
+{
+    // A diagnostic has reported an expression whose type has an error, and the
+    // statement gets no report of its own.
+    //
+    if (expr->type == m_values.getUnitType())
+        return true;
+    if (doesTypeHaveError(expr->type))
+        return true;
+
+    // A `Try` holds the call that it is applied to.
+    //
+    const BodyNode* call = expr;
+    if (call->nodeClass == BodyNodeClass::Try)
+        call = call->children[0];
+    if (call->nodeClass != BodyNodeClass::Call)
+        return false;
+    const BodyNode* callee = call->children[0];
+    return doesFunctionStateDiscardableResult(getBindingOfPath(callee->value));
+}
+
 /// Check `term`, which stands where a statement runs an expression for what it does.
 /// `syntaxNode` is the node that holds `term`: an expression statement, or an action of
 /// a `for` statement.
@@ -770,12 +800,11 @@ BodyNode* Checker::checkExpressionAsStatement(
         return checkThrow(context, throwTerm, syntaxNode);
 
     // A statement runs an expression for what the expression does. A value that the
-    // expression computes would be lost, so only an expression that gives nothing can
-    // be a statement.
+    // expression computes would be lost, so only an expression whose value a statement
+    // can drop can be a statement.
     //
     BodyNode* expr = settleTermAsValue(context, prepareTerm(context, term));
-    const bool givesNothing = expr->type == m_values.getUnitType() || doesTypeHaveError(expr->type);
-    if (!givesNothing)
+    if (!canStatementDropValueOf(expr))
     {
         diagnose(
             context,

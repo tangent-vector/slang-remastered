@@ -1238,6 +1238,17 @@ struct CheckContext
     /// parameter.
     ///
     BodyContext* body = nullptr;
+
+    /// The parameter scope of a generic declaration that need not be around the syntax,
+    /// and whose `where` clauses hold for the checking all the same, or null when there
+    /// is no such declaration.
+    ///
+    /// The comparison of two candidates of a call sets it, where it asks whether one
+    /// candidate takes arguments of the parameter types of the other: a generic
+    /// parameter of the other candidate is a type of its own there, about which the
+    /// `where` clauses of that candidate hold.
+    ///
+    const Scope* parameterScopeWhoseWhereClausesHold = nullptr;
 };
 
 /// The checker of one module.
@@ -2553,6 +2564,21 @@ private:
         const Value* arrayType,
         const List<PreparedTerm>& arguments,
         const CSTTryTerm* tryTerm);
+    Index getCountOfElementsThatArgumentOfVectorTypeStates(
+        const CheckContext& context,
+        const PreparedTerm& argument,
+        const Value* elementType);
+    PreparedTerm prepareCallOfVectorType(
+        const CheckContext& context,
+        const CSTCallTerm* term,
+        const Value* vectorType,
+        const List<PreparedTerm>& arguments,
+        const CSTTryTerm* tryTerm);
+    PreparedTerm makeValueTermOfCreation(
+        const CheckContext& context,
+        const CSTCallTerm* term,
+        BodyNode* expr,
+        const CSTTryTerm* tryTerm);
     PreparedTerm prepareTryTerm(const CheckContext& context, const CSTTryTerm* term);
 
     /// Check that a thrown error of the type `typeOfThrownError` has somewhere to go
@@ -2776,6 +2802,7 @@ private:
         const CheckContext& context,
         const CSTAssignment* assignment,
         const CSTNode* syntaxNode);
+    bool canStatementDropValueOf(const BodyNode* expr);
     BodyNode* checkExpressionAsStatement(
         const CheckContext& context,
         const CSTTerm* term,

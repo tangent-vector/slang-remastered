@@ -530,6 +530,10 @@ private:
 
         case BodyNodeClass::MakeArray:
             return verifyMakeArray(node);
+        case BodyNodeClass::MakeVector:
+            return verifyMakeVector(node);
+        case BodyNodeClass::MakeVectorFromScalar:
+            return verifyMakeVectorFromScalar(node);
 
         case BodyNodeClass::Conditional:
             return verifyConditional(node);
@@ -951,6 +955,75 @@ private:
             if (!doesTypeFit(child->type, elementType))
                 return fail(node, "has an element whose type is not the element type of its type");
         }
+        return true;
+    }
+
+    /// Verify the parts of `node`, a `MakeVector`: values that state, in order, each
+    /// element that the type of the node states. A part of the type of the elements
+    /// states one element, and a part that is a vector of such elements states as many
+    /// elements as it has.
+    ///
+    /// As `verifyElement` does, the function checks the forms of the vector types, and
+    /// not which struct of the core module they refer to.
+    ///
+    bool verifyMakeVector(const BodyNode* node)
+    {
+        if (!verifyChildren(
+                node,
+                {.minCount = 0, .maxCount = kNoMaxCount, .exprCount = kEveryChildIsExpr}))
+            return false;
+        if (node->isPlace)
+            return fail(node, "is a place");
+        if (!hasFormOfArrayType(node->type))
+            return fail(node, "has a type that is no vector type");
+        const Value* elementType = getElementTypeOfArrayType(node->type);
+        const Value* elementCount = getElementCountOfArrayType(node->type);
+        if (!isValueOfClass(elementCount, ValueClass::IntValue))
+            return fail(node, "has a type whose element count is no constant");
+
+        int64_t statedElementCount = 0;
+        for (const BodyNode* part : node->children)
+        {
+            if (part->isPlace)
+                return fail(node, "has a place where it needs the value of a part");
+            if (doesTypeFit(part->type, elementType))
+            {
+                statedElementCount++;
+                continue;
+            }
+            if (!hasFormOfArrayType(part->type))
+                return fail(node, "has a part that is neither an element nor a vector");
+            if (getElementTypeOfArrayType(part->type) != elementType)
+                return fail(node, "has a part that is a vector with another element type");
+            const Value* elementCountOfPart = getElementCountOfArrayType(part->type);
+            if (!isValueOfClass(elementCountOfPart, ValueClass::IntValue))
+                return fail(node, "has a part that is a vector whose element count is no constant");
+            statedElementCount += getIntegerOfIntValue(elementCountOfPart);
+        }
+        if (statedElementCount != getIntegerOfIntValue(elementCount))
+            return fail(node, "states another number of elements than its type states");
+        return true;
+    }
+
+    /// Verify the parts of `node`, a `MakeVectorFromScalar`: one value of the type of
+    /// the elements of the type of the node, which is the value of every element.
+    ///
+    /// As `verifyElement` does, the function checks the form of the vector type, and
+    /// not which struct of the core module it refers to.
+    ///
+    bool verifyMakeVectorFromScalar(const BodyNode* node)
+    {
+        if (!verifyChildren(node, {.minCount = 1, .maxCount = 1, .exprCount = 1}))
+            return false;
+        if (node->isPlace)
+            return fail(node, "is a place");
+        if (!hasFormOfArrayType(node->type))
+            return fail(node, "has a type that is no vector type");
+        const BodyNode* scalar = node->children[0];
+        if (scalar->isPlace)
+            return fail(node, "has a place where it needs the value of its elements");
+        if (!doesTypeFit(scalar->type, getElementTypeOfArrayType(node->type)))
+            return fail(node, "has a value whose type is not the element type of its type");
         return true;
     }
 

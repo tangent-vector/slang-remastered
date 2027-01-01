@@ -1,0 +1,60 @@
+[nameHint("create")]
+func %create	: Func(Vec(Float, 4 : Int), Vec(Float, 3 : Int), Float)
+{
+block %1(
+		[nameHint("v")]
+		param %v	: Vec(Float, 3 : Int),
+		[nameHint("s")]
+		param %s	: Float):
+	let  %2	: Vec(Float, 3 : Int)	= makeVector(1 : Float, 2 : Float, 3 : Float)
+	let  %3	: Vec(Float, 3 : Int)	= MakeVectorFromScalar(%s)
+	let  %4	: Vec(Float, 4 : Int)	= makeVector(%v, 1 : Float)
+	let  %5	: Vec(Float, 2 : Int)	= swizzle(%v, 0 : Int, 1 : Int)
+	let  %6	: Vec(Float, 2 : Int)	= swizzle(%v, 2 : Int, 2 : Int)
+	let  %7	: Vec(Float, 4 : Int)	= makeVector(%5, %6)
+	let  %8	: Vec(Int, 2 : Int)	= makeVector(1 : Int, 2 : Int)
+	let  %9	: Vec(Float, 4 : Int)	= add(%4, %7)
+	let  %10	: Vec(Float, 3 : Int)	= add(%2, %3)
+	let  %11	: Int	= getElement(%8, 0 : Int)
+	let  %12	: Float	= castIntToFloat(%11)
+	let  %13	: Vec(Float, 4 : Int)	= makeVector(%10, %12)
+	let  %14	: Vec(Float, 4 : Int)	= add(%9, %13)
+	return_val(%14)
+}
+[nameHint("combine")]
+func %combine	: Func(Vec(Float, 3 : Int), Vec(Float, 3 : Int), Vec(Float, 3 : Int), Vec(Int, 2 : Int), Vec(UInt, 2 : Int))
+{
+block %15(
+		[nameHint("a")]
+		param %a	: Vec(Float, 3 : Int),
+		[nameHint("b")]
+		param %b	: Vec(Float, 3 : Int),
+		[nameHint("i")]
+		param %i	: Vec(Int, 2 : Int),
+		[nameHint("u")]
+		param %u	: Vec(UInt, 2 : Int)):
+	let  %16	: Vec(Float, 3 : Int)	= mul(%b, %a)
+	let  %17	: Vec(Float, 3 : Int)	= add(%a, %16)
+	let  %18	: Vec(Float, 3 : Int)	= MakeVectorFromScalar(2 : Float)
+	let  %19	: Vec(Float, 3 : Int)	= div(%a, %18)
+	let  %20	: Vec(Float, 3 : Int)	= sub(%17, %19)
+	let  %21	: Vec(Float, 3 : Int)	= MakeVectorFromScalar(2 : Float)
+	let  %22	: Vec(Float, 3 : Int)	= mul(%21, %20)
+	let  %23	: Vec(Float, 3 : Int)	= neg(%22)
+	[nameHint("m")]
+	let  %m	: Ptr(Vec(Float, 3 : Int))	= var
+	store(%m, %23)
+	let  %24	: Vec(Float, 3 : Int)	= load(%m)
+	let  %25	: Vec(Float, 3 : Int)	= add(%24, %b)
+	store(%m, %25)
+	let  %26	: Vec(Float, 3 : Int)	= load(%m)
+	let  %27	: Vec(Float, 3 : Int)	= MakeVectorFromScalar(2 : Float)
+	let  %28	: Vec(Float, 3 : Int)	= mul(%26, %27)
+	store(%m, %28)
+	let  %29	: Vec(Bool, 3 : Int)	= cmpLT(%a, %b)
+	let  %30	: Vec(Int, 2 : Int)	= MakeVectorFromScalar(2 : Int)
+	let  %31	: Vec(Int, 2 : Int)	= irem(%i, %30)
+	let  %32	: Vec(UInt, 2 : Int)	= add(%u, %u)
+	let  %33	: Vec(Float, 3 : Int)	= load(%m)
+	return_val(%33)
+}

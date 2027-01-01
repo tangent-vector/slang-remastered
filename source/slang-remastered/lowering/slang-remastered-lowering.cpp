@@ -244,6 +244,36 @@ struct CodeContext
     List<BlockOfCatchClause> catchClausesAround;
 };
 
+/// What a call of a function of the core module does with the instruction of its
+/// operation.
+///
+enum class CoreOperationForm : uint8_t
+{
+    /// The call applies the instruction to its arguments, and the result of the
+    /// instruction is the value of the call.
+    ///
+    Value,
+
+    /// The function is a compound assignment, which takes its first operand as a place:
+    /// the call reads the value that the place holds, applies the instruction to that
+    /// value and to the second operand, and writes the result to the place. The call
+    /// has no value.
+    ///
+    CompoundAssignment,
+
+    /// The function is an increment or a decrement, which takes its one operand as a
+    /// place: the call reads the value that the place holds, applies the instruction to
+    /// that value and to the number one, and writes the result to the place. The value
+    /// of the call is the result that it wrote.
+    ///
+    StepWithValueAfter,
+
+    /// The same as `StepWithValueAfter`, except that the value of the call is the value
+    /// that the call read.
+    ///
+    StepWithValueBefore,
+};
+
 /// A function of the core module that stands for one operation of the IR.
 ///
 struct CoreOperation
@@ -252,51 +282,106 @@ struct CoreOperation
     ///
     const char* name;
 
-    /// The number of parameters of the function, which tells the function that negates
-    /// a number from the function that subtracts one from another.
+    /// The fixity of the function, which tells the function that negates a number from
+    /// the function that subtracts one from another, and an increment before its
+    /// operand from an increment after it.
     ///
-    Index paramCount;
+    OperatorFixity fixity;
 
-    /// The opcode of the instruction that a call of the function applies to its
-    /// operands.
+    /// The opcode of the instruction that a call of the function applies.
     ///
     IROp op;
 
-    /// Is the function a compound assignment? Such a function takes its first operand
-    /// as a place: a call reads the value that the place holds, applies the instruction
-    /// to that value and to the second operand, and writes the result to the place.
+    /// What a call of the function does with the instruction.
     ///
-    bool isCompoundAssignment = false;
+    CoreOperationForm form = CoreOperationForm::Value;
 };
 
 /// The operations that the functions of the core module stand for.
 ///
-/// Lowering finds the operation of a function by the name of the function and the
-/// number of its parameters. It therefore requires two things of the core module. Each
-/// of its functions has an entry here, which `Lowerer::checkCoreModule` checks. And the
-/// functions of one name and one number of parameters differ only in the type that
-/// they work on, each of which the instruction of the entry must serve: the instruction
-/// takes the type from its operands.
+/// Lowering finds the operation of a function by the name of the function and its
+/// fixity. It therefore requires two things of the core module. Each of its functions
+/// has an entry here, which `Lowerer::checkCoreModule` checks. And the functions of one
+/// name and one fixity differ only in the type that they work on, each of which the
+/// instruction of the entry must serve: the instruction takes the type from its
+/// operands.
 ///
 const CoreOperation kCoreOperations[] = {
-    {.name = "+", .paramCount = 2, .op = Slang::kIROp_Add},
-    {.name = "-", .paramCount = 2, .op = Slang::kIROp_Sub},
-    {.name = "*", .paramCount = 2, .op = Slang::kIROp_Mul},
-    {.name = "/", .paramCount = 2, .op = Slang::kIROp_Div},
-    {.name = "%", .paramCount = 2, .op = Slang::kIROp_IRem},
-    {.name = "-", .paramCount = 1, .op = Slang::kIROp_Neg},
-    {.name = "!", .paramCount = 1, .op = Slang::kIROp_Not},
-    {.name = "==", .paramCount = 2, .op = Slang::kIROp_Eql},
-    {.name = "!=", .paramCount = 2, .op = Slang::kIROp_Neq},
-    {.name = "<", .paramCount = 2, .op = Slang::kIROp_Less},
-    {.name = "<=", .paramCount = 2, .op = Slang::kIROp_Leq},
-    {.name = ">", .paramCount = 2, .op = Slang::kIROp_Greater},
-    {.name = ">=", .paramCount = 2, .op = Slang::kIROp_Geq},
-    {.name = "+=", .paramCount = 2, .op = Slang::kIROp_Add, .isCompoundAssignment = true},
-    {.name = "-=", .paramCount = 2, .op = Slang::kIROp_Sub, .isCompoundAssignment = true},
-    {.name = "*=", .paramCount = 2, .op = Slang::kIROp_Mul, .isCompoundAssignment = true},
-    {.name = "/=", .paramCount = 2, .op = Slang::kIROp_Div, .isCompoundAssignment = true},
-    {.name = "%=", .paramCount = 2, .op = Slang::kIROp_IRem, .isCompoundAssignment = true},
+    {.name = "+", .fixity = OperatorFixity::Infix, .op = Slang::kIROp_Add},
+    {.name = "-", .fixity = OperatorFixity::Infix, .op = Slang::kIROp_Sub},
+    {.name = "*", .fixity = OperatorFixity::Infix, .op = Slang::kIROp_Mul},
+    {.name = "/", .fixity = OperatorFixity::Infix, .op = Slang::kIROp_Div},
+    {.name = "%", .fixity = OperatorFixity::Infix, .op = Slang::kIROp_IRem},
+    {.name = "-", .fixity = OperatorFixity::Prefix, .op = Slang::kIROp_Neg},
+    {.name = "!", .fixity = OperatorFixity::Prefix, .op = Slang::kIROp_Not},
+    {.name = "&", .fixity = OperatorFixity::Infix, .op = Slang::kIROp_BitAnd},
+    {.name = "|", .fixity = OperatorFixity::Infix, .op = Slang::kIROp_BitOr},
+    {.name = "^", .fixity = OperatorFixity::Infix, .op = Slang::kIROp_BitXor},
+    {.name = "<<", .fixity = OperatorFixity::Infix, .op = Slang::kIROp_Lsh},
+    {.name = ">>", .fixity = OperatorFixity::Infix, .op = Slang::kIROp_Rsh},
+    {.name = "~", .fixity = OperatorFixity::Prefix, .op = Slang::kIROp_BitNot},
+    {.name = "==", .fixity = OperatorFixity::Infix, .op = Slang::kIROp_Eql},
+    {.name = "!=", .fixity = OperatorFixity::Infix, .op = Slang::kIROp_Neq},
+    {.name = "<", .fixity = OperatorFixity::Infix, .op = Slang::kIROp_Less},
+    {.name = "<=", .fixity = OperatorFixity::Infix, .op = Slang::kIROp_Leq},
+    {.name = ">", .fixity = OperatorFixity::Infix, .op = Slang::kIROp_Greater},
+    {.name = ">=", .fixity = OperatorFixity::Infix, .op = Slang::kIROp_Geq},
+    {.name = "+=",
+     .fixity = OperatorFixity::Infix,
+     .op = Slang::kIROp_Add,
+     .form = CoreOperationForm::CompoundAssignment},
+    {.name = "-=",
+     .fixity = OperatorFixity::Infix,
+     .op = Slang::kIROp_Sub,
+     .form = CoreOperationForm::CompoundAssignment},
+    {.name = "*=",
+     .fixity = OperatorFixity::Infix,
+     .op = Slang::kIROp_Mul,
+     .form = CoreOperationForm::CompoundAssignment},
+    {.name = "/=",
+     .fixity = OperatorFixity::Infix,
+     .op = Slang::kIROp_Div,
+     .form = CoreOperationForm::CompoundAssignment},
+    {.name = "%=",
+     .fixity = OperatorFixity::Infix,
+     .op = Slang::kIROp_IRem,
+     .form = CoreOperationForm::CompoundAssignment},
+    {.name = "&=",
+     .fixity = OperatorFixity::Infix,
+     .op = Slang::kIROp_BitAnd,
+     .form = CoreOperationForm::CompoundAssignment},
+    {.name = "|=",
+     .fixity = OperatorFixity::Infix,
+     .op = Slang::kIROp_BitOr,
+     .form = CoreOperationForm::CompoundAssignment},
+    {.name = "^=",
+     .fixity = OperatorFixity::Infix,
+     .op = Slang::kIROp_BitXor,
+     .form = CoreOperationForm::CompoundAssignment},
+    {.name = "<<=",
+     .fixity = OperatorFixity::Infix,
+     .op = Slang::kIROp_Lsh,
+     .form = CoreOperationForm::CompoundAssignment},
+    {.name = ">>=",
+     .fixity = OperatorFixity::Infix,
+     .op = Slang::kIROp_Rsh,
+     .form = CoreOperationForm::CompoundAssignment},
+    {.name = "++",
+     .fixity = OperatorFixity::Prefix,
+     .op = Slang::kIROp_Add,
+     .form = CoreOperationForm::StepWithValueAfter},
+    {.name = "--",
+     .fixity = OperatorFixity::Prefix,
+     .op = Slang::kIROp_Sub,
+     .form = CoreOperationForm::StepWithValueAfter},
+    {.name = "++",
+     .fixity = OperatorFixity::Postfix,
+     .op = Slang::kIROp_Add,
+     .form = CoreOperationForm::StepWithValueBefore},
+    {.name = "--",
+     .fixity = OperatorFixity::Postfix,
+     .op = Slang::kIROp_Sub,
+     .form = CoreOperationForm::StepWithValueBefore},
 };
 
 /// The object that lowers one module.
@@ -1097,22 +1182,19 @@ private:
     {
         // The witness of a conformance requirement through another witness is what
         // the witness table of that witness holds for the key of the requirement.
-        // Its type is the witness table type of the proposition of the requirement.
-        // That proposition is stated in terms of the parameters of the interface of
-        // the requirement, so we lower it in the generic environment that the other
-        // witness gives the requirement.
+        //
+        // The generic environment at the requirement holds the instruction of the
+        // witness that `witness` goes through, and we take the instruction from there.
+        // That witness can go through another in turn, as the witness of a base of a
+        // base does. If we lowered it once for the environment and once more for the
+        // operand, the work would double with each witness of such a chain.
         //
         const DeclBinding* binding = getBindingOfPath(witness);
         if (witness->valueClass == ValueClass::DynamicMemberRef)
         {
-            const Value* propositionOfRequirement = getFact(Analysis::Signature, binding).value;
-            IRType* typeOfWitnessTable = lowerType(
-                getGenericEnvironmentAtRequirement(genericEnvironment, witness),
-                propositionOfRequirement);
-            return m_builder.emitLookupInterfaceMethodInst(
-                typeOfWitnessTable,
-                lowerWitness(genericEnvironment, getBaseOfPath(witness)),
-                getKeyOfRequirement(binding));
+            return emitLookupOfWitnessThroughWitness(
+                witness,
+                getEnvironmentAndWitnessAtRequirement(genericEnvironment, witness));
         }
 
         // A witness parameter is the instruction that the generic environment gives
@@ -1296,6 +1378,30 @@ private:
         const GenericEnvironment& genericEnvironment,
         const Value* reference)
     {
+        return getEnvironmentAndWitnessAtRequirement(genericEnvironment, reference).environment;
+    }
+
+    /// A generic environment that `getGenericEnvironmentAtRequirement` gives, with the
+    /// instruction of the witness that the reference goes through.
+    ///
+    struct EnvironmentAtRequirement
+    {
+        GenericEnvironment environment;
+
+        /// The instruction of the witness that the reference goes through, which the
+        /// environment holds as the argument of the self witness parameter of the
+        /// interface.
+        ///
+        IRInst* witness = nullptr;
+    };
+
+    /// Get the generic environment that `getGenericEnvironmentAtRequirement` gives for
+    /// `reference`, and the instruction of the witness that `reference` goes through.
+    ///
+    EnvironmentAtRequirement getEnvironmentAndWitnessAtRequirement(
+        const GenericEnvironment& genericEnvironment,
+        const Value* reference)
+    {
         // A requirement of an interface can name the generic parameters of the
         // interface, its conforming type, and its self witness parameter. A reference
         // that reaches the requirement through a witness gives the first two the
@@ -1314,37 +1420,71 @@ private:
         // the generic parameters that the stating declaration can name, and the path to
         // the conformance gives those their arguments.
         //
+        // For a witness that goes through another witness, we need both the generic
+        // environment at its requirement and its instruction. We compute the
+        // environment once, here, and make the instruction from it as `lowerWitness`
+        // does, so that the work for a chain of such witnesses grows with the length of
+        // the chain, and does not double with each witness.
+        //
         const Value* witness = getBaseOfPath(reference);
         const DeclBinding* bindingOfWitness = getBindingOfPath(witness);
         const Value* proposition = nullptr;
         GenericEnvironment environmentOfProposition = genericEnvironment;
+        IRInst* instOfWitness = nullptr;
         if (bindingOfWitness->content->contentClass == DeclContentClass::Conformance)
         {
             proposition = getFact(Analysis::ConformanceTarget, bindingOfWitness).value;
             environmentOfProposition =
                 getGenericEnvironmentAtReference(genericEnvironment, witness);
+            instOfWitness = lowerWitness(genericEnvironment, witness);
+        }
+        else if (witness->valueClass == ValueClass::DynamicMemberRef)
+        {
+            proposition = getFact(Analysis::Signature, bindingOfWitness).value;
+            const EnvironmentAtRequirement atRequirementOfWitness =
+                getEnvironmentAndWitnessAtRequirement(genericEnvironment, witness);
+            environmentOfProposition = atRequirementOfWitness.environment;
+            instOfWitness = emitLookupOfWitnessThroughWitness(witness, atRequirementOfWitness);
         }
         else
         {
             proposition = getFact(Analysis::Signature, bindingOfWitness).value;
-            if (witness->valueClass == ValueClass::DynamicMemberRef)
-                environmentOfProposition =
-                    getGenericEnvironmentAtRequirement(genericEnvironment, witness);
+            instOfWitness = lowerWitness(genericEnvironment, witness);
         }
 
         const Value* interface = getInterfaceOfConformanceProposition(proposition);
         const DeclContent* interfaceContent = getContentOfPath(interface);
-        GenericEnvironment result =
-            getGenericEnvironmentAtReference(environmentOfProposition, interface);
-        result.add(
+        EnvironmentAtRequirement result;
+        result.environment = getGenericEnvironmentAtReference(environmentOfProposition, interface);
+        result.environment.add(
             getConformingTypeParamOfInterface(interfaceContent),
             lowerType(
                 environmentOfProposition,
                 getConformingTypeOfConformanceProposition(proposition)));
-        result.add(
-            getSelfWitnessParamOfInterface(interfaceContent),
-            lowerWitness(genericEnvironment, witness));
+        result.environment.add(getSelfWitnessParamOfInterface(interfaceContent), instOfWitness);
+        result.witness = instOfWitness;
         return result;
+    }
+
+    /// Emit the `lookupWitness` instruction of `witness`, a reference to a conformance
+    /// requirement through another witness. `atRequirement` is what
+    /// `getEnvironmentAndWitnessAtRequirement` gives for `witness`.
+    ///
+    IRInst* emitLookupOfWitnessThroughWitness(
+        const Value* witness,
+        const EnvironmentAtRequirement& atRequirement)
+    {
+        // The type of the witness is the witness table type of the proposition of the
+        // requirement. That proposition is stated in terms of the parameters of the
+        // interface of the requirement, so we lower it in the generic environment that
+        // the other witness gives the requirement.
+        //
+        const DeclBinding* requirement = getBindingOfPath(witness);
+        const Value* propositionOfRequirement = getFact(Analysis::Signature, requirement).value;
+        return m_builder.emitLookupInterfaceMethodInst(
+            lowerType(atRequirement.environment, propositionOfRequirement),
+            atRequirement.witness,
+            getKeyOfRequirement(requirement));
     }
 
     /// Get the generic environment that the generic arguments of the path `reference`
@@ -3251,6 +3391,24 @@ private:
                     elements.getBuffer());
             }
 
+        // The `makeVector` instruction takes the parts of a `MakeVector` as they are: a
+        // part that is a vector stands for its elements there as well.
+        //
+        case BodyNodeClass::MakeVector:
+            {
+                List<IRInst*> parts;
+                for (const BodyNode* child : children)
+                    parts.add(lowerExpr(code, child));
+                return builder.emitMakeVector(
+                    lowerType(code.genericEnvironment, node->type),
+                    parts);
+            }
+
+        case BodyNodeClass::MakeVectorFromScalar:
+            return builder.emitMakeVectorFromScalar(
+                lowerType(code.genericEnvironment, node->type),
+                lowerExpr(code, children[0]));
+
         default:
             break;
         }
@@ -3548,9 +3706,11 @@ private:
         //
         if (isDeclarationOfCoreModule(callee))
         {
-            const CoreOperation& operation = getOperationOfCoreFunction(callee, params.getCount());
-            if (!operation.isCompoundAssignment)
+            const CoreOperation& operation = getOperationOfCoreFunction(callee);
+            if (operation.form == CoreOperationForm::Value)
             {
+                if (arguments.getCount() == 2)
+                    makeScalarOperandVectorLikeOther(builder, arguments[0], arguments[1]);
                 return builder.emitIntrinsicInst(
                     resultType,
                     operation.op,
@@ -3558,30 +3718,60 @@ private:
                     arguments.getBuffer());
             }
 
-            // The value of a constant has no block that could hold the read and the
-            // write of a compound assignment.
+            // Every other form reads a place and writes to it, and the value of a
+            // constant has no block that could hold the read and the write. A compound
+            // assignment has no value in any case, and an increment or a decrement gets
+            // a placeholder for its value.
             //
             if (!code.owner)
             {
                 reportNotSupported(
-                    "a compound assignment in the value of a constant",
+                    "an operator that changes its operand in the value of a constant",
                     getRangeOfNode(*code.tree, node->syntaxNode));
-                return builder.getVoidValue();
+                if (operation.form == CoreOperationForm::CompoundAssignment)
+                    return builder.getVoidValue();
+                return builder.getPoison(resultType);
             }
 
-            // The first argument of a compound assignment is the address of the place
-            // that it changes: we read the value that the place holds, apply the
-            // operation to that value and to the second argument, and write the result
-            // back. Both arguments are computed by now, so the read sees what the
-            // computation of the second argument did to the place. The call itself has
-            // no value.
+            // The first argument is the address of the place that the call changes: we
+            // read the value that the place holds, apply the operation to that value
+            // and to a second operand, and write the result back. Every argument is
+            // computed by now, so the read sees what the computation of a second
+            // argument did to the place.
             //
             IRInst* address = arguments[0];
-            IRInst* operands[] = {builder.emitLoad(address), arguments[1]};
-            IRInst* result =
-                builder.emitIntrinsicInst(operands[0]->getDataType(), operation.op, 2, operands);
-            builder.emitStore(address, result);
-            return builder.getVoidValue();
+            IRInst* valueBefore = builder.emitLoad(address);
+            IRType* type = valueBefore->getDataType();
+
+            // The second operand of a compound assignment is its second argument. An
+            // increment or a decrement has the number one of the type of the place in
+            // its stead.
+            //
+            IRInst* secondOperand = nullptr;
+            if (operation.form == CoreOperationForm::CompoundAssignment)
+                secondOperand = arguments[1];
+            else if (Slang::isFloatingType(type))
+                secondOperand = builder.getFloatValue(type, 1.0);
+            else
+                secondOperand = builder.getIntValue(type, 1);
+
+            IRInst* operands[] = {valueBefore, secondOperand};
+            makeScalarOperandVectorLikeOther(builder, operands[0], operands[1]);
+            IRInst* valueAfter = builder.emitIntrinsicInst(type, operation.op, 2, operands);
+            builder.emitStore(address, valueAfter);
+
+            switch (operation.form)
+            {
+            case CoreOperationForm::CompoundAssignment:
+                return builder.getVoidValue();
+            case CoreOperationForm::StepWithValueAfter:
+                return valueAfter;
+            case CoreOperationForm::StepWithValueBefore:
+                return valueBefore;
+            case CoreOperationForm::Value:
+                break;
+            }
+            SLANG_UNREACHABLE("a form of core operation that reads no place");
         }
 
         // The value of a constant has no block that could hold a call.
@@ -3718,6 +3908,28 @@ private:
         return lowerExpr(code, node);
     }
 
+    /// Give the two operands of an operation of the core module one type, where one of
+    /// them is a vector and the other has the type of its elements: replace the other
+    /// with the vector of the same type whose elements all have its value.
+    ///
+    /// An instruction of the IR that works on the elements of a vector takes two
+    /// vectors, where a function of the core module can take a vector and a value for
+    /// each of its elements to work with.
+    ///
+    void makeScalarOperandVectorLikeOther(IRBuilder& builder, IRInst*& ioLeft, IRInst*& ioRight)
+    {
+        IRType* leftType = ioLeft->getDataType();
+        IRType* rightType = ioRight->getDataType();
+        const bool isLeftVector = Slang::as<Slang::IRVectorType>(leftType) != nullptr;
+        const bool isRightVector = Slang::as<Slang::IRVectorType>(rightType) != nullptr;
+        if (isLeftVector == isRightVector)
+            return;
+        if (isLeftVector)
+            ioRight = builder.emitMakeVectorFromScalar(leftType, ioRight);
+        else
+            ioLeft = builder.emitMakeVectorFromScalar(rightType, ioLeft);
+    }
+
     /// Check that lowering has an IR type for each type of the core module, and an
     /// operation for each of its functions.
     ///
@@ -3737,18 +3949,19 @@ private:
             if (content->contentClass == DeclContentClass::Struct)
                 getCoreTypeOfDeclaration(binding);
             else if (content->contentClass == DeclContentClass::Func)
-                getOperationOfCoreFunction(binding, content->parameterScope->bindings.getCount());
+                getOperationOfCoreFunction(binding);
         }
     }
 
-    /// Get the operation that the function of `binding`, a function of the core module
-    /// with `paramCount` parameters, stands for.
+    /// Get the operation that the function of `binding`, a function of the core module,
+    /// stands for.
     ///
-    const CoreOperation& getOperationOfCoreFunction(const DeclBinding* binding, Index paramCount)
+    const CoreOperation& getOperationOfCoreFunction(const DeclBinding* binding)
     {
+        const OperatorFixity fixity = getFixityOfFunction(binding);
         for (const CoreOperation& operation : kCoreOperations)
         {
-            if (operation.paramCount != paramCount)
+            if (operation.fixity != fixity)
                 continue;
             if (binding->name == UnownedStringSlice(operation.name))
                 return operation;

@@ -403,6 +403,22 @@ enum class KnownOperation : uint8_t
     Negate,
 };
 
+/// Get the fixity that the declaration of `function`, a function, states: `Prefix` with
+/// the modifier `prefix`, `Postfix` with the modifier `postfix`, and `Infix` without a
+/// fixity modifier. The result is never `OperatorFixity::None`.
+///
+/// An operator before its operand, an operator after its operand and an operator
+/// between two operands are three different operators, and the fixity of a function
+/// says which of them the function implements. A function whose name is an identifier
+/// states no fixity, and the result for it is `Infix`.
+///
+OperatorFixity getFixityOfFunction(const DeclBinding* function);
+
+/// Does the declaration of `function`, a function, state the attribute
+/// `[DiscardableResult]`? A statement can drop the result of a call of such a function.
+///
+bool doesFunctionStateDiscardableResult(const DeclBinding* function);
+
 /// Get the known operation that the declaration of `function`, a function, states with
 /// an attribute `[KnownSemantics(...)]`, or `KnownOperation::None` when it states none.
 ///

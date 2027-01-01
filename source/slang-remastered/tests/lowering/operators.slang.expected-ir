@@ -1,0 +1,101 @@
+[nameHint("steps")]
+func %steps	: Func(Int, Int, UInt, Float)
+{
+block %1(
+		[nameHint("a")]
+		param %a	: Int,
+		[nameHint("u")]
+		param %u	: UInt,
+		[nameHint("x")]
+		param %x	: Float):
+	[nameHint("i")]
+	let  %i	: Ptr(Int)	= var
+	store(%i, %a)
+	[nameHint("v")]
+	let  %v	: Ptr(UInt)	= var
+	store(%v, %u)
+	[nameHint("f")]
+	let  %f	: Ptr(Float)	= var
+	store(%f, %x)
+	let  %2	: Int	= load(%i)
+	let  %3	: Int	= add(%2, 1 : Int)
+	store(%i, %3)
+	let  %4	: Int	= load(%i)
+	let  %5	: Int	= add(%4, 1 : Int)
+	store(%i, %5)
+	let  %6	: Int	= load(%i)
+	let  %7	: Int	= sub(%6, 1 : Int)
+	store(%i, %7)
+	let  %8	: Int	= load(%i)
+	let  %9	: Int	= sub(%8, 1 : Int)
+	store(%i, %9)
+	let  %10	: UInt	= load(%v)
+	let  %11	: UInt	= add(%10, 1 : UInt)
+	store(%v, %11)
+	let  %12	: Float	= load(%f)
+	let  %13	: Float	= sub(%12, 1 : Float)
+	store(%f, %13)
+	let  %14	: Int	= add(%2, %5)
+	return_val(%14)
+}
+[nameHint("bits")]
+func %bits	: Func(Int, Int, Int, UInt)
+{
+block %15(
+		[nameHint("a")]
+		param %a1	: Int,
+		[nameHint("b")]
+		param %b	: Int,
+		[nameHint("u")]
+		param %u1	: UInt):
+	[nameHint("r")]
+	let  %r	: Ptr(Int)	= var
+	let  %16	: Int	= and(%a1, %b)
+	let  %17	: Int	= xor(%a1, %b)
+	let  %18	: Int	= or(%16, %17)
+	store(%r, %18)
+	let  %19	: Int	= shl(%a1, 2 : Int)
+	let  %20	: Int	= shr(%19, 1 : Int)
+	store(%r, %20)
+	let  %21	: Int	= load(%r)
+	let  %22	: Int	= bitnot(%21)
+	store(%r, %22)
+	let  %23	: Int	= load(%r)
+	let  %24	: Int	= and(%23, %b)
+	store(%r, %24)
+	let  %25	: Int	= load(%r)
+	let  %26	: Int	= or(%25, %b)
+	store(%r, %26)
+	let  %27	: Int	= load(%r)
+	let  %28	: Int	= xor(%27, %b)
+	store(%r, %28)
+	let  %29	: Int	= load(%r)
+	let  %30	: Int	= shl(%29, 1 : Int)
+	store(%r, %30)
+	let  %31	: Int	= load(%r)
+	let  %32	: Int	= shr(%31, 1 : Int)
+	store(%r, %32)
+	[nameHint("w")]
+	let  %w	: Ptr(UInt)	= var
+	let  %33	: UInt	= and(%u1, 255 : UInt)
+	store(%w, %33)
+	let  %34	: UInt	= load(%w)
+	let  %35	: UInt	= shl(%34, 3 : UInt)
+	store(%w, %35)
+	let  %36	: Int	= load(%r)
+	return_val(%36)
+}
+[nameHint("literals")]
+func %literals	: Func(Float, UInt, Float)
+{
+block %37(
+		[nameHint("u")]
+		param %u2	: UInt,
+		[nameHint("x")]
+		param %x1	: Float):
+	let  %38	: UInt	= and(%u2, 16 : UInt)
+	let  %39	: Float	= add(%x1, 1.5 : Float)
+	let  %40	: Float	= castIntToFloat(%38)
+	let  %41	: Float	= add(%39, %40)
+	return_val(%41)
+}

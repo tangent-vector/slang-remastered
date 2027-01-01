@@ -6,6 +6,10 @@
 // written in the language that the front end implements, and `checkModule` checks it
 // like the text of any other module.
 //
+// The text is written as several string literals, which the compiler joins into one,
+// because a compiler can limit the size of a single string literal. A literal ends and
+// the next begins between two declarations.
+//
 
 namespace SlangRemastered
 {
@@ -13,7 +17,8 @@ namespace SlangRemastered
 namespace
 {
 
-const char kTextOfCoreModule[] = R"slang(#language slang remastered
+const char kTextOfCoreModule[] =
+    R"slang(#language slang remastered
 module core;
 
 //
@@ -87,6 +92,8 @@ public typealias bool = Bool;
 public typealias int = Int;
 public typealias uint = UInt;
 public typealias float = Float;
+public typealias int32_t = Int;
+public typealias uint32_t = UInt;
 
 public typealias bool2 = Vector<Bool, 2>;
 public typealias bool3 = Vector<Bool, 3>;
@@ -150,6 +157,28 @@ public func /(left: Float, right: Float) -> Float;
 public prefix func -(value: Float) -> Float;
 
 //
+// The bitwise operators
+//
+// A shift takes the number of bits as a value of the type that it shifts. A `<` that no
+// space follows is an angle bracket to the lexer, so we write a space between the
+// operator `<<` and the `(` of its parameters.
+//
+
+public func &(left: Int, right: Int) -> Int;
+public func |(left: Int, right: Int) -> Int;
+public func ^(left: Int, right: Int) -> Int;
+public func << (left: Int, right: Int) -> Int;
+public func >>(left: Int, right: Int) -> Int;
+public prefix func ~(value: Int) -> Int;
+
+public func &(left: UInt, right: UInt) -> UInt;
+public func |(left: UInt, right: UInt) -> UInt;
+public func ^(left: UInt, right: UInt) -> UInt;
+public func << (left: UInt, right: UInt) -> UInt;
+public func >>(left: UInt, right: UInt) -> UInt;
+public prefix func ~(value: UInt) -> UInt;
+
+//
 // The comparison operators
 //
 // A `<` that no space follows is an angle bracket to the lexer, so we write a space
@@ -203,6 +232,166 @@ public func -=(left: inout Float, right: Float);
 public func *=(left: inout Float, right: Float);
 public func /=(left: inout Float, right: Float);
 
+public func &=(left: inout Int, right: Int);
+public func |=(left: inout Int, right: Int);
+public func ^=(left: inout Int, right: Int);
+public func <<=(left: inout Int, right: Int);
+public func >>=(left: inout Int, right: Int);
+
+public func &=(left: inout UInt, right: UInt);
+public func |=(left: inout UInt, right: UInt);
+public func ^=(left: inout UInt, right: UInt);
+public func <<=(left: inout UInt, right: UInt);
+public func >>=(left: inout UInt, right: UInt);
+
+//
+// The increment and decrement operators
+//
+// Each of them changes the number that the place of its operand holds by one. The value
+// of an operator before its operand is the number after the change, and the value of an
+// operator after its operand is the number before it. A statement can drop that value,
+// as the attribute `[DiscardableResult]` says.
+//
+
+[DiscardableResult]
+public prefix func ++(value: inout Int) -> Int;
+[DiscardableResult]
+public prefix func --(value: inout Int) -> Int;
+[DiscardableResult]
+public postfix func ++(value: inout Int) -> Int;
+[DiscardableResult]
+public postfix func --(value: inout Int) -> Int;
+
+[DiscardableResult]
+public prefix func ++(value: inout UInt) -> UInt;
+[DiscardableResult]
+public prefix func --(value: inout UInt) -> UInt;
+[DiscardableResult]
+public postfix func ++(value: inout UInt) -> UInt;
+[DiscardableResult]
+public postfix func --(value: inout UInt) -> UInt;
+
+[DiscardableResult]
+public prefix func ++(value: inout Float) -> Float;
+[DiscardableResult]
+public prefix func --(value: inout Float) -> Float;
+[DiscardableResult]
+public postfix func ++(value: inout Float) -> Float;
+[DiscardableResult]
+public postfix func --(value: inout Float) -> Float;
+
+//
+// The operators of vectors
+//
+// An operator works on the elements of its operands, position by position, and its
+// value is the vector of the results. Where one operand is a vector and the other has
+// the type of its elements, the operator works on each element of the vector and that
+// other operand. A comparison of two vectors gives the vector of the truth values of
+// the comparisons of their elements.
+//
+// A `<` that no space follows is an angle bracket to the lexer, so we write a space
+// between an operator that ends with `<` and the `<` of its generic parameters.
+//
+
+)slang"
+    R"slang(public func +<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Int, N>;
+public func +<let N : Int>(left: Vector<Int, N>, right: Int) -> Vector<Int, N>;
+public func +<let N : Int>(left: Int, right: Vector<Int, N>) -> Vector<Int, N>;
+public func -<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Int, N>;
+public func -<let N : Int>(left: Vector<Int, N>, right: Int) -> Vector<Int, N>;
+public func -<let N : Int>(left: Int, right: Vector<Int, N>) -> Vector<Int, N>;
+public func *<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Int, N>;
+public func *<let N : Int>(left: Vector<Int, N>, right: Int) -> Vector<Int, N>;
+public func *<let N : Int>(left: Int, right: Vector<Int, N>) -> Vector<Int, N>;
+public func /<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Int, N>;
+public func /<let N : Int>(left: Vector<Int, N>, right: Int) -> Vector<Int, N>;
+public func /<let N : Int>(left: Int, right: Vector<Int, N>) -> Vector<Int, N>;
+public func %<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Int, N>;
+public func %<let N : Int>(left: Vector<Int, N>, right: Int) -> Vector<Int, N>;
+public func %<let N : Int>(left: Int, right: Vector<Int, N>) -> Vector<Int, N>;
+public prefix func -<let N : Int>(value: Vector<Int, N>) -> Vector<Int, N>;
+
+public func ==<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Bool, N>;
+public func !=<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Bool, N>;
+public func < <let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Bool, N>;
+public func <=<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Bool, N>;
+public func ><let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Bool, N>;
+public func >=<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Bool, N>;
+
+public func +=<let N : Int>(left: inout Vector<Int, N>, right: Vector<Int, N>);
+public func +=<let N : Int>(left: inout Vector<Int, N>, right: Int);
+public func -=<let N : Int>(left: inout Vector<Int, N>, right: Vector<Int, N>);
+public func -=<let N : Int>(left: inout Vector<Int, N>, right: Int);
+public func *=<let N : Int>(left: inout Vector<Int, N>, right: Vector<Int, N>);
+public func *=<let N : Int>(left: inout Vector<Int, N>, right: Int);
+public func /=<let N : Int>(left: inout Vector<Int, N>, right: Vector<Int, N>);
+public func /=<let N : Int>(left: inout Vector<Int, N>, right: Int);
+public func %=<let N : Int>(left: inout Vector<Int, N>, right: Vector<Int, N>);
+public func %=<let N : Int>(left: inout Vector<Int, N>, right: Int);
+
+public func +<let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<UInt, N>;
+public func +<let N : Int>(left: Vector<UInt, N>, right: UInt) -> Vector<UInt, N>;
+public func +<let N : Int>(left: UInt, right: Vector<UInt, N>) -> Vector<UInt, N>;
+public func -<let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<UInt, N>;
+public func -<let N : Int>(left: Vector<UInt, N>, right: UInt) -> Vector<UInt, N>;
+public func -<let N : Int>(left: UInt, right: Vector<UInt, N>) -> Vector<UInt, N>;
+public func *<let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<UInt, N>;
+public func *<let N : Int>(left: Vector<UInt, N>, right: UInt) -> Vector<UInt, N>;
+public func *<let N : Int>(left: UInt, right: Vector<UInt, N>) -> Vector<UInt, N>;
+public func /<let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<UInt, N>;
+public func /<let N : Int>(left: Vector<UInt, N>, right: UInt) -> Vector<UInt, N>;
+public func /<let N : Int>(left: UInt, right: Vector<UInt, N>) -> Vector<UInt, N>;
+public func %<let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<UInt, N>;
+public func %<let N : Int>(left: Vector<UInt, N>, right: UInt) -> Vector<UInt, N>;
+public func %<let N : Int>(left: UInt, right: Vector<UInt, N>) -> Vector<UInt, N>;
+
+public func ==<let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<Bool, N>;
+public func !=<let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<Bool, N>;
+public func < <let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<Bool, N>;
+public func <=<let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<Bool, N>;
+public func ><let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<Bool, N>;
+public func >=<let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<Bool, N>;
+
+public func +=<let N : Int>(left: inout Vector<UInt, N>, right: Vector<UInt, N>);
+public func +=<let N : Int>(left: inout Vector<UInt, N>, right: UInt);
+public func -=<let N : Int>(left: inout Vector<UInt, N>, right: Vector<UInt, N>);
+public func -=<let N : Int>(left: inout Vector<UInt, N>, right: UInt);
+public func *=<let N : Int>(left: inout Vector<UInt, N>, right: Vector<UInt, N>);
+public func *=<let N : Int>(left: inout Vector<UInt, N>, right: UInt);
+public func /=<let N : Int>(left: inout Vector<UInt, N>, right: Vector<UInt, N>);
+public func /=<let N : Int>(left: inout Vector<UInt, N>, right: UInt);
+public func %=<let N : Int>(left: inout Vector<UInt, N>, right: Vector<UInt, N>);
+public func %=<let N : Int>(left: inout Vector<UInt, N>, right: UInt);
+
+public func +<let N : Int>(left: Vector<Float, N>, right: Vector<Float, N>) -> Vector<Float, N>;
+public func +<let N : Int>(left: Vector<Float, N>, right: Float) -> Vector<Float, N>;
+public func +<let N : Int>(left: Float, right: Vector<Float, N>) -> Vector<Float, N>;
+public func -<let N : Int>(left: Vector<Float, N>, right: Vector<Float, N>) -> Vector<Float, N>;
+public func -<let N : Int>(left: Vector<Float, N>, right: Float) -> Vector<Float, N>;
+public func -<let N : Int>(left: Float, right: Vector<Float, N>) -> Vector<Float, N>;
+public func *<let N : Int>(left: Vector<Float, N>, right: Vector<Float, N>) -> Vector<Float, N>;
+public func *<let N : Int>(left: Vector<Float, N>, right: Float) -> Vector<Float, N>;
+public func *<let N : Int>(left: Float, right: Vector<Float, N>) -> Vector<Float, N>;
+public func /<let N : Int>(left: Vector<Float, N>, right: Vector<Float, N>) -> Vector<Float, N>;
+public func /<let N : Int>(left: Vector<Float, N>, right: Float) -> Vector<Float, N>;
+public func /<let N : Int>(left: Float, right: Vector<Float, N>) -> Vector<Float, N>;
+public prefix func -<let N : Int>(value: Vector<Float, N>) -> Vector<Float, N>;
+
+public func ==<let N : Int>(left: Vector<Float, N>, right: Vector<Float, N>) -> Vector<Bool, N>;
+public func !=<let N : Int>(left: Vector<Float, N>, right: Vector<Float, N>) -> Vector<Bool, N>;
+public func < <let N : Int>(left: Vector<Float, N>, right: Vector<Float, N>) -> Vector<Bool, N>;
+public func <=<let N : Int>(left: Vector<Float, N>, right: Vector<Float, N>) -> Vector<Bool, N>;
+public func ><let N : Int>(left: Vector<Float, N>, right: Vector<Float, N>) -> Vector<Bool, N>;
+public func >=<let N : Int>(left: Vector<Float, N>, right: Vector<Float, N>) -> Vector<Bool, N>;
+
+public func +=<let N : Int>(left: inout Vector<Float, N>, right: Vector<Float, N>);
+public func +=<let N : Int>(left: inout Vector<Float, N>, right: Float);
+public func -=<let N : Int>(left: inout Vector<Float, N>, right: Vector<Float, N>);
+public func -=<let N : Int>(left: inout Vector<Float, N>, right: Float);
+public func *=<let N : Int>(left: inout Vector<Float, N>, right: Vector<Float, N>);
+public func *=<let N : Int>(left: inout Vector<Float, N>, right: Float);
+public func /=<let N : Int>(left: inout Vector<Float, N>, right: Vector<Float, N>);
+public func /=<let N : Int>(left: inout Vector<Float, N>, right: Float);
 //
 // The logical operators
 //

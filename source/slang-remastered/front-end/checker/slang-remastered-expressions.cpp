@@ -199,44 +199,46 @@ bool parseFloatingPointLiteral(UnownedStringSlice spelling, double& outValue)
 ///
 const uint64_t kMaxValueOfInt = 0x7fffffff;
 
-/// Does the function of `binding` have the fixity modifier with the keyword `keyword`?
+/// The largest value of the type `UInt` of the core module.
 ///
-bool hasFixityModifier(const DeclBinding* binding, const char* keyword)
+const uint64_t kMaxValueOfUInt = 0xffffffff;
+
+/// Get the number of characters of the suffix of the integer literal with the spelling
+/// `spelling`: the letters `u` and `l`, in either case, that end the spelling.
+///
+/// Neither letter is a digit of a radix that an integer literal can have, so the
+/// characters before the suffix are the specifier of the radix and the digits.
+///
+Index getLengthOfIntegerLiteralSuffix(UnownedStringSlice spelling)
 {
-    auto declaration = as<CSTDeclaration>(binding->syntaxNode);
-    SLANG_ASSERT(declaration);
-    for (Index i = 0; i < declaration->modifiers.getCount(); i++)
+    Index length = 0;
+    while (length < spelling.getLength())
     {
-        auto fixityModifier = as<CSTFixityModifier>(declaration->modifiers[i]);
-        if (!fixityModifier)
-            continue;
-        if (getSpellingOrEmpty(*binding->tree, fixityModifier->keyword) ==
-            UnownedStringSlice(keyword))
-            return true;
+        const char character = spelling[spelling.getLength() - 1 - length];
+        const bool isLetterOfSuffix =
+            character == 'u' || character == 'U' || character == 'l' || character == 'L';
+        if (!isLetterOfSuffix)
+            break;
+        length++;
     }
-    return false;
+    return length;
 }
 
 /// Can the function of `binding` implement the operator of a term of the class
-/// `termClass`?
-///
-/// An operator before its operand, an operator after its operand and an operator
-/// between two operands are three different operators, and a function says which of
-/// them it implements: with the modifier `prefix`, with the modifier `postfix`, or with
-/// neither.
+/// `termClass`? It can when its fixity, which `getFixityOfFunction` gives, is the
+/// fixity of the operator of such a term.
 ///
 bool doesFixityOfFunctionFit(const DeclBinding* binding, CSTNodeClass termClass)
 {
-    const bool isPrefix = hasFixityModifier(binding, "prefix");
-    const bool isPostfix = hasFixityModifier(binding, "postfix");
+    const OperatorFixity fixity = getFixityOfFunction(binding);
     switch (termClass)
     {
     case CSTNodeClass::PrefixOperatorTerm:
-        return isPrefix;
+        return fixity == OperatorFixity::Prefix;
     case CSTNodeClass::PostfixOperatorTerm:
-        return isPostfix;
+        return fixity == OperatorFixity::Postfix;
     default:
-        return !isPrefix && !isPostfix;
+        return fixity == OperatorFixity::Infix;
     }
 }
 
@@ -1460,42 +1462,72 @@ PreparedTerm Checker::prepareLiteralTerm(const CheckContext& context, const CSTL
     prepared.kind = PreparedTerm::Kind::Literal;
     prepared.syntax = term;
 
-    // A numeric literal is held as the constant of its default type: an integer
-    // literal is an `Int` when no other type is expected of it, and a floating-point
-    // literal is a `Float`.
+    // A numeric literal without a suffix is held as the constant of its default type:
+    // an integer literal is an `Int` when no other type is expected of it, and a
+    // floating-point literal is a `Float`.
     //
     switch (token.getKind())
     {
-    // We test an integer literal against the range of `Int` here, before the expected
-    // type is known and without regard to a `-` before the literal, which is an
-    // operator that applies to it. A literal that does not fit `Int` is therefore
-    // reported even where a `Float` is expected, and the smallest `Int` cannot be
-    // written as a literal.
+    // An integer literal with the suffix `u` is a `UInt`, whatever type is expected of
+    // it, so it is a value and no literal term. The compiler supports no other suffix
+    // yet, because each of the others states a type of 64 bits.
+    //
+    // We test an integer literal against the range of its type here, before the
+    // expected type is known and without regard to a `-` before the literal, which is
+    // an operator that applies to it. A literal without a suffix that does not fit
+    // `Int` is therefore reported even where a `Float` is expected, and the smallest
+    // `Int` cannot be written as a literal.
     //
     case LexemeKind::IntegerLiteral:
         {
+            const UnownedStringSlice spelling = token.getSpelling();
+            const Index suffixLength = getLengthOfIntegerLiteralSuffix(spelling);
+            const UnownedStringSlice digits = spelling.head(spelling.getLength() - suffixLength);
+            const UnownedStringSlice suffix = spelling.tail(spelling.getLength() - suffixLength);
+            const bool isUnsigned =
+                suffix == UnownedStringSlice("u") || suffix == UnownedStringSlice("U");
+            const uint64_t maxValue = isUnsigned ? kMaxValueOfUInt : kMaxValueOfInt;
+
             uint64_t value = 0;
-            if (!parseIntegerLiteral(token.getSpelling(), value) || value > kMaxValueOfInt)
+            const bool isSuffixSupported = suffixLength == 0 || isUnsigned;
+            if (!isSuffixSupported || !parseIntegerLiteral(digits, value) || value > maxValue)
             {
                 diagnoseNotSupportedYet(
                     context,
-                    "an integer literal with a suffix, or one that does not fit the type 'Int'",
+                    "an integer literal with a suffix other than 'u', or one that does not fit "
+                    "its type",
                     range);
                 return makeErrorTerm(term);
+            }
+            if (isUnsigned)
+            {
+                BodyNode* constant = createNode(BodyNodeClass::ValueExpr, term);
+                constant->type = getCoreType("UInt");
+                constant->value = m_values.getIntValue(constant->type, int64_t(value));
+                return makeValueTerm(term, constant);
             }
             prepared.type = getCoreType("Int");
             prepared.value = m_values.getIntValue(prepared.type, int64_t(value));
             return prepared;
         }
 
+    // A floating-point literal with the suffix `f` is a `Float`, as one without a
+    // suffix is. The compiler supports no other suffix yet, because each of the others
+    // states a type of another size.
+    //
     case LexemeKind::FloatingPointLiteral:
         {
+            UnownedStringSlice digits = token.getSpelling();
+            if (digits.endsWith("f") || digits.endsWith("F"))
+                digits = digits.head(digits.getLength() - 1);
+
             double value = 0;
-            if (!parseFloatingPointLiteral(token.getSpelling(), value))
+            if (!parseFloatingPointLiteral(digits, value))
             {
                 diagnoseNotSupportedYet(
                     context,
-                    "a floating-point literal with a suffix, or one that is not decimal",
+                    "a floating-point literal with a suffix other than 'f', or one that is not "
+                    "decimal",
                     range);
                 return makeErrorTerm(term);
             }
@@ -2217,6 +2249,12 @@ PreparedTerm Checker::prepareCallTerm(
             //
             if (isArrayType(callee.value))
                 return prepareCallOfArrayType(context, term, callee.value, arguments, tryTerm);
+
+            // A call of a vector type creates a vector from the values of its elements,
+            // and the struct `Vector` declares no constructor for the same reason.
+            //
+            if (isTypeOfCoreType(callee.value, CoreType::Vector))
+                return prepareCallOfVectorType(context, term, callee.value, arguments, tryTerm);
             const DeclContent* typeContent = getContentOfPath(callee.value);
             if (!isSameOrContainedClass(typeContent->contentClass, DeclContentClass::NominalType))
                 break;
@@ -2354,19 +2392,150 @@ PreparedTerm Checker::prepareCallOfArrayType(
     for (const PreparedTerm& argument : arguments)
         elements.add(checkTerm(context, argument, elementType));
     setChildren(expr, elements);
+    return makeValueTermOfCreation(context, term, expr, tryTerm);
+}
+
+/// Make the value term of the call `term`, whose callee is an array type or a vector
+/// type and whose expression is `expr`, which creates a value of that type. `tryTerm`
+/// is as `prepareCallTerm` takes it.
+///
+PreparedTerm Checker::makeValueTermOfCreation(
+    const CheckContext& context,
+    const CSTCallTerm* term,
+    BodyNode* expr,
+    const CSTTryTerm* tryTerm)
+{
     if (!tryTerm)
         return makeValueTerm(term, expr);
 
-    // The creation of an array throws nothing, so a `try` term before it is a mistake
-    // that takes nothing from the call, as it is before a call of a function that
-    // does not throw.
+    // The creation of an array or of a vector throws nothing, so a `try` term before it
+    // is a mistake that takes nothing from the call, as it is before a call of a
+    // function that does not throw.
     //
+    StringBuilder nameOfType;
+    appendValue(nameOfType, expr->type);
     diagnose(
         context,
         Diagnostics::TryInvokeCalleeShouldThrow{
-            .callee = nameOfArrayType.produceString(),
+            .callee = nameOfType.produceString(),
             .expr = getRangeOfNode(*context.tree, tryTerm)});
     return makeValueTerm(tryTerm, expr);
+}
+
+/// Get the number of elements that `argument`, an argument of a call of a vector type
+/// with the element type `elementType`, states: the element count of the argument when
+/// it is a vector with that element type and a constant element count, and one for
+/// every other argument, which stands for the value of one element.
+///
+/// `argument` must have no error.
+///
+Index Checker::getCountOfElementsThatArgumentOfVectorTypeStates(
+    const CheckContext& context,
+    const PreparedTerm& argument,
+    const Value* elementType)
+{
+    // We tell a vector from the value of one element by the type that the argument has
+    // when nothing is expected of it. An argument without such a type, such as a call
+    // that several functions could take, is checked as the value of one element.
+    //
+    const Value* defaultType = getDefaultType(context, argument);
+    if (!defaultType)
+        return 1;
+    if (!isTypeOfCoreType(defaultType, CoreType::Vector))
+        return 1;
+    if (getElementTypeOfArrayType(defaultType) != elementType)
+        return 1;
+    const Value* elementCount = getElementCountOfArrayType(defaultType);
+    if (!isValueOfClass(elementCount, ValueClass::IntValue))
+        return 1;
+    return Index(getIntegerOfIntValue(elementCount));
+}
+
+/// Prepare the call `term` whose callee is the vector type `vectorType`: a vector whose
+/// elements `arguments`, the prepared arguments of the call, state. `tryTerm` is as
+/// `prepareCallTerm` takes it.
+///
+/// The arguments state the elements in one of two ways:
+///
+/// - One argument that is no vector states the value of every element.
+/// - Otherwise the arguments state the elements in order. An argument that is a vector
+///   with the element type of `vectorType` states as many elements as it has, and every
+///   other argument states one element.
+///
+PreparedTerm Checker::prepareCallOfVectorType(
+    const CheckContext& context,
+    const CSTCallTerm* term,
+    const Value* vectorType,
+    const List<PreparedTerm>& arguments,
+    const CSTTryTerm* tryTerm)
+{
+    // As for a call of an array type, we compare the number of elements that the
+    // arguments state with the element count, which must then be a constant.
+    //
+    const Value* elementType = getElementTypeOfArrayType(vectorType);
+    const Value* elementCount = getElementCountOfArrayType(vectorType);
+    const SourceRange range = getRangeOfNode(*context.tree, term);
+    if (!isValueOfClass(elementCount, ValueClass::IntValue))
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "a call of a vector type whose element count is no constant",
+            range);
+        return makeErrorTerm(term);
+    }
+
+    // We cannot tell how many elements an argument with an error states. A diagnostic
+    // has reported that argument, and the call gets no report of its own.
+    //
+    for (const PreparedTerm& argument : arguments)
+    {
+        if (doesTermHaveError(argument))
+            return makeErrorTerm(term);
+    }
+
+    // Each argument is expected to have the type of the elements, unless it is a vector
+    // of such elements, which keeps its own type.
+    //
+    Index statedElementCount = 0;
+    List<const Value*> expectedTypes;
+    for (const PreparedTerm& argument : arguments)
+    {
+        const Index countOfArgument =
+            getCountOfElementsThatArgumentOfVectorTypeStates(context, argument, elementType);
+        statedElementCount += countOfArgument;
+        expectedTypes.add(countOfArgument == 1 ? elementType : getDefaultType(context, argument));
+    }
+
+    // A call whose arguments state another number of elements than the vector has is a
+    // call that the vector type does not take, and we report it as we report a call
+    // that no function takes.
+    //
+    const bool doesOneValueStateEveryElement = arguments.getCount() == 1 && statedElementCount == 1;
+    if (!doesOneValueStateEveryElement && statedElementCount != getIntegerOfIntValue(elementCount))
+    {
+        StringBuilder nameOfVectorType;
+        appendValue(nameOfVectorType, vectorType);
+        StringBuilder argumentTypes;
+        appendTypesOfArguments(context, argumentTypes, arguments);
+        diagnose(
+            context,
+            Diagnostics::NoApplicableOverloadForNameWithArgs{
+                .name = nameOfVectorType.produceString(),
+                .args = argumentTypes.produceString(),
+                .expr = range});
+        return makeErrorTerm(term);
+    }
+
+    BodyNode* expr = createNode(
+        doesOneValueStateEveryElement ? BodyNodeClass::MakeVectorFromScalar
+                                      : BodyNodeClass::MakeVector,
+        term);
+    expr->type = vectorType;
+    List<const BodyNode*> parts;
+    for (Index i = 0; i < arguments.getCount(); i++)
+        parts.add(checkTerm(context, arguments[i], expectedTypes[i]));
+    setChildren(expr, parts);
+    return makeValueTermOfCreation(context, term, expr, tryTerm);
 }
 
 /// Prepare `term`, an application of an operator: an infix term, a prefix operator
@@ -3209,7 +3378,18 @@ JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
     //   statement of conformance that the checker does not read can be about one of
     //   them.
     //
-    return judgeCandidate(context, candidate, argumentsOfParameterTypes);
+    // A generic parameter of `other` that stands for itself in those types is a type
+    // about which the `where` clauses of `other` hold, as they do for the code of
+    // `other`. The call is not part of that code, so we state the parameter scope of
+    // `other` in the context. Without it, a constraint that `other` states in a `where`
+    // clause would count for less than one that it states after the name of a generic
+    // parameter, which the search for a witness finds from any code.
+    //
+    CheckContext contextOfComparison = context;
+    const DeclContent* contentOfOther = getContentOfPath(other.reference);
+    if (contentOfOther->contentClass == DeclContentClass::Generic)
+        contextOfComparison.parameterScopeWhoseWhereClausesHold = contentOfOther->parameterScope;
+    return judgeCandidate(contextOfComparison, candidate, argumentsOfParameterTypes);
 }
 
 /// Is `first` a better candidate than `second` for a call with `argumentCount`
@@ -3312,17 +3492,14 @@ void Checker::appendCalleesOfBestCandidates(
     // not state: a type for a type parameter, and a compile-time value for a value
     // parameter. Each of its constraints has a witness at the generic arguments of the
     // match, where a type parameter of the other candidate has, as its witnesses, the
-    // witness parameters of the constraints that the other candidate states after the
-    // names of its type parameters.
+    // witness parameters of the constraints that the other candidate states: those
+    // after the names of its type parameters, and those of its `where` clauses, which
+    // `judgeCandidateAtParameterTypesOf` states to hold.
     //
-    // The search looks for a `where` clause only around the code of the call, so it
-    // does not find the witness parameter of a `where` clause of the other candidate.
-    // The comparison therefore takes a candidate that states a constraint in a `where`
-    // clause to be more general than one that states the same constraint after the name
-    // of the parameter. A generic argument that the callee term states is the same
-    // value in every comparison. A stuck call in a declared type decides nothing in a
-    // match: the candidate is applicable only when its types at the generic arguments
-    // of the match are the given types.
+    // A generic argument that the callee term states is the same value in every
+    // comparison. A stuck call in a declared type decides nothing in a match: the
+    // candidate is applicable only when its types at the generic arguments of the match
+    // are the given types.
     //
     // The relation "is applicable to the parameter types of" is transitive. Let a
     // candidate A be applicable to the parameter types of a candidate B, and B to those
