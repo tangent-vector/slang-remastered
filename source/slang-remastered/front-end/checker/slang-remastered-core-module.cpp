@@ -16,30 +16,90 @@ namespace
 const char kTextOfCoreModule[] = R"slang(#language slang remastered
 module core;
 
+//
+// The scalar types
+//
+// A constructor of a scalar type converts a value of another scalar type. It has no
+// body, because it stands for a conversion that the compiler knows.
+//
+
 /// The type of the truth values `true` and `false`.
 ///
 public struct Bool {}
 
 /// The type of the signed integers of 32 bits.
 ///
-public struct Int {}
+public struct Int
+{
+    init(value: Int);
+    init(value: UInt);
+    init(value: Float);
+}
+
+/// The type of the unsigned integers of 32 bits.
+///
+public struct UInt
+{
+    init(value: Int);
+    init(value: UInt);
+    init(value: Float);
+}
 
 /// The type of the floating-point numbers of 32 bits.
 ///
-public struct Float {}
+public struct Float
+{
+    init(value: Int);
+    init(value: UInt);
+    init(value: Float);
+}
+
+//
+// The types with elements
+//
+// A subscript term names an element of a value of each of these types, and a member
+// term names elements of a vector by the letters of their positions, as `v.xy` does.
+// The compiler knows both, so the structs declare neither.
+//
 
 /// The type of the arrays of `N` elements of the type `T`, which is also written
 /// `T[N]`.
 ///
 public struct Array<T, let N : Int> {}
 
+/// The type of the vectors of `N` elements of the type `T`.
+///
+public struct Vector<T, let N : Int> {}
+
+/// The type of the buffers of elements of the type `T` that a program reads and writes.
+///
+public struct RWStructuredBuffer<T> {}
+
+/// The type of the buffers of elements of the type `T` that a program reads.
+///
+public struct StructuredBuffer<T> {}
+
 //
-// The names that the legacy language gives to the scalar types above
+// The names that the legacy language gives to the types above
 //
 
 public typealias bool = Bool;
 public typealias int = Int;
+public typealias uint = UInt;
 public typealias float = Float;
+
+public typealias bool2 = Vector<Bool, 2>;
+public typealias bool3 = Vector<Bool, 3>;
+public typealias bool4 = Vector<Bool, 4>;
+public typealias int2 = Vector<Int, 2>;
+public typealias int3 = Vector<Int, 3>;
+public typealias int4 = Vector<Int, 4>;
+public typealias uint2 = Vector<UInt, 2>;
+public typealias uint3 = Vector<UInt, 3>;
+public typealias uint4 = Vector<UInt, 4>;
+public typealias float2 = Vector<Float, 2>;
+public typealias float3 = Vector<Float, 3>;
+public typealias float4 = Vector<Float, 4>;
 
 //
 // The arithmetic operators
@@ -60,8 +120,8 @@ public typealias float = Float;
 //   `findKnownOperationOfFunction` lists. The front end evaluates no call of a function
 //   whose attribute states another name.
 //
-// The operators of `Float` have no attribute: no generic parameter takes a `Float` yet,
-// so the front end evaluates no call of one.
+// The operators of `UInt` and of `Float` have no attribute: no generic parameter takes
+// a value of either type yet, so the front end evaluates no call of one.
 //
 
 [KnownSemantics("add")]
@@ -76,6 +136,12 @@ public func /(left: Int, right: Int) -> Int;
 public func %(left: Int, right: Int) -> Int;
 [KnownSemantics("negate")]
 public prefix func -(value: Int) -> Int;
+
+public func +(left: UInt, right: UInt) -> UInt;
+public func -(left: UInt, right: UInt) -> UInt;
+public func *(left: UInt, right: UInt) -> UInt;
+public func /(left: UInt, right: UInt) -> UInt;
+public func %(left: UInt, right: UInt) -> UInt;
 
 public func +(left: Float, right: Float) -> Float;
 public func -(left: Float, right: Float) -> Float;
@@ -96,6 +162,13 @@ public func < (left: Int, right: Int) -> Bool;
 public func <=(left: Int, right: Int) -> Bool;
 public func >(left: Int, right: Int) -> Bool;
 public func >=(left: Int, right: Int) -> Bool;
+
+public func ==(left: UInt, right: UInt) -> Bool;
+public func !=(left: UInt, right: UInt) -> Bool;
+public func < (left: UInt, right: UInt) -> Bool;
+public func <=(left: UInt, right: UInt) -> Bool;
+public func >(left: UInt, right: UInt) -> Bool;
+public func >=(left: UInt, right: UInt) -> Bool;
 
 public func ==(left: Float, right: Float) -> Bool;
 public func !=(left: Float, right: Float) -> Bool;
@@ -118,6 +191,12 @@ public func -=(left: inout Int, right: Int);
 public func *=(left: inout Int, right: Int);
 public func /=(left: inout Int, right: Int);
 public func %=(left: inout Int, right: Int);
+
+public func +=(left: inout UInt, right: UInt);
+public func -=(left: inout UInt, right: UInt);
+public func *=(left: inout UInt, right: UInt);
+public func /=(left: inout UInt, right: UInt);
+public func %=(left: inout UInt, right: UInt);
 
 public func +=(left: inout Float, right: Float);
 public func -=(left: inout Float, right: Float);

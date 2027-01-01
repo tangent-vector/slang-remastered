@@ -11,8 +11,10 @@ let  %18	: _	= interface_req_entry(%Shapex5FUnit, associated_type)
 let  %19	: _	= interface_req_entry(%Shapex5Farea, Func(%16, this_type(%Shape)))
 [nameHint("Shape")]
 let  %Shape	: Type	= interface(%18, %19)
+[export("_SR05Shape4Unit")]
 [nameHint("Shape.Unit")]
 let  %Shapex5FUnit	: _	= key
+[export("_SR05Shape4area")]
 [nameHint("Shape.area")]
 let  %Shapex5Farea	: _	= key
 let  %15	: witness_table_t(%Solid)	= thisTypeWitness
@@ -20,13 +22,16 @@ let  %20	: _	= interface_req_entry(%3, witness_table_t(%Shape))
 let  %21	: _	= interface_req_entry(%Solidx5Fvolume, Func(%13, this_type(%Solid)))
 [nameHint("Solid")]
 let  %Solid	: Type	= interface(%20, %21)
+[export("_SR05Solid0")]
 let  %3	: _	= key
+[export("_SR05Solid6volume")]
 [nameHint("Solid.volume")]
 let  %Solidx5Fvolume	: _	= key
 let  %22	: witness_table_t(%Named)	= thisTypeWitness
 let  %23	: _	= interface_req_entry(%Namedx5Fid, Func(Int, this_type(%Named)))
 [nameHint("Named")]
 let  %Named	: Type	= interface(%23)
+[export("_SR05Named2id")]
 [nameHint("Named.id")]
 let  %Namedx5Fid	: _	= key
 let  %24	: witness_table_t(%NamedSolid)	= thisTypeWitness
@@ -34,7 +39,9 @@ let  %25	: _	= interface_req_entry(%12, witness_table_t(%Solid))
 let  %26	: _	= interface_req_entry(%27, witness_table_t(%Named))
 [nameHint("NamedSolid")]
 let  %NamedSolid	: Type	= interface(%25, %26)
+[export("_SR010NamedSolid0")]
 let  %12	: _	= key
+[export("_SR010NamedSolid0_1_")]
 let  %27	: _	= key
 [nameHint("Cube")]
 struct %Cube	: Type;
@@ -226,17 +233,20 @@ let  %53	: witness_table_t(%Origin)	= thisTypeWitness
 let  %54	: _	= interface_req_entry(%Originx5Forigin, Func(Int, this_type(%Origin)))
 [nameHint("Origin")]
 let  %Origin	: Type	= interface(%54)
+[export("_SR06Origin6origin")]
 [nameHint("Origin.origin")]
 let  %Originx5Forigin	: _	= key
 let  %55	: witness_table_t(%Left)	= thisTypeWitness
 let  %56	: _	= interface_req_entry(%10, witness_table_t(%Origin))
 [nameHint("Left")]
 let  %Left	: Type	= interface(%56)
+[export("_SR04Left0")]
 let  %10	: _	= key
 let  %57	: witness_table_t(%Right)	= thisTypeWitness
 let  %58	: _	= interface_req_entry(%59, witness_table_t(%Origin))
 [nameHint("Right")]
 let  %Right	: Type	= interface(%58)
+[export("_SR05Right0")]
 let  %59	: _	= key
 [nameHint("Both")]
 struct %Both	: Type;

@@ -48,8 +48,8 @@ The shim is compiled with the same options as the common objects, and its defini
 The shim's definitions of them provide their service:
 
 - `getFrontEndDesc()`, in `slang-remastered-shim-front-end-desc.cpp`, describes the remastered front end: its name is `remastered`, it reads the source files of a translation unit itself when it checks the translation unit, and it has no builtin modules.
-- `createBaseLanguageModuleInScope()`, in `slang-remastered-shim-base-language-module.cpp`, gives a global session a base-language module that declares the base types of the AST, such as `void` and `int`, and nothing else.
-  The common objects find a base type through its declaration when they build a type of the AST, as the shim does for the result type of an entry point.
+- `createBaseLanguageModuleInScope()`, in `slang-remastered-shim-base-language-module.cpp`, gives a global session a base-language module that declares the base types of the AST, such as `void` and `int`, and the generic types of the AST that the shim describes a type of the remastered front end with: the array, the vector and the two structured buffers.
+  The common objects find such a type through its declaration when they build a type of the AST, as the shim does for the result type of an entry point and for the type of a parameter.
 
 The common objects read two properties of the description before they call a function that works only for some front ends:
 
@@ -65,32 +65,52 @@ The two properties do not keep a program that calls the library away from every 
 
 | Function                                               | What the shim's definition does                                                                                                                                                                                         |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `checkTranslationUnit()`                               | Runs `checkModule` of the remastered front end on the source files of the translation unit, and declares the entry points of the module in the AST.                                                                     |
+| `checkTranslationUnit()`                               | Runs `checkModule` of the remastered front end on the source files of the translation unit, and declares the program parameters and the entry points of the module in the AST.                                          |
 | `generateIRForTranslationUnit()`                       | Runs `lowerModule` on the checked module, and then the per-module IR pipeline, which the legacy front end runs on its modules as well.                                                                                  |
 | `findAndValidateEntryPoint()`                          | Finds an entry point of a module by its name, among the declarations that `checkTranslationUnit()` added, and reconciles the stage that the request names with the stage that the entry point states.                   |
-| `validateEntryPoint()`                                 | Reports nothing, because `checkTranslationUnit()` declares only an entry point that needs no further validation.                                                                                                        |
+| `validateEntryPoint()`                                 | Reports nothing: `checkTranslationUnit()` declares only an entry point that it can describe, and the shim does not judge whether the stage of an entry point has the system value that a parameter names.               |
 | `createSpecializedGlobalComponentType()`               | Returns the unspecialized program of the global scope, reports a global specialization argument as not supported, and gives a request that names no entry point an entry for each entry point that the front end found. |
 | `createSpecializedGlobalAndEntryPointsComponentType()` | Composes the program of the global scope with the entry points, as they are, and reports a specialization argument for an entry point as not supported.                                                                 |
 | `TargetProgram::createIRModuleForLayout()`             | Builds the IR module that holds the layout of a program, with `lowerProgramLayoutToIR()` of the common objects, and gives that function an import of the mangled name of each declaration that the layout names.        |
 
 The program layer reads the declarations of a module from the AST, which the remastered front end does not produce.
 `checkTranslationUnit()` therefore adds to the module declaration a declaration of the AST for each declaration of the module that the program layer has to see.
-At present those declarations are the entry points.
-Each entry point becomes a function declaration with no parameters and the result type `void`.
-The declaration carries the stage that the `[shader(...)]` attribute of the entry point names and, when the entry point has a `[numthreads(...)]` attribute, its thread group size.
-A compute entry point without a `[numthreads(...)]` attribute gets no thread group size from the shim, and the back end then gives it one thread along each axis.
+Those declarations are the program parameters and the entry points:
 
-The shim declares no function for an entry point that it cannot describe in that way.
-It reports four kinds of entry point as not supported yet:
+- Each program parameter becomes a variable declaration of module scope, which the program layer takes as a shader parameter of the module.
+- Each entry point becomes a function declaration with the result type `void`, and with a parameter declaration for each parameter of the entry point.
+
+The declaration of an entry point carries the stage that the `[shader(...)]` attribute of the entry point names and, when the entry point has a `[numthreads(...)]` attribute, its thread group size.
+A compute entry point without a `[numthreads(...)]` attribute gets no thread group size from the shim, and the back end then gives it one thread along each axis.
+The declaration of a parameter carries what the program layer reads from a parameter of the legacy language: the modifier `uniform` for a parameter with the rate modifier `@Uniform`, and a semantic for a parameter with the attribute `[SystemValue(...)]`.
+The name of the semantic is `SV_`, then the name of the system value, and then the index when the attribute states one.
+
+The program layer lays out a parameter by its type, so each of those declarations has a type of the AST.
+`tryGetASTTypeOfType()` gives the type of the AST that describes a type of the remastered front end, and the shim can describe the following types:
+
+- A scalar [core type](../front-end/hir/hir.md#core-types)
+- An array type or a vector type whose element count is a constant, and whose element type the shim can describe; the element type of a vector type must be a scalar core type
+- A buffer type whose element type the shim can describe
+- A struct of module scope of the module, without generic parameters, when the shim can describe the type of each of its fields
+
+For such a struct, the shim adds a struct declaration to the module declaration, with a variable declaration for each field.
+
+The shim reports a program parameter whose type it cannot describe as not supported yet, and then describes nothing more of the module.
+It declares no function for an entry point that it cannot describe, and reports these kinds of entry point as not supported yet:
 
 - An entry point that has no `[shader(...)]` attribute
 - An entry point of the geometry stage or of the mesh stage
-- An entry point that has parameters
 - An entry point that has generic parameters
+- An entry point with a parameter of another passing mode than `in`
+- An entry point with a parameter whose type the shim cannot describe
+- A compute entry point with a parameter that has neither the rate modifier `@Uniform` nor the attribute `[SystemValue(...)]`
+
+The compute stage has no varying input, so such a parameter of a compute entry point could be nothing but a uniform parameter, which the legacy language makes of it.
+The remastered language states no such rule, so the shim reports the parameter.
 
 Two more kinds of entry point get no declaration, and each has a diagnostic of its own.
 The shim reports a `[shader(...)]` attribute that names no stage with the `unknown-stage-name` diagnostic.
-`readStageAttributes()` of the remastered front end reports a `[shader(...)]` or `[numthreads(...)]` attribute whose arguments it cannot read, and the shim reports nothing more about such an entry point.
+The functions of the remastered front end that read the attributes of an entry point and of its parameters report an attribute whose arguments they cannot read, and the shim reports nothing more about such an entry point.
 
 `checkTranslationUnit()` also reports a literate source file as not supported yet, because the remastered front end does not extract the code from such a file.
 
@@ -110,6 +130,10 @@ The record holds what lowering puts in the decorations of the IR function of the
 IR linking finds the function of an entry point by the exported name.
 Lowering exports no function for an entry point that has no record, so a request that names one entry point of a module cannot link another.
 
+`generateIRForTranslationUnit()` also gives lowering a record for each program parameter, and for each field of a struct that the shim described.
+The record holds the name under which the IR exports the global parameter, or the key of the field: the mangled name of the variable declaration that stands for the parameter or for the field in the AST.
+The IR module of the layout imports the same name for the instruction that carries the layout of the declaration, so IR linking gives that layout to the instruction that lowering made.
+
 ## Stubs
 
 `slang-remastered-shim-stubs.cpp` contains every stub, in the groups below.
@@ -127,7 +151,7 @@ The functions include the following kinds:
 
 - Functions that inspect or build parts of the AST, such as declarations, types, witnesses, modifiers, scopes, and lookup results
 - Functions that register builtin declarations
-- Functions that describe a checked program to a user, such as `getReflectionName()`
+- Functions that find the location at which a diagnostic reports a declaration, such as `_getTypeNestingDiagnosticPosForDecl()`
 
 A stub of this group is removed by moving the definition of its function into the common objects.
 When a helper of the definition calls the checker, the remastered library does not link once the definition has moved, because the helper has no definition.

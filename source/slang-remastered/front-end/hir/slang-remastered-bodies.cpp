@@ -513,6 +513,12 @@ private:
         case BodyNodeClass::Element:
             return verifyElement(node);
 
+        case BodyNodeClass::BufferElement:
+            return verifyBufferElement(node);
+
+        case BodyNodeClass::Swizzle:
+            return verifySwizzle(node);
+
         case BodyNodeClass::MakeTuple:
             if (!verifyChildren(
                     node,
@@ -821,9 +827,10 @@ private:
     ///
     /// The function does not check two things that `hir.md` asks of the node, because
     /// a body node does not say which module is the core module: that the struct of
-    /// the array type is the struct `Array` of that module, and that the index has
-    /// the type `Int` of that module. It checks that the type of the array has the
-    /// form of an array type.
+    /// the array type is the struct `Array` or the struct `Vector` of that module, and
+    /// that the index has the type `Int` or the type `UInt` of that module. It checks
+    /// that the type of the array has the form of an array type, which a vector type
+    /// has as well.
     ///
     bool verifyElement(const BodyNode* node)
     {
@@ -845,6 +852,71 @@ private:
             return fail(node, "has an array whose type is no array type");
         if (node->type != getElementTypeOfArrayType(array->type))
             return fail(node, "has a type that is not the type of the elements of its array");
+        return true;
+    }
+
+    /// Verify the parts of `node`, a `BufferElement`: a buffer and an index, each a
+    /// value.
+    ///
+    /// As `verifyElement` does, the function checks the form of the type of the buffer,
+    /// and not which struct of the core module it refers to, so it does not check
+    /// either that the node is a place exactly when the program can write the buffer.
+    ///
+    bool verifyBufferElement(const BodyNode* node)
+    {
+        if (!verifyChildren(node, {.minCount = 2, .maxCount = 2, .exprCount = 2}))
+            return false;
+        const BodyNode* buffer = node->children[0];
+        const BodyNode* index = node->children[1];
+        if (buffer->isPlace)
+            return fail(node, "has a place where it needs the value of a buffer");
+        if (index->isPlace)
+            return fail(node, "has a place where it needs the value of an index");
+        if (!hasFormOfBufferType(buffer->type))
+            return fail(node, "has a buffer whose type is no buffer type");
+        if (node->type != getElementTypeOfBufferType(buffer->type))
+            return fail(node, "has a type that is not the type of the elements of its buffer");
+        return true;
+    }
+
+    /// Verify the parts of `node`, a `Swizzle`: a vector, which is a value, and then a
+    /// constant for each element of the vector that the node names.
+    ///
+    /// As `verifyElement` does, the function checks the forms of the two vector types,
+    /// and not which struct of the core module they refer to.
+    ///
+    bool verifySwizzle(const BodyNode* node)
+    {
+        if (!verifyChildren(
+                node,
+                {.minCount = 3, .maxCount = kNoMaxCount, .exprCount = kEveryChildIsExpr}))
+            return false;
+        if (node->isPlace)
+            return fail(node, "is a place");
+        const BodyNode* vector = node->children[0];
+        if (vector->isPlace)
+            return fail(node, "has a place where it needs the value of a vector");
+        if (!hasFormOfArrayType(vector->type) || !hasFormOfArrayType(node->type))
+            return fail(node, "has a vector, or a type, whose type is no vector type");
+        if (getElementTypeOfArrayType(node->type) != getElementTypeOfArrayType(vector->type))
+            return fail(node, "has a type with another element type than its vector");
+
+        // The node names one element of its vector for each element of its own type.
+        //
+        const Index countOfNamedElements = node->children.getCount() - 1;
+        const Value* elementCount = getElementCountOfArrayType(node->type);
+        if (!isValueOfClass(elementCount, ValueClass::IntValue))
+            return fail(node, "has a type whose element count is no constant");
+        if (getIntegerOfIntValue(elementCount) != countOfNamedElements)
+            return fail(node, "names another number of elements than its type has");
+        for (Index i = 1; i < node->children.getCount(); i++)
+        {
+            const BodyNode* position = node->children[i];
+            const bool isIntegerConstant =
+                isConstantExpr(position) && isValueOfClass(position->value, ValueClass::IntValue);
+            if (!isIntegerConstant)
+                return fail(node, "names an element by something other than a constant integer");
+        }
         return true;
     }
 

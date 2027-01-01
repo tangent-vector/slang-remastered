@@ -3,9 +3,11 @@ let  %2	: _	= interface_req_entry(%Shapex5Farea, Func(Int, this_type(%Shape), In
 let  %3	: _	= interface_req_entry(%Shapex5Fsides, Func(Int))
 [nameHint("Shape")]
 let  %Shape	: Type	= interface(%2, %3)
+[export("_SR10interfaces5Shape4area")]
 [nameHint("Shape.area")]
 let  %Shapex5Farea	: _	= key
 [StaticRequirementDecoration]
+[export("_SR10interfaces5Shape5sides")]
 [nameHint("Shape.sides")]
 let  %Shapex5Fsides	: _	= key
 [nameHint("Square.side")]
@@ -230,6 +232,7 @@ let  %65	: witness_table_t(%Node)	= thisTypeWitness
 let  %66	: _	= interface_req_entry(%Nodex5Fattach, Func(Int, this_type(%Node), specialize(%Branch, %Leaf, %67)))
 [nameHint("Node")]
 let  %Node	: Type	= interface(%66)
+[export("_SR10interfaces4Node6attach")]
 [nameHint("Node.attach")]
 let  %Nodex5Fattach	: _	= key
 [nameHint("Branch.child")]

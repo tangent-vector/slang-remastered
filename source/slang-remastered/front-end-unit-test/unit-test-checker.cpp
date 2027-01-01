@@ -1,8 +1,10 @@
 // unit-test-checker.cpp
 //
 // This file tests the check of a module of the remastered front end, through
-// `checkModule`, and the reading of the stage attributes of an entry point of a checked
-// module, through `readStageAttributes`. The tests of the check cover these parts:
+// `checkModule`, and the reading of what the declaration of an entry point of a checked
+// module says about its stage, through `readStageAttributes`,
+// `readSystemValueAttribute` and `hasUniformRate`. The tests of the check cover these
+// parts:
 //
 // - The analysis `Signature`, and the checking of a type term
 // - The analyses `Body` and `Initializer`, with the checking of expressions and
@@ -71,6 +73,7 @@
 // | 31441 | Chain of extension applications that is too long               |
 // | 31442 | Generic argument whose value is not known at link time         |
 // | 31443 | Extension application that needs too many further applications |
+// | 31444 | Member name that names no elements of a vector                 |
 // | 38021 | Type argument that does not conform to the interface of a constraint |
 // | 38100 | Requirement that a struct has no member with the name of       |
 // | 38105 | Member that does not satisfy the requirement with its name     |
@@ -315,6 +318,73 @@ String renderStageAttributesOfMain(UnownedStringSlice text)
         }
     }
 
+    builder << " ids:" << getDiagnosticIDs(checked.sink);
+    return builder.produceString();
+}
+
+/// Render what `readSystemValueAttribute` and `hasUniformRate` read from the first
+/// parameter of the entry point with the name `main` of the module whose one source
+/// unit has the text `text`, and what the first function reports.
+///
+/// The rendering has four parts, with a space between two of them:
+///
+/// - `value:` and the name of the system value, `value:?` for an attribute
+///   `[SystemValue(...)]` whose arguments the function could not read, or `value:-` for
+///   a parameter without the attribute
+/// - `index:` and the index that the attribute states, or `index:-` when it states none
+/// - `uniform:yes` for a parameter with the rate modifier `@Uniform`, and `uniform:no`
+///   for any other
+/// - `ids:` and the diagnostic IDs of what `readSystemValueAttribute` reported, in the
+///   form of `getDiagnosticIDs`
+///
+/// The rendering is a message in capital letters instead when the check of the module
+/// reports a diagnostic, or when the module has no entry point with the name `main`
+/// that has a parameter.
+///
+String renderFirstParameterOfMain(UnownedStringSlice text)
+{
+    CheckedText checked(text);
+    const String problem = checked.findProblem();
+    if (problem.getLength() != 0)
+        return problem;
+
+    // The sink must hold nothing before the call, so that the IDs that we render are
+    // those of `readSystemValueAttribute` alone.
+    //
+    const String diagnosticIDsOfCheck = getDiagnosticIDs(checked.sink);
+    if (diagnosticIDsOfCheck.getLength() != 0)
+        return String("CHECK REPORTED: ") + diagnosticIDsOfCheck;
+
+    const ConstArrayView<const DeclBinding*> bindings = findBindingsWithName(
+        *checked.module.binding->content->memberScope,
+        UnownedStringSlice("main"));
+    if (bindings.getCount() != 1)
+        return "NO DECLARATION main";
+    const DeclContent* content = getLeafContent(bindings[0]);
+    if (content->contentClass != DeclContentClass::EntryPoint)
+        return "main IS NO ENTRY POINT";
+    if (content->parameterScope->bindings.getCount() == 0)
+        return "main HAS NO PARAMETER";
+    const DeclBinding* parameter = content->parameterScope->bindings[0];
+
+    const SystemValueAttribute attribute = readSystemValueAttribute(parameter, &checked.sink);
+
+    StringBuilder builder;
+    builder << "value:";
+    if (!attribute.hasAttribute)
+        builder << "-";
+    else if (attribute.name.getLength() == 0)
+        builder << "?";
+    else
+        builder << attribute.name;
+
+    builder << " index:";
+    if (attribute.hasIndex)
+        builder << attribute.index;
+    else
+        builder << "-";
+
+    builder << " uniform:" << (hasUniformRate(parameter) ? "yes" : "no");
     builder << " ids:" << getDiagnosticIDs(checked.sink);
     return builder.produceString();
 }
@@ -660,6 +730,116 @@ SLANG_UNIT_TEST(tupleTermsAreTypesOnlyWhereTypeIsExpected, NoRenderApi)
         getDiagnosticIDsOfModule,
         "func f() { let a = (Int) -> Float; }",
         "31435");
+}
+
+// The test `vectorsAndBuffersHaveElements` checks the elements of a vector that a
+// subscript or a member name names, and the elements of a buffer that a subscript
+// names.
+//
+SLANG_UNIT_TEST(vectorsAndBuffersHaveElements, NoRenderApi)
+{
+    // One letter names one element of a vector, which is an `Element` with a constant
+    // index, and a place when the vector is one. The letters of `rgba` name the same
+    // elements as those of `xyzw`.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(v: float3) { var w = v; let a = v.x; let b = v.b; w.y = 1.0; }",
+        "(BlockStmt (LocalVar w:Vector<Float, 3> (Read v)) "
+        "(LocalLet a:Float (Read (Element v 0))) "
+        "(LocalLet b:Float (Read (Element v 2))) "
+        "(Write (Element w 1) 1))");
+
+    // Two to four letters name a vector of those elements, which is a `Swizzle` of the
+    // value of the vector, and no place.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(v: float3) { let a = v.zyx; let b = v.rg; let c = v.xxyy; }",
+        "(BlockStmt (LocalLet a:Vector<Float, 3> (Swizzle (Read v) 2 1 0)) "
+        "(LocalLet b:Vector<Float, 2> (Swizzle (Read v) 0 1)) "
+        "(LocalLet c:Vector<Float, 4> (Swizzle (Read v) 0 0 1 1)))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(v: float3) { var w = v; w.zyx = v; }",
+        "30011");
+
+    // A name with letters of both sets, with a letter of an element that the vector
+    // lacks, with more than four letters, or with another letter names no elements.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(v: float3) { let a = v.xr; }", "31444");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(v: float3) { let a = v.w; }", "31444");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(v: float3) { let a = v.xyzxy; }",
+        "31444");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(v: float3) { let a = v.q; }", "31444");
+
+    // A subscript names an element of a vector as it names one of an array, and its
+    // index has the type `Int` or the type `UInt`.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(v: int4, i: uint, k: int) { var w = v; let a = v[i]; w[k] = 2; }",
+        "(BlockStmt (LocalVar w:Vector<Int, 4> (Read v)) "
+        "(LocalLet a:Int (Read (Element v (Read i)))) "
+        "(Write (Element w (Read k)) 2))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(v: float3) { let a = v[1.0]; }",
+        "30019");
+
+    // A subscript names an element of a buffer, which is a `BufferElement`. The element
+    // of an `RWStructuredBuffer` is a place, and the element of a `StructuredBuffer` is
+    // a value.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "param rw : RWStructuredBuffer<float>; param ro : StructuredBuffer<int>; "
+        "func f(i: uint, k: int) { let a = rw[i]; let b = ro[k]; rw[k] = 3.0; }",
+        "(BlockStmt (LocalLet a:Float (Read (BufferElement (Read rw) (Read i)))) "
+        "(LocalLet b:Int (BufferElement (Read ro) (Read k))) "
+        "(Write (BufferElement (Read rw) (Read k)) 3))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "param ro : StructuredBuffer<int>; func f(k: int) { ro[k] = 1; }",
+        "30011");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "param rw : RWStructuredBuffer<float>; func f() { let a = rw[true]; }",
+        "30019");
+}
+
+// The test `scalarTypesConvertThroughConstructors` checks the type `UInt`, and the
+// constructors of the scalar types that convert a value of another scalar type.
+//
+SLANG_UNIT_TEST(scalarTypesConvertThroughConstructors, NoRenderApi)
+{
+    // An integer literal takes the type `UInt` where that is the type that is expected,
+    // and the operators of `UInt` take two values of that type.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(i: uint) { let u : uint = 7; let q = i + 1; let r = i < 3; }",
+        "(BlockStmt (LocalLet u:UInt 7) (LocalLet q:UInt (Call + (Read i) 1)) "
+        "(LocalLet r:Bool (Call < (Read i) 3)))");
+
+    // Each of `Int`, `UInt` and `Float` has a constructor from a value of each of the
+    // three types.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(i: uint, k: int) { let n = int(i); let m = float(k); let p = uint(2.5); }",
+        "(BlockStmt (LocalLet n:Int (Call Int.<Constructor> (Read i))) "
+        "(LocalLet m:Float (Call Float.<Constructor> (Read k))) "
+        "(LocalLet p:UInt (Call UInt.<Constructor> 2.5)))");
+
+    // The checker converts no value without such a call.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(i: uint) { let k : int = i; }",
+        "30019");
 }
 
 // The test `tuplesAmongArgumentsTakeElementTypesOfParameters` checks that an argument
@@ -6271,8 +6451,9 @@ SLANG_UNIT_TEST(stageAttributesAreReadFromEntryPoint, NoRenderApi)
         "[shader(compute)] [shader(\"fragment\")] entry_point main() {}",
         "shader:? numthreads:- ids:31431 31431");
 
-    // The arguments of `[numthreads(...)]` are three integer literals without a suffix,
-    // each with a value from 1 to 2147483647.
+    // The arguments of `[numthreads(...)]` are one to three integer literals without a
+    // suffix, each with a value from 1 to 2147483647. A thread group has one thread
+    // along an axis for which the attribute has no argument.
     //
     SLANG_CHECK_RENDERING(
         renderStageAttributesOfMain,
@@ -6281,6 +6462,14 @@ SLANG_UNIT_TEST(stageAttributesAreReadFromEntryPoint, NoRenderApi)
     SLANG_CHECK_RENDERING(
         renderStageAttributesOfMain,
         "[numthreads(4, 2)] entry_point main() {}",
+        "shader:- numthreads:4,2,1 ids:");
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[numthreads(4)] entry_point main() {}",
+        "shader:- numthreads:4,1,1 ids:");
+    SLANG_CHECK_RENDERING(
+        renderStageAttributesOfMain,
+        "[numthreads()] entry_point main() {}",
         "shader:- numthreads:- ids:31431");
     SLANG_CHECK_RENDERING(
         renderStageAttributesOfMain,
@@ -6309,4 +6498,80 @@ SLANG_UNIT_TEST(stageAttributesAreReadFromEntryPoint, NoRenderApi)
         renderStageAttributesOfMain,
         "[numthreads(4, 2, 1)] [numthreads(8, 8, 8)] entry_point main() {}",
         "shader:- numthreads:4,2,1 ids:31431");
+}
+
+// The test `systemValueAndUniformRateAreReadFromParameter` checks what
+// `readSystemValueAttribute` reads from the attribute `[SystemValue(...)]` of a
+// parameter of an entry point, and what `hasUniformRate` says about the parameter. It
+// also checks that the first function reports an attribute whose arguments it cannot
+// read, and each further attribute, as not supported yet.
+//
+SLANG_UNIT_TEST(systemValueAndUniformRateAreReadFromParameter, NoRenderApi)
+{
+    // A parameter can have the attribute, the rate modifier, both, or neither.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFirstParameterOfMain,
+        "entry_point main(p : Int) {}",
+        "value:- index:- uniform:no ids:");
+    SLANG_CHECK_RENDERING(
+        renderFirstParameterOfMain,
+        "entry_point main([SystemValue(\"DispatchThreadID\")] p : Int) {}",
+        "value:DispatchThreadID index:- uniform:no ids:");
+    SLANG_CHECK_RENDERING(
+        renderFirstParameterOfMain,
+        "entry_point main(@Uniform p : Int) {}",
+        "value:- index:- uniform:yes ids:");
+    SLANG_CHECK_RENDERING(
+        renderFirstParameterOfMain,
+        "entry_point main([SystemValue(\"Target\", 2)] @Uniform p : Int) {}",
+        "value:Target index:2 uniform:yes ids:");
+
+    // The function does not judge whether a pipeline has a system value of the name,
+    // and an index can be zero.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFirstParameterOfMain,
+        "entry_point main([SystemValue(\"NoSuchValue\", 0)] p : Int) {}",
+        "value:NoSuchValue index:0 uniform:no ids:");
+
+    // The arguments are a string literal that is not empty and has no escape, and after
+    // it at most one integer literal without a suffix, from 0 to 2147483647.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFirstParameterOfMain,
+        "entry_point main([SystemValue] p : Int) {}",
+        "value:? index:- uniform:no ids:31431");
+    SLANG_CHECK_RENDERING(
+        renderFirstParameterOfMain,
+        "entry_point main([SystemValue(Target)] p : Int) {}",
+        "value:? index:- uniform:no ids:31431");
+    SLANG_CHECK_RENDERING(
+        renderFirstParameterOfMain,
+        "entry_point main([SystemValue(\"\")] p : Int) {}",
+        "value:? index:- uniform:no ids:31431");
+    SLANG_CHECK_RENDERING(
+        renderFirstParameterOfMain,
+        "entry_point main([SystemValue(\"Tar\\nget\")] p : Int) {}",
+        "value:? index:- uniform:no ids:31431");
+    SLANG_CHECK_RENDERING(
+        renderFirstParameterOfMain,
+        "entry_point main([SystemValue(\"Target\", 1u)] p : Int) {}",
+        "value:? index:- uniform:no ids:31431");
+    SLANG_CHECK_RENDERING(
+        renderFirstParameterOfMain,
+        "entry_point main([SystemValue(\"Target\", 2147483648)] p : Int) {}",
+        "value:? index:- uniform:no ids:31431");
+    SLANG_CHECK_RENDERING(
+        renderFirstParameterOfMain,
+        "entry_point main([SystemValue(\"Target\", 1, 2)] p : Int) {}",
+        "value:? index:- uniform:no ids:31431");
+
+    // The first attribute is the one that counts, and each further one has a report of
+    // its own.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFirstParameterOfMain,
+        "entry_point main([SystemValue(\"A\")] [SystemValue(\"B\")] p : Int) {}",
+        "value:A index:- uniform:no ids:31431");
 }

@@ -65,6 +65,26 @@ struct EntryPointDecorations
     int32_t threadGroupSize[kThreadGroupAxisCount] = {0, 0, 0};
 };
 
+/// The name under which a module exports the IR instruction of a declaration whose
+/// layout a program states: the IR global parameter of a program parameter, or the IR
+/// key of a field of a struct.
+///
+/// IR linking joins the instruction with the layout of the declaration by that name.
+/// Lowering gives the instruction an export decoration when its caller passes such a
+/// record for the declaration.
+///
+struct ExportOfDeclaration
+{
+    /// The binding of the declaration: a program parameter of module scope, or a field
+    /// of a struct.
+    ///
+    const DeclBinding* binding = nullptr;
+
+    /// The name that the export decoration states. It is not empty.
+    ///
+    String exportedName;
+};
+
 /// Lower the module `module` to IR.
 ///
 /// The function adds to `irModule` the instructions of each declaration of the module
@@ -80,16 +100,25 @@ struct EntryPointDecorations
 /// decoration with its `threadGroupSize`. An entry point without a record is lowered as
 /// a function that the module does not export.
 ///
+/// For each record of `exportsOfDeclarations`, the function gives the IR instruction of
+/// the declaration of the record's `binding` an export decoration with the record's
+/// `exportedName`. A program parameter or a field without a record is lowered as an
+/// instruction that the module does not export.
+///
 /// `module` must be a module that `checkModule` checked in `compileScope`, and neither
 /// that check nor the check of the core module may have reported an error. `irModule`
 /// must not be null. The `binding` of each record of `decorationsOfEntryPoints` must be
 /// the binding of an entry point of module scope of `module` that has no generic
-/// parameter, and no two records may have the same `binding`.
+/// parameter, and no two records may have the same `binding`. The `binding` of each
+/// record of `exportsOfDeclarations` must be the binding of a program parameter of
+/// module scope of `module`, or of a field of a struct of `module`, and no two records
+/// may have the same `binding`.
 ///
 void lowerModule(
     const CompileScope& compileScope,
     const CheckedModule& module,
     ConstArrayView<EntryPointDecorations> decorationsOfEntryPoints,
+    ConstArrayView<ExportOfDeclaration> exportsOfDeclarations,
     Slang::IRModule* irModule,
     DiagnosticSink* sink);
 

@@ -2,6 +2,7 @@
 #include "slang-remastered/lowering/slang-remastered-lowering.h"
 
 #include "slang-remastered/front-end/checker/slang-remastered-checker.h"
+#include "slang-remastered/front-end/hir/slang-remastered-core-types.h"
 #include "slang-remastered/front-end/slang-remastered-diagnostics.h"
 #include "slang/ir/slang-ir-insts.h"
 
@@ -306,10 +307,12 @@ public:
     Lowerer(
         const CompileScope& compileScope,
         ConstArrayView<EntryPointDecorations> decorationsOfEntryPoints,
+        ConstArrayView<ExportOfDeclaration> exportsOfDeclarations,
         IRModule* irModule,
         DiagnosticSink* sink)
         : m_compileScope(compileScope)
         , m_decorationsOfEntryPoints(decorationsOfEntryPoints)
+        , m_exportsOfDeclarations(exportsOfDeclarations)
         , m_irModule(irModule)
         , m_sink(sink)
         , m_builder(irModule)
@@ -429,6 +432,12 @@ private:
             getCompileTimeConstant(binding);
             return;
 
+        case DeclContentClass::ProgramParam:
+            if (canNameGenericParams(binding))
+                break;
+            getProgramParam(binding);
+            return;
+
         // Lowering creates the instructions of a field when it creates the struct type
         // that holds the field, and a type alias has none: every use of an alias is
         // already the type that it names. A case of an enum has none either: a use
@@ -459,7 +468,7 @@ private:
         IRInst* type = nullptr;
         if (isDeclarationOfCoreModule(binding))
         {
-            type = getBasicTypeOfCoreModule(binding);
+            type = getTypeOfScalarCoreType(getCoreTypeOfDeclaration(binding));
         }
         else if (contentClass == DeclContentClass::Struct)
         {
@@ -1371,40 +1380,99 @@ private:
         return binding->scope == coreModule->content->memberScope;
     }
 
-    /// Is the declaration of `binding` the struct `Array` of the core module, whose
-    /// references are the array types?
+    /// Is the declaration of `binding` a constructor that a struct of the core module
+    /// declares?
     ///
-    bool isArrayStructOfCoreModule(const DeclBinding* binding) const
+    bool isConstructorOfCoreType(const DeclBinding* binding) const
     {
-        if (!isDeclarationOfCoreModule(binding))
+        if (getLeafContent(binding)->contentClass != DeclContentClass::Constructor)
             return false;
-        return binding->name == UnownedStringSlice("Array");
+        const DeclBinding* container = getBindingOfContainer(binding);
+        return container && isDeclarationOfCoreModule(container);
     }
 
-    /// Is `type` an array type: the struct `Array` of the core module at its generic
-    /// arguments?
+    /// Get the core type that the declaration of `binding` declares, which must be a
+    /// struct of the core module.
     ///
-    bool isArrayType(const Value* type) const
+    CoreType getCoreTypeOfDeclaration(const DeclBinding* binding) const
     {
-        if (type->valueClass != ValueClass::SpecializedValue)
-            return false;
-        return isArrayStructOfCoreModule(getBindingOfPath(type));
+        CoreType coreType = CoreType::Count;
+        const bool isCoreType =
+            tryGetCoreTypeOfDeclaration(m_compileScope.coreModule, binding, coreType);
+        SLANG_ASSERT(isCoreType);
+        SLANG_UNUSED(isCoreType);
+        return coreType;
     }
 
-    /// Get the basic type of the IR that the type of `binding`, a type of the core
-    /// module, stands for. The type must not be the struct `Array`, which stands for
-    /// no one type of the IR.
+    /// Get the basic type of the IR that the scalar core type `coreType` stands for.
     ///
-    IRType* getBasicTypeOfCoreModule(const DeclBinding* binding)
+    IRType* getTypeOfScalarCoreType(CoreType coreType)
     {
-        const UnownedStringSlice name = binding->name;
-        if (name == UnownedStringSlice("Int"))
-            return m_builder.getIntType();
-        if (name == UnownedStringSlice("Float"))
-            return m_builder.getFloatType();
-        if (name == UnownedStringSlice("Bool"))
+        switch (coreType)
+        {
+        case CoreType::Bool:
             return m_builder.getBoolType();
-        SLANG_UNREACHABLE("the core module declares a type that lowering has no IR type for");
+        case CoreType::Int:
+            return m_builder.getIntType();
+        case CoreType::UInt:
+            return m_builder.getUIntType();
+        case CoreType::Float:
+            return m_builder.getFloatType();
+        default:
+            break;
+        }
+        SLANG_UNREACHABLE("a core type that is no scalar core type");
+    }
+
+    /// Get the IR type of `type`, the generic core type `coreType` at generic
+    /// arguments, in code with the generic environment `genericEnvironment`.
+    ///
+    IRType* lowerTypeOfGenericCoreType(
+        const GenericEnvironment& genericEnvironment,
+        const Value* type,
+        CoreType coreType)
+    {
+        switch (coreType)
+        {
+        // The IR has types of its own for arrays and for vectors, each of which states
+        // the element type and the element count: the two generic arguments of the
+        // struct of the core module.
+        //
+        case CoreType::Array:
+        case CoreType::Vector:
+            {
+                IRType* elementType =
+                    lowerType(genericEnvironment, getElementTypeOfArrayType(type));
+                IRInst* elementCount =
+                    lowerCompileTimeValue(genericEnvironment, getElementCountOfArrayType(type));
+                if (coreType == CoreType::Vector)
+                    return m_builder.getVectorType(elementType, elementCount);
+                return m_builder.getArrayTypeBase(
+                    Slang::kIROp_ArrayType,
+                    elementType,
+                    elementCount);
+            }
+
+        // The IR type of a buffer states the element type, and then the rules by which
+        // the elements are laid out in the buffer. The language has no way to state
+        // such rules yet, so every buffer has the default ones.
+        //
+        case CoreType::RWStructuredBuffer:
+        case CoreType::StructuredBuffer:
+            {
+                IRInst* operands[] = {
+                    lowerType(genericEnvironment, getElementTypeOfBufferType(type)),
+                    m_builder.getType(Slang::kIROp_DefaultBufferLayoutType)};
+                const IROp op = coreType == CoreType::RWStructuredBuffer
+                                    ? Slang::kIROp_HLSLRWStructuredBufferType
+                                    : Slang::kIROp_HLSLStructuredBufferType;
+                return m_builder.getType(op, 2, operands);
+            }
+
+        default:
+            break;
+        }
+        SLANG_UNREACHABLE("a core type that is no generic core type");
     }
 
     /// Create the struct type of the struct of `binding`, with its fields, record the
@@ -1429,6 +1497,7 @@ private:
                 getSourceLocOfDeclaration(member));
             Slang::IRStructKey* key = m_builder.createStructKey();
             addNameHint(key, member);
+            addStatedExportDecoration(key, member);
             m_instsOfDeclarations.add(member, key);
         }
 
@@ -1683,6 +1752,15 @@ private:
         const IRBuilderSourceLocRAII sourceLocScope(&m_builder, getSourceLocOfDeclaration(binding));
         Slang::IRStructKey* key = m_builder.createStructKey();
         addNameHint(key, binding);
+
+        // IR linking finds the entries of a witness table that a program uses by the
+        // linkage names of the keys of their requirements, so each such key needs a
+        // linkage name that no other key has.
+        //
+        StringBuilder linkName;
+        appendLinkNameOfDeclaration(linkName, binding);
+        m_builder.addExportDecoration(key, linkName.getUnownedSlice());
+
         m_instsOfDeclarations.add(binding, key);
         return key;
     }
@@ -1894,8 +1972,31 @@ private:
             callable.func = func;
             callable.genericEnvironment = generics.environment;
             m_queuedCallables.add(callable);
+            return instOfCallable;
         }
+
+        // A callable of the core module has no body, because lowering has an operation
+        // of the IR for each call of it. A callable of a program without a body would
+        // be an IR function that no module defines, which the back end cannot generate
+        // code for.
+        //
+        if (!isDeclarationInCoreModule(binding))
+            reportNotSupported("a function without a body", getRangeToReport(binding));
         return instOfCallable;
+    }
+
+    /// Is the declaration of `binding` a declaration of the core module, at any depth:
+    /// a member of the core module, or a member of a declaration of the core module?
+    ///
+    bool isDeclarationInCoreModule(const DeclBinding* binding) const
+    {
+        for (const DeclBinding* declaration = binding; declaration;
+             declaration = getBindingOfContainer(declaration))
+        {
+            if (declaration == m_compileScope.coreModule)
+                return true;
+        }
+        return false;
     }
 
     /// Get the record of `m_decorationsOfEntryPoints` whose binding is `binding`, or
@@ -1976,6 +2077,43 @@ private:
             code.builder.emitReturn(lowerExpr(code, initialValue));
         }
         return globalVar;
+    }
+
+    /// Get the IR global parameter of the program parameter of `binding`.
+    ///
+    IRInst* getProgramParam(const DeclBinding* binding)
+    {
+        if (IRInst** found = m_instsOfDeclarations.tryGetValue(binding))
+            return *found;
+
+        const Value* typeOfParam = getFact(Analysis::Signature, binding).value;
+        const IRBuilderSourceLocRAII sourceLocScope(&m_builder, getSourceLocOfDeclaration(binding));
+        Slang::IRGlobalParam* globalParam =
+            m_builder.createGlobalParam(lowerType(m_emptyGenericEnvironment, typeOfParam));
+        addNameHint(globalParam, binding);
+
+        addStatedExportDecoration(globalParam, binding);
+        m_instsOfDeclarations.add(binding, globalParam);
+        return globalParam;
+    }
+
+    /// Give `inst`, the instruction of the declaration of `binding`, an export
+    /// decoration with the name that the caller of `lowerModule` stated for the
+    /// declaration, when it stated one.
+    ///
+    /// IR linking joins the instruction with the layout of the declaration by that
+    /// name.
+    ///
+    void addStatedExportDecoration(IRInst* inst, const DeclBinding* binding)
+    {
+        for (const ExportOfDeclaration& exportOfDeclaration : m_exportsOfDeclarations)
+        {
+            if (exportOfDeclaration.binding != binding)
+                continue;
+            SLANG_ASSERT(exportOfDeclaration.exportedName.getLength() != 0);
+            m_builder.addExportDecoration(inst, exportOfDeclaration.exportedName.getUnownedSlice());
+            return;
+        }
     }
 
     /// Get the instruction that a use of the compile-time constant of `binding` refers
@@ -2214,16 +2352,14 @@ private:
             contentClass == DeclContentClass::ConformingTypeParam)
             return static_cast<IRType*>(genericEnvironment.getValue(binding));
 
-        // The IR has a type of its own for arrays, which states the element type and
-        // the element count: the two generic arguments of the struct `Array` of the
-        // core module.
+        // A generic core type at generic arguments is a type that the IR has a class of
+        // its own for.
         //
-        if (isArrayType(path))
+        CoreType coreType = CoreType::Count;
+        if (tryGetCoreTypeOfType(m_compileScope.coreModule, path, coreType) &&
+            !isScalarCoreType(coreType))
         {
-            IRType* elementType = lowerType(genericEnvironment, getElementTypeOfArrayType(path));
-            IRInst* elementCount =
-                lowerCompileTimeValue(genericEnvironment, getElementCountOfArrayType(path));
-            return m_builder.getArrayTypeBase(Slang::kIROp_ArrayType, elementType, elementCount);
+            return lowerTypeOfGenericCoreType(genericEnvironment, path, coreType);
         }
 
         // Any other path refers to the type or to the interface that a declaration
@@ -3063,6 +3199,33 @@ private:
                 return builder.emitElementExtract(elementType, array, index);
             }
 
+        // A `BufferElement` that is no place is an element of a buffer that a program
+        // only reads, which the IR loads from the buffer.
+        //
+        case BodyNodeClass::BufferElement:
+            {
+                IRType* elementType = lowerType(code.genericEnvironment, node->type);
+                IRInst* operands[] = {lowerExpr(code, children[0]), lowerExpr(code, children[1])};
+                return builder
+                    .emitIntrinsicInst(elementType, Slang::kIROp_StructuredBufferLoad, 2, operands);
+            }
+
+        // A `Swizzle` names the elements of its vector by the constants that follow the
+        // vector.
+        //
+        case BodyNodeClass::Swizzle:
+            {
+                IRInst* vector = lowerExpr(code, children[0]);
+                List<uint32_t> positions;
+                for (Index i = 1; i < children.getCount(); i++)
+                    positions.add(uint32_t(getIntegerOfIntValue(children[i]->value)));
+                return builder.emitSwizzle(
+                    lowerType(code.genericEnvironment, node->type),
+                    vector,
+                    Slang::UInt(positions.getCount()),
+                    positions.getBuffer());
+            }
+
         case BodyNodeClass::MakeTuple:
             {
                 // The tuple without elements is the value of the type `void`.
@@ -3138,6 +3301,26 @@ private:
                 return place;
             }
 
+        // A `BufferElement` that is a place is an element of a buffer that a program
+        // can write. The IR gives the address of the element in the memory of the
+        // buffer.
+        //
+        case BodyNodeClass::BufferElement:
+            {
+                IRType* elementType = lowerType(code.genericEnvironment, node->type);
+                IRInst* operands[] = {
+                    lowerExpr(code, node->children[0]),
+                    lowerExpr(code, node->children[1])};
+                LoweredPlace place;
+                place.isAddress = true;
+                place.inst = builder.emitIntrinsicInst(
+                    builder.getPtrType(elementType),
+                    Slang::kIROp_RWStructuredBufferGetElementPtr,
+                    2,
+                    operands);
+                return place;
+            }
+
         // An `Element` that is a place has an array that is a place. The element has
         // an address of its own when the array has one, and is otherwise the element
         // of the value that the array is. The array stands before the index in the
@@ -3194,6 +3377,15 @@ private:
                 break;
             place.inst = getGlobalVar(binding);
             place.isAddress = true;
+            return place;
+
+        // A program parameter is a value that the program is given, and no variable of
+        // the module, so it has no address.
+        //
+        case DeclContentClass::ProgramParam:
+            if (canNameGenericParams(binding))
+                break;
+            place.inst = getProgramParam(binding);
             return place;
 
         // A constant that lies in a generic declaration is the value of IR generics,
@@ -3342,9 +3534,18 @@ private:
                 calleeReference));
         }
 
-        // A function of the core module stands for an operation of the IR.
+        // A constructor of a scalar type of the core module converts its one argument
+        // to that type, which is a cast in the IR.
         //
         IRType* resultType = lowerType(code.genericEnvironment, node->type);
+        if (isConstructorOfCoreType(callee))
+        {
+            SLANG_ASSERT(arguments.getCount() == 1);
+            return builder.emitCast(resultType, arguments[0]);
+        }
+
+        // A function of the core module stands for an operation of the IR.
+        //
         if (isDeclarationOfCoreModule(callee))
         {
             const CoreOperation& operation = getOperationOfCoreFunction(callee, params.getCount());
@@ -3529,14 +3730,12 @@ private:
         SLANG_ASSERT(coreModule);
         for (const DeclBinding* binding : coreModule->content->memberScope->bindings)
         {
-            // `lowerTypeOfPath` gives the IR type of an array type, which depends on
-            // the generic arguments of the struct `Array`.
+            // Each struct of the core module is a core type, for which
+            // `getTypeOfScalarCoreType` or `lowerTypeOfGenericCoreType` has an IR type.
             //
-            if (isArrayStructOfCoreModule(binding))
-                continue;
             const DeclContent* content = getLeafContent(binding);
             if (content->contentClass == DeclContentClass::Struct)
-                getBasicTypeOfCoreModule(binding);
+                getCoreTypeOfDeclaration(binding);
             else if (content->contentClass == DeclContentClass::Func)
                 getOperationOfCoreFunction(binding, content->parameterScope->bindings.getCount());
         }
@@ -3631,6 +3830,39 @@ private:
         m_builder.addNameHintDecoration(inst, qualifiedName.getUnownedSlice());
     }
 
+    /// Append to `builder` the link name of the declaration of `binding`.
+    ///
+    /// A *link name* is a name that tells a declaration from every other declaration of
+    /// its module, and from the declarations of a module with another name. It has one
+    /// part for each declaration from the module down to the declaration itself, after
+    /// the prefix `_SR`. A part is the length of the name of its declaration and then
+    /// the name. Where the scope of the declaration holds earlier declarations of the
+    /// same name, which is so for overloaded functions and for declarations without a
+    /// name, the number of those declarations follows between two `_`.
+    ///
+    void appendLinkNameOfDeclaration(StringBuilder& builder, const DeclBinding* binding)
+    {
+        const DeclBinding* container = getBindingOfContainer(binding);
+        if (!container)
+        {
+            builder << "_SR" << binding->name.getLength() << binding->name;
+            return;
+        }
+        appendLinkNameOfDeclaration(builder, container);
+        builder << binding->name.getLength() << binding->name;
+
+        Index earlierDeclarationsOfName = 0;
+        for (const DeclBinding* sibling : binding->scope->bindings)
+        {
+            if (sibling == binding)
+                break;
+            if (sibling->name == binding->name)
+                earlierDeclarationsOfName++;
+        }
+        if (earlierDeclarationsOfName != 0)
+            builder << "_" << earlierDeclarationsOfName << "_";
+    }
+
     /// Is the name hint of a declaration with the leaf content class `contentClass` its
     /// name alone, without the names of the types around it?
     ///
@@ -3717,6 +3949,11 @@ private:
     /// whose IR function gets the decorations of an entry point.
     ///
     ConstArrayView<EntryPointDecorations> m_decorationsOfEntryPoints;
+
+    /// The names under which the module exports the instructions of the declarations
+    /// whose layout a program states.
+    ///
+    ConstArrayView<ExportOfDeclaration> m_exportsOfDeclarations;
 
     IRModule* m_irModule;
     DiagnosticSink* m_sink;
@@ -3819,12 +4056,13 @@ void lowerModule(
     const CompileScope& compileScope,
     const CheckedModule& module,
     ConstArrayView<EntryPointDecorations> decorationsOfEntryPoints,
+    ConstArrayView<ExportOfDeclaration> exportsOfDeclarations,
     Slang::IRModule* irModule,
     DiagnosticSink* sink)
 {
     SLANG_ASSERT(irModule);
     assertDecorationsOfEntryPointsAreValid(module, decorationsOfEntryPoints);
-    Lowerer lowerer(compileScope, decorationsOfEntryPoints, irModule, sink);
+    Lowerer lowerer(compileScope, decorationsOfEntryPoints, exportsOfDeclarations, irModule, sink);
     lowerer.lowerDeclarationsOfScope(module.binding->content->memberScope);
     lowerer.lowerQueuedBodies();
 }

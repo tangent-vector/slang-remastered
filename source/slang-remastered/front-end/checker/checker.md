@@ -40,14 +40,17 @@ Those objects refer to each other by address, and they are valid for as long as 
 A caller of `checkModule` creates a compile scope for each module that it checks.
 A compile scope is no scope of declarations, as [the HIR](../hir/hir.md#concepts) defines one: the term says how far the objects of one check reach.
 
-The _core module_ is the module of the declarations that every module can use without an import, such as the types `Int`, `Float` and `Bool` and the operators on them.
-It also declares the aliases `int`, `float` and `bool` of those types, which are the names that the legacy language gives them, so that a source file can name the types in a way that both front ends accept.
+The _core module_ is the module of the declarations that every module can use without an import, such as the types `Int`, `UInt`, `Float` and `Bool` and the operators on them.
+It declares four generic structs as well: `Array`, `Vector`, `RWStructuredBuffer` and `StructuredBuffer`.
+The compiler knows some of the types of the core module by their names, and [the HIR](../hir/hir.md#core-types) calls such a type a _core type_.
+The core module also declares aliases of its types under the names that the legacy language gives them, such as `int`, `uint`, `float`, `bool` and `float3`, so that a source file can name the types in a way that both front ends accept.
 It is written in the language, and `slang-remastered-core-module.cpp` holds its text.
 `checkModule` checks the core module from that text, with the same steps and in the same compile scope, before the module, and makes the module import the result.
 A declaration of a module that is not overloadable therefore hides a declaration of the core module with the same name, and a function of a module adds to the functions of the core module with its name, as [lookup](#lookup) says for any imported module.
 This core module is not the builtin module of the same name that the global session of the legacy library holds, and no global session knows of it.
 A function of the core module has no body: what it computes is for the later stages of the compiler to know.
 A function that carries the attribute `[KnownSemantics(...)]`, as each arithmetic operator of `Int` does, is the exception: the attribute names the operation of the function for the checker, which [evaluates](#generic-arguments) a call of such a function whose arguments are constants.
+Each of the structs `Int`, `UInt` and `Float` declares a constructor without a body for a value of each of the three types, and a call of such a constructor, as in `Float(count)`, converts the value.
 
 The front end cannot find the module that an `import` declaration names yet, and `checkModule` reports each such declaration as not supported.
 
@@ -114,6 +117,11 @@ The front end also reads two attributes of an entry point by name, in a function
 A caller of the front end that compiles an entry point calls the function after the check.
 The function reports an attribute of one of those names that it cannot read, and a second attribute of the same name, as not supported yet.
 It requires neither attribute: it tells its caller which of the two the entry point has, and the caller decides what an entry point without one of them means.
+
+The same header declares two functions that read what the declaration of a parameter of an entry point says, in the same way:
+
+- `readSystemValueAttribute` reads the attribute `[SystemValue("...")]`, which names the _system value_ that the parameter stands for: a value that the pipeline gives to a stage or takes from it, such as the identifier of the thread that runs a compute entry point. The attribute can state an index after the name.
+- `hasUniformRate` says whether the parameter has the rate modifier `@Uniform`, which makes it a _uniform parameter_: one whose value a program is given as it is given the value of a program parameter.
 
 A name belongs to one declaration of a scope, unless every declaration of the scope with that name is overloadable.
 Where a name has a declaration that is not overloadable, the validation reports each declaration that takes the name after the first one that has it.
@@ -406,7 +414,7 @@ For an overloaded name, a function with a declared parameter that does not accep
 A function for which the checker does not support an argument, or for which an error keeps it from judging one, makes the term an error term whatever the other functions are, because the language could choose that function.
 
 The type of a generic value parameter is the fact of `Signature` about it: the type that it states after its name.
-The language allows an integer type or an enum type there, and `Int` is the one integer type of the core module.
+The language allows an integer type or an enum type there, and `Int` is the one integer type that the checker allows there yet.
 The checker reports a value parameter of any other type with the diagnostic of the language for a type that a value parameter cannot have.
 It reports the type of an enum that is generic, or that a generic declaration holds, as not supported: such a type states generic arguments, which can name a generic parameter that the declaration declares before the value parameter, and the check of a generic argument does not yet compute the classifier at the arguments before it.
 The fact is the error value in both cases.
@@ -700,7 +708,7 @@ It reports a base of an enum that names no interface, with the first row of the 
 | A type other than `Int` and `Bool`            | That the type is no tag type                              |
 | `Int` or `Bool`                               | Not supported                                             |
 
-The language allows an integer type and `Bool` as a tag type, and the core module declares no integer type but `Int`.
+The language allows an integer type and `Bool` as a tag type, and `Int` is the one integer type that the checker allows as a tag type yet.
 
 Each base is judged alone, so a nominal type with one base that names no interface still conforms to the interfaces of its other bases.
 
@@ -817,7 +825,7 @@ A prepared term has one of the following kinds:
 | Pending call | A call whose arguments leave several [candidates](#calls) to choose among   | Chooses the callee, as [the section on calls](#calls) describes                                                                                                                                                                                            |
 | Error        | A term with a mistake that a diagnostic has reported                        | Nothing                                                                                                                                                                                                                                                    |
 
-An integer literal can have the type `Int` or the type `Float`, and `Int` is its default type.
+An integer literal can have the type `Int`, the type `UInt` or the type `Float`, and `Int` is its default type.
 The checker tests the value of an integer literal against the range of `Int` before it knows the expected type, so it reports a literal that does not fit `Int` as not supported even where a `Float` is expected.
 A floating-point literal has the type `Float`.
 The checker finds those types, and the type `Bool` of the literals `true` and `false` and of a condition, as the declarations with those names in the core module.
@@ -852,7 +860,9 @@ The checker handles the following terms as expressions:
 | A call                                                                                                                                                         | A `Call` of the function that [the call chooses](#calls)                                                                                  |
 | A call whose callee is an array type                                                                                                                           | A `MakeArray` of the values of the arguments, as [Calls](#calls) describes                                                                |
 | A subscript term whose base is a type                                                                                                                          | The array type, as [Type terms](#type-terms) describes                                                                                    |
-| A subscript term whose base is an expression of an array type                                                                                                  | An `Element` of the array and of the index, which must have the type `Int`                                                                |
+| A subscript term whose base is an expression of an array type or of a vector type                                                                              | An `Element` of the array or the vector and of the index, which must have the type `Int` or the type `UInt`                               |
+| A subscript term whose base is an expression of a buffer type                                                                                                  | A `BufferElement` of the buffer and of the index, which must have the type `Int` or the type `UInt`                                       |
+| A member term whose base is an expression of a vector type                                                                                                     | An `Element` or a `Swizzle` of the vector, as the paragraphs below describe                                                               |
 | An application of an operator other than `&&` and `\|\|`                                                                                                       | A call of the functions with the name of the operator                                                                                     |
 | A `try` term                                                                                                                                                   | A `Try` of the call that is its operand, as [Error handling](#error-handling) describes                                                   |
 | A conditional, as in `c ? a : b`                                                                                                                               | A `Conditional` of the condition and of the two values                                                                                    |
@@ -864,6 +874,22 @@ The checker handles it where it is a statement of its own, as [Error handling](#
 An element of an array is a part of the array, as a field is a part of an instance: the `Element` is a place when the array is a place, and a value otherwise.
 An array takes one index, and the checker reports a subscript term that states more than one index for an array with the diagnostic of the language for a multi-dimensional array.
 The checker does not compare an index that is a constant with the element count of the array.
+A vector has elements as an array has, and a subscript term names one of them in the same way.
+
+A _buffer type_ is the struct `RWStructuredBuffer` or the struct `StructuredBuffer` of the core module at an element type.
+A subscript term whose base is an expression of a buffer type is a `BufferElement`.
+A program can read and write the elements of an `RWStructuredBuffer`, so its `BufferElement` is a place with every access, whether or not the expression of the buffer is a place.
+A program can only read the elements of a `StructuredBuffer`, so its `BufferElement` is a value.
+The checker knows the two structs by their names, and does not yet call a subscript that a type declares.
+
+A member term whose base is an expression of a vector type names elements of the vector, and no member that the struct `Vector` declares.
+The name is one to four letters, all of the set `xyzw` or all of the set `rgba`, and the letter at a position of either set names the element of the vector at that position.
+`prepareElementsOfVectorByName` checks such a term:
+
+- One letter names one element, and the term is an `Element` of the vector with a constant index, which is a place when the vector is a place.
+- Two to four letters name a vector of those elements in the order of the letters, and the term is a `Swizzle` of the value of the vector. A `Swizzle` is a value, so a program cannot assign to several elements of a vector through one name yet.
+
+The checker reports any other name, and a letter for an element that the vector does not have, with a diagnostic of its own.
 
 Two types are the same type exactly when they are the same value: the checker converts no value from one type to another yet.
 An expression of another type than its expected type is reported with both types.
@@ -875,7 +901,7 @@ The checker reports each form that it does not handle yet as not supported:
 - A `static` function that is named through an expression, as in `s.f()`, and with it every other function of that name: a call chooses among all the functions with a name, so the callee that the language chooses could be the one that the checker cannot call yet
 - A function that is used as a value
 - A property or an entry point that is used as a value
-- A subscript term whose base is an expression of another type than an array type, because the checker does not handle the subscripts that a type declares, and a subscript term that states no index
+- A subscript term whose base is an expression of another type than an array type, a vector type or a buffer type, because the checker does not handle the subscripts that a type declares, and a subscript term that states no index
 - The keywords `none` and `nullptr`
 - A requirement of an interface that the checker does not judge, or that a term names without a witness, as [Members through a witness](#members-through-a-witness) describes
 - Every form of term that the table leaves out

@@ -5,10 +5,13 @@ let  %4	: _	= interface_req_entry(%Containerx5Ffirst, Func(%1, this_type(%Contai
 let  %5	: _	= interface_req_entry(%Containerx5Fcount, Func(Int, this_type(%Container), %1))
 [nameHint("Container")]
 let  %Container	: Type	= interface(%3, %4, %5)
+[export("_SR15associatedTypes9Container7Element")]
 [nameHint("Container.Element")]
 let  %Containerx5FElement	: _	= key
+[export("_SR15associatedTypes9Container5first")]
 [nameHint("Container.first")]
 let  %Containerx5Ffirst	: _	= key
+[export("_SR15associatedTypes9Container5count")]
 [nameHint("Container.count")]
 let  %Containerx5Fcount	: _	= key
 [nameHint("Counter.value")]

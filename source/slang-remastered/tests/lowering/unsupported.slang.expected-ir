@@ -6,6 +6,9 @@ func %supported	: Func(Int)
 block %3:
 	return_val(1 : Int)
 }
+[nameHint("declaredOnly")]
+func %declaredOnly	: Func(Int, Int);
+
 [nameHint("bump")]
 func %bump	: Func(Void)
 {
@@ -37,9 +40,11 @@ let  %11	: _	= interface_req_entry(%Labeledx5Flabel, Func(Int, this_type(%Labele
 let  %12	: _	= interface_req_entry(%Labeledx5Ffallback, Func(Int))
 [nameHint("Labeled")]
 let  %Labeled	: Type	= interface(%11, %12)
+[export("_SR11unsupported7Labeled5label")]
 [nameHint("Labeled.label")]
 let  %Labeledx5Flabel	: _	= key
 [StaticRequirementDecoration]
+[export("_SR11unsupported7Labeled8fallback")]
 [nameHint("Labeled.fallback")]
 let  %Labeledx5Ffallback	: _	= key
 [nameHint("Tally.count")]

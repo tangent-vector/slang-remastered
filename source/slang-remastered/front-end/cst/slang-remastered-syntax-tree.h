@@ -140,24 +140,20 @@ inline TokenIndex getLiteralTokenOfArgument(const SyntaxTree& tree, const CSTArg
     return literalTerm->literal;
 }
 
-/// Try to read the arguments of `attribute`, an attribute of `tree`, as one string
-/// literal.
+/// Try to read `argument`, an argument of an attribute of `tree`, as a string literal.
 ///
 /// Returns true, and sets `outSpelling` to the spelling of the literal between its two
-/// quotation marks, when the arguments of the attribute are one string literal that the
-/// lexer found nothing wrong with. Returns false, and leaves `outSpelling` as it is, in
-/// every other case.
+/// quotation marks, when the argument is a string literal that the lexer found nothing
+/// wrong with. Returns false, and leaves `outSpelling` as it is, in every other case.
 ///
 /// `outSpelling` is a part of the source text, so an escape in it is not decoded.
 ///
-inline bool tryGetSpellingInsideSoleStringLiteralArgument(
+inline bool tryGetSpellingInsideStringLiteralArgument(
     const SyntaxTree& tree,
-    const CSTAttribute* attribute,
+    const CSTArgument* argument,
     UnownedStringSlice& outSpelling)
 {
-    if (!attribute->arguments || attribute->arguments->arguments.getCount() != 1)
-        return false;
-    const TokenIndex literal = getLiteralTokenOfArgument(tree, attribute->arguments->arguments[0]);
+    const TokenIndex literal = getLiteralTokenOfArgument(tree, argument);
     if (literal == kNoToken)
         return false;
     const Token& token = tree.tokenList->tokens[literal];
@@ -170,6 +166,26 @@ inline bool tryGetSpellingInsideSoleStringLiteralArgument(
     SLANG_ASSERT(spelling.getLength() >= 2);
     outSpelling = spelling.subString(1, spelling.getLength() - 2);
     return true;
+}
+
+/// Try to read the arguments of `attribute`, an attribute of `tree`, as one string
+/// literal.
+///
+/// Returns true, and sets `outSpelling` as `tryGetSpellingInsideStringLiteralArgument`
+/// does, when the attribute has exactly one argument and that function can read it.
+/// Returns false, and leaves `outSpelling` as it is, in every other case.
+///
+inline bool tryGetSpellingInsideSoleStringLiteralArgument(
+    const SyntaxTree& tree,
+    const CSTAttribute* attribute,
+    UnownedStringSlice& outSpelling)
+{
+    if (!attribute->arguments || attribute->arguments->arguments.getCount() != 1)
+        return false;
+    return tryGetSpellingInsideStringLiteralArgument(
+        tree,
+        attribute->arguments->arguments[0],
+        outSpelling);
 }
 
 } // namespace SlangRemastered

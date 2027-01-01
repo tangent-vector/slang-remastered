@@ -10,6 +10,10 @@ func supported() -> Int
     return 1;
 }
 
+// A function without a body is reported, and lowered as an IR function without a block.
+
+func declaredOnly(x : Int) -> Int;
+
 // A variable of a category that lowering does not handle is reported at each use, and
 // the code that uses it is lowered with a placeholder for the variable.
 

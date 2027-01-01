@@ -11,8 +11,10 @@ block %1(
 	let  %Source1	: Type	= interface(%3, %4)
 	return_val(%Source1)
 }
+[export("_SR17genericInterfaces6Source4next")]
 [nameHint("Source.next")]
 let  %Sourcex5Fnext	: _	= key
+[export("_SR17genericInterfaces6Source4skip")]
 [nameHint("Source.skip")]
 let  %Sourcex5Fskip	: _	= key
 generic %5	: Generic
@@ -235,6 +237,7 @@ let  %55	: witness_table_t(%Shape)	= thisTypeWitness
 let  %56	: _	= interface_req_entry(%Shapex5Farea, Func(Int, this_type(%Shape)))
 [nameHint("Shape")]
 let  %Shape	: Type	= interface(%56)
+[export("_SR17genericInterfaces5Shape4area")]
 [nameHint("Shape.area")]
 let  %Shapex5Farea	: _	= key
 [nameHint("Holder")]
@@ -254,11 +257,15 @@ block %57(
 	let  %Holder1	: Type	= interface(%61, %62, %64, %65)
 	return_val(%Holder1)
 }
+[export("_SR17genericInterfaces6Holder4Next")]
 [nameHint("Holder.Next")]
 let  %Holderx5FNext	: _	= key
+[export("_SR17genericInterfaces6Holder0")]
 let  %63	: _	= key
+[export("_SR17genericInterfaces6Holder4held")]
 [nameHint("Holder.held")]
 let  %Holderx5Fheld	: _	= key
+[export("_SR17genericInterfaces6Holder4next")]
 [nameHint("Holder.next")]
 let  %Holderx5Fnext	: _	= key
 [nameHint("Square.side")]
@@ -605,6 +612,7 @@ let  %156	: witness_table_t(%Tie)	= thisTypeWitness
 let  %157	: _	= interface_req_entry(%Tiex5Ftie, Func(Int, this_type(%Tie), specialize(%Loop, %Knot, %158)))
 [nameHint("Tie")]
 let  %Tie	: Type	= interface(%157)
+[export("_SR17genericInterfaces3Tie3tie")]
 [nameHint("Tie.tie")]
 let  %Tiex5Ftie	: _	= key
 [nameHint("Loop")]

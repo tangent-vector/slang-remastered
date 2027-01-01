@@ -1643,6 +1643,29 @@ const Value* Checker::getArrayTypeAt(
     return specialization.reference;
 }
 
+const Value* Checker::getVectorTypeAt(
+    const CheckContext& context,
+    const Value* elementType,
+    Index elementCount)
+{
+    // The struct `Vector` states no constraint, as the struct `Array` states none.
+    //
+    const Value* arguments[] = {
+        elementType,
+        m_values.getIntValue(getCoreType("Int"), int64_t(elementCount))};
+    const SpecializationOfGeneric specialization = specializeGenericAtArguments(
+        context,
+        getCoreDeclaration("Vector"),
+        makeConstArrayView(arguments, 2));
+    SLANG_ASSERT(specialization.kind == SpecializationOfGeneric::Kind::Specialized);
+    return specialization.reference;
+}
+
+bool Checker::isTypeOfCoreType(const Value* type, CoreType coreType)
+{
+    return SlangRemastered::isTypeOfCoreType(getBindingOfCoreModule(), type, coreType);
+}
+
 bool Checker::isArrayType(const Value* type)
 {
     if (!isValueOfClass(type, ValueClass::SpecializedValue))

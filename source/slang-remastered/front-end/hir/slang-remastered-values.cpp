@@ -146,6 +146,19 @@ const Value* getElementCountOfArrayType(const Value* arrayType)
     return getArgumentsOfSpecializedValue(arrayType)[1];
 }
 
+bool hasFormOfBufferType(const Value* type)
+{
+    if (!isValueOfClass(type, ValueClass::SpecializedValue))
+        return false;
+    return getArgumentsOfSpecializedValue(type).getCount() == 1;
+}
+
+const Value* getElementTypeOfBufferType(const Value* bufferType)
+{
+    SLANG_ASSERT(hasFormOfBufferType(bufferType));
+    return getArgumentsOfSpecializedValue(bufferType)[0];
+}
+
 bool doesTypeHaveError(const Value* type)
 {
     if (isValueOfClass(type, ValueClass::ErrorValue))

@@ -103,7 +103,13 @@ struct LoweredFile : LoadedSourceFile
         // it has lowering give no function the decorations of an entry point.
         //
         irModule = Slang::IRModule::create(session);
-        lowerModule(compileScope, module, ConstArrayView<EntryPointDecorations>(), irModule, &sink);
+        lowerModule(
+            compileScope,
+            module,
+            ConstArrayView<EntryPointDecorations>(),
+            ConstArrayView<ExportOfDeclaration>(),
+            irModule,
+            &sink);
         hasLoweringError = sink.getErrorCount() != 0;
         return SLANG_OK;
     }

@@ -7,8 +7,10 @@ let  %9	: _	= interface_req_entry(%Monoidx5Fcombine, Func(this_type(%Monoid), th
 [nameHint("Monoid")]
 let  %Monoid	: Type	= interface(%8, %9)
 [StaticRequirementDecoration]
+[export("_SR8thisType6Monoid8identity")]
 [nameHint("Monoid.identity")]
 let  %Monoidx5Fidentity	: _	= key
+[export("_SR8thisType6Monoid7combine")]
 [nameHint("Monoid.combine")]
 let  %Monoidx5Fcombine	: _	= key
 let  %6	: witness_table_t(%Source)	= thisTypeWitness
@@ -16,8 +18,10 @@ let  %10	: _	= interface_req_entry(%Sourcex5FItem, associated_type)
 let  %11	: _	= interface_req_entry(%Sourcex5Fnext, Func(%5, this_type(%Source)))
 [nameHint("Source")]
 let  %Source	: Type	= interface(%10, %11)
+[export("_SR8thisType6Source4Item")]
 [nameHint("Source.Item")]
 let  %Sourcex5FItem	: _	= key
+[export("_SR8thisType6Source4next")]
 [nameHint("Source.next")]
 let  %Sourcex5Fnext	: _	= key
 let  %3	: witness_table_t(%Counted)	= thisTypeWitness
@@ -25,7 +29,9 @@ let  %12	: _	= interface_req_entry(%4, witness_table_t(%Source))
 let  %13	: _	= interface_req_entry(%Countedx5Fpeek, Func(%1, this_type(%Counted)))
 [nameHint("Counted")]
 let  %Counted	: Type	= interface(%12, %13)
+[export("_SR8thisType7Counted0")]
 let  %4	: _	= key
+[export("_SR8thisType7Counted4peek")]
 [nameHint("Counted.peek")]
 let  %Countedx5Fpeek	: _	= key
 [nameHint("Sum.total")]

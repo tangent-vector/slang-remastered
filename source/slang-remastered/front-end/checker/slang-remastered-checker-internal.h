@@ -13,6 +13,7 @@
 ///
 
 #include "slang-remastered/front-end/checker/slang-remastered-checker.h"
+#include "slang-remastered/front-end/hir/slang-remastered-core-types.h"
 #include "slang-remastered/front-end/parser/slang-remastered-operators.h"
 #include "slang-remastered/front-end/slang-remastered-diagnostics.h"
 
@@ -2108,6 +2109,19 @@ public:
     const Value* getArrayStruct();
     const Value* getCoreDeclaration(const char* name);
 
+    /// Is the type `type` the core type `coreType`, or that core type at generic
+    /// arguments?
+    ///
+    bool isTypeOfCoreType(const Value* type, CoreType coreType);
+
+    /// Get the vector type with the element type `elementType` and `elementCount`
+    /// elements: the struct `Vector` of the core module at those generic arguments.
+    ///
+    const Value* getVectorTypeAt(
+        const CheckContext& context,
+        const Value* elementType,
+        Index elementCount);
+
     /// Create an object of the type `T` with its defaults, in the arena of the compile
     /// scope.
     ///
@@ -2502,6 +2516,11 @@ private:
     PreparedTerm prepareLiteralTerm(const CheckContext& context, const CSTLiteralTerm* term);
     PreparedTerm prepareTupleTerm(const CheckContext& context, const CSTTupleTerm* term);
     PreparedTerm prepareBaseOfSubscript(const CheckContext& context, const CSTTerm* base);
+    BodyNode* checkIndexOfSubscript(const CheckContext& context, const CSTTerm* index);
+    PreparedTerm prepareElementsOfVectorByName(
+        const CheckContext& context,
+        const CSTMemberTerm* term,
+        const PreparedTerm& vector);
     PreparedTerm prepareRequirementNamedInsideInterface(
         const CheckContext& context,
         const CSTTerm* term,

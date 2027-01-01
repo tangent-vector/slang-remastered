@@ -4943,6 +4943,16 @@ err(
     }
 )
 
+err(
+    "no-elements-of-vector-with-name",
+    31444,
+    "name does not name elements of a vector",
+    span {
+        loc = "location",
+        message = "'~name' names no elements of a vector of type '~type': a name of elements is one to four letters of 'xyzw', or of 'rgba', each of which names an element that the vector has",
+    }
+)
+
 --
 -- 39999: waiting to be placed in the right range
 --

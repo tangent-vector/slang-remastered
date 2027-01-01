@@ -365,16 +365,29 @@ endif()
 # the system finds elsewhere, such as one that an installed SDK put on the search path, or
 # none at all.
 #
-# The `slang-remastered-downstream-libraries` target therefore copies the two libraries of
+# `slang-test` loads two more libraries of the build by name, in order to run a test that
+# renders or computes with a graphics API: the library of the `render-test` target, which
+# holds the program that runs such a test, and `platform`, which that library uses. The
+# library of `render-test` loads the compiler library by its file name, so a copy of it
+# in the `remastered` directory compiles with the remastered library.
+#
+# The `slang-remastered-downstream-libraries` target therefore copies those libraries of
 # the build into the `remastered` directory, and each program there that links the
 # remastered library depends on it. The two dump tools link no compiler library, so they
-# load neither library. The target copies a library only when the build has it.
+# load none of the libraries. The target copies a library only when the build has it as
+# a library that a program loads at run time: a build can make `platform` a static
+# library, which `render-test` then holds.
 #
 set(slang_remastered_downstream_libraries)
-foreach(downstream_library slang-glslang slang-llvm)
-    if(TARGET ${downstream_library})
-        list(APPEND slang_remastered_downstream_libraries ${downstream_library})
+foreach(downstream_library slang-glslang slang-llvm render-test platform)
+    if(NOT TARGET ${downstream_library})
+        continue()
     endif()
+    get_target_property(downstream_library_type ${downstream_library} TYPE)
+    if(downstream_library_type STREQUAL "STATIC_LIBRARY")
+        continue()
+    endif()
+    list(APPEND slang_remastered_downstream_libraries ${downstream_library})
 endforeach()
 
 set(slang_remastered_downstream_library_files)
@@ -933,10 +946,24 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANGC)
         NAME slangc-remastered-reports-unsupported-entry-points
         COMMAND
             ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2
-            "-DEXPECTED_OUTPUT_REGEX=an entry point without a 'shader' attribute.*an entry point of the 'geometry' stage or of the 'mesh' stage.*an entry point with parameters.*an entry point with generic parameters"
+            "-DEXPECTED_OUTPUT_REGEX=an entry point without a 'shader' attribute.*an entry point of the 'geometry' stage or of the 'mesh' stage.*a parameter of an entry point with another passing mode than 'in'.*a parameter of an entry point whose type has a part that is not.*a parameter of a compute entry point that has neither the rate 'Uniform' nor a 'SystemValue' attribute.*an entry point with generic parameters"
             -P ${slang_SOURCE_DIR}/cmake/CheckCommandResult.cmake --
             $<TARGET_FILE:slangc-remastered>
             ${slang_SOURCE_DIR}/source/slang-remastered/tests/shim/unsupported-entry-points.slang
+            -target spirv-asm
+    )
+
+    # The test `slangc-remastered-reports-unsupported-program-parameter` checks that the
+    # same `slangc` reports a program parameter whose type the shim cannot describe to
+    # the rest of the compiler, and exits with code 2.
+    add_test(
+        NAME slangc-remastered-reports-unsupported-program-parameter
+        COMMAND
+            ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2
+            "-DEXPECTED_OUTPUT_REGEX=a program parameter whose type has a part that is not"
+            -P ${slang_SOURCE_DIR}/cmake/CheckCommandResult.cmake --
+            $<TARGET_FILE:slangc-remastered>
+            ${slang_SOURCE_DIR}/source/slang-remastered/tests/shim/unsupported-program-parameter.slang
             -target spirv-asm
     )
 

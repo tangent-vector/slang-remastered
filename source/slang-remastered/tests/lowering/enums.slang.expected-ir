@@ -32,6 +32,7 @@ let  %11	: witness_table_t(%Ranked)	= thisTypeWitness
 let  %12	: _	= interface_req_entry(%Rankedx5Frank, Func(Int, this_type(%Ranked)))
 [nameHint("Ranked")]
 let  %Ranked	: Type	= interface(%12)
+[export("_SR5enums6Ranked4rank")]
 [nameHint("Ranked.rank")]
 let  %Rankedx5Frank	: _	= key
 witness_table %13	: witness_table_t(%Ranked)(Enum(Int))

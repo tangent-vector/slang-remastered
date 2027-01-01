@@ -4,9 +4,11 @@ let  %4	: _	= interface_req_entry(%Shapex5Farea, Func(Int, this_type(%Shape)))
 let  %5	: _	= interface_req_entry(%Shapex5Fsides, Func(Int))
 [nameHint("Shape")]
 let  %Shape	: Type	= interface(%4, %5)
+[export("_SR12whereClauses5Shape4area")]
 [nameHint("Shape.area")]
 let  %Shapex5Farea	: _	= key
 [StaticRequirementDecoration]
+[export("_SR12whereClauses5Shape5sides")]
 [nameHint("Shape.sides")]
 let  %Shapex5Fsides	: _	= key
 let  %2	: witness_table_t(%Container)	= thisTypeWitness
@@ -14,8 +16,10 @@ let  %6	: _	= interface_req_entry(%Containerx5FElement, associated_type)
 let  %7	: _	= interface_req_entry(%Containerx5Ffirst, Func(%1, this_type(%Container)))
 [nameHint("Container")]
 let  %Container	: Type	= interface(%6, %7)
+[export("_SR12whereClauses9Container7Element")]
 [nameHint("Container.Element")]
 let  %Containerx5FElement	: _	= key
+[export("_SR12whereClauses9Container5first")]
 [nameHint("Container.first")]
 let  %Containerx5Ffirst	: _	= key
 [nameHint("Square.side")]

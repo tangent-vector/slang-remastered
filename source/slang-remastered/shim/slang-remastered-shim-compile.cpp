@@ -35,16 +35,28 @@
 // modules, lays out its parameters, and describes it to a user. It reads the
 // declarations of a module from the compiler's AST, which the remastered front end does
 // not produce. The shim therefore adds to the module declaration a declaration of the
-// AST for each declaration that the program layer has to see. For now those are the
-// entry points of the module, each of which becomes a function declaration with no
-// parameters and the result type `void`. The shim cannot describe every entry point in
-// that way, and `checkThatShimCanDescribeEntryPoint()` reports the ones that it cannot.
+// AST for each declaration that the program layer has to see:
+//
+// - Each program parameter of the module becomes a variable declaration of module
+//   scope.
+// - Each entry point of the module becomes a function declaration with the result type
+//   `void`, and with a parameter declaration for each parameter of the entry point.
+//
+// The program layer lays out the parameters of a program by their types, so each of
+// those declarations has a type of the AST. `tryGetASTTypeOfType()` gives the type of
+// the AST that describes a type of the remastered front end, for the types that the
+// shim can describe. Where such a type is a struct of the module, the shim also adds a
+// struct declaration to the module declaration, with a variable declaration for each
+// field. The shim reports a program parameter or an entry point that it cannot
+// describe, in `tryAddDeclOfProgramParam()` and in
+// `checkThatShimCanDescribeEntryPoint()`.
 //
 
 #include "compiler-core/slang-name.h"
 #include "core/slang-io.h"
 #include "slang-remastered/front-end/checker/slang-remastered-module.h"
 #include "slang-remastered/front-end/checker/slang-remastered-stage-attributes.h"
+#include "slang-remastered/front-end/hir/slang-remastered-core-types.h"
 #include "slang-remastered/lowering/slang-remastered-lowering.h"
 #include "slang/ir/slang-ir-insts.h"
 #include "slang/ir/slang-ir-validate.h"
@@ -85,6 +97,59 @@ struct CheckedEntryPoint
     SlangRemastered::StageAttributes stageAttributes;
 };
 
+/// A program parameter of a module that the remastered front end checked, with the
+/// declaration that stands for it in the AST.
+///
+struct CheckedProgramParam
+{
+    /// The binding of the program parameter in the checked module.
+    ///
+    const SlangRemastered::DeclBinding* binding = nullptr;
+
+    /// The variable declaration that the shim added to the module declaration for the
+    /// program parameter.
+    ///
+    VarDecl* varDecl = nullptr;
+};
+
+/// A field of a struct of a module that the remastered front end checked, with the
+/// declaration that stands for it in the AST.
+///
+struct CheckedField
+{
+    /// The binding of the field in the checked module.
+    ///
+    const SlangRemastered::DeclBinding* binding = nullptr;
+
+    /// The variable declaration that the shim added for the field, to the struct
+    /// declaration that stands for the struct of the field.
+    ///
+    VarDecl* varDecl = nullptr;
+};
+
+/// What the shim found out about a parameter of an entry point, in order to describe
+/// the parameter to the program layer.
+///
+struct DescribedEntryPointParam
+{
+    /// The binding of the parameter in the checked module.
+    ///
+    const SlangRemastered::DeclBinding* binding = nullptr;
+
+    /// The type of the AST that describes the type of the parameter.
+    ///
+    Type* type = nullptr;
+
+    /// The attribute `[SystemValue(...)]` of the parameter.
+    ///
+    SlangRemastered::SystemValueAttribute systemValueAttribute;
+
+    /// Whether the parameter is a uniform parameter: one with the rate modifier
+    /// `@Uniform`.
+    ///
+    bool isUniform = false;
+};
+
 /// What a module keeps of its check by the remastered front end.
 ///
 struct CheckedModuleState : RefObject
@@ -104,6 +169,24 @@ struct CheckedModuleState : RefObject
     /// The entry points of the module that have a declaration in the AST.
     ///
     List<CheckedEntryPoint> entryPoints;
+
+    /// The program parameters of the module, each of which has a declaration in the
+    /// AST. The list is empty for a module in which the check, or the shim, reported an
+    /// error.
+    ///
+    List<CheckedProgramParam> programParams;
+
+    /// The struct declaration that stands in the AST for each struct of the module that
+    /// the shim has described, or has begun to describe.
+    ///
+    /// The declaration is null for a struct whose description is in progress, and for a
+    /// struct that the shim cannot describe.
+    ///
+    Dictionary<const SlangRemastered::DeclBinding*, StructDecl*> structDecls;
+
+    /// The fields of the structs of `structDecls` that have a declaration.
+    ///
+    List<CheckedField> fields;
 
     /// Whether `entryPoints` holds every entry point of the module.
     ///
@@ -172,6 +255,42 @@ static String getLinkNameOfEntryPoint(ASTBuilder* astBuilder, FuncDecl* funcDecl
     return getMangledName(astBuilder, makeDeclRef(funcDecl));
 }
 
+/// Get the location of the name of the declaration of `binding`.
+///
+static SourceLoc getLocOfName(const SlangRemastered::DeclBinding* binding)
+{
+    return SlangRemastered::getRangeOfToken(*binding->tree, binding->nameToken).begin;
+}
+
+/// Get the fact of the analysis `analysis` about the declaration of `binding`, which
+/// the check of the module has left in the analysis tables of `compileScope`.
+///
+static const SlangRemastered::AnalysisResult& getFact(
+    const SlangRemastered::CompileScope& compileScope,
+    SlangRemastered::Analysis analysis,
+    const SlangRemastered::DeclBinding* binding)
+{
+    SlangRemastered::AnalysisKey key;
+    key.analysis = analysis;
+    key.binding = binding;
+    const SlangRemastered::AnalysisResult* result = compileScope.analyses.findResult(key);
+    SLANG_ASSERT(result);
+    return *result;
+}
+
+/// Record in `decl`, a declaration that the shim added to the AST, that nothing remains
+/// for a checker of the AST to do.
+///
+/// The AST records how far the legacy checker has checked each declaration, and code
+/// that reads a declaration can ask for a state that the declaration has not reached.
+/// The remastered front end has checked what the declaration describes, so we record
+/// the last state.
+///
+static void markDeclAsChecked(Decl* decl)
+{
+    decl->setCheckState(DeclCheckState::CapabilityChecked);
+}
+
 /// Does the declaration of `binding` have generic parameters of its own?
 ///
 static bool hasGenericParameters(const SlangRemastered::DeclBinding* binding)
@@ -182,29 +301,377 @@ static bool hasGenericParameters(const SlangRemastered::DeclBinding* binding)
     return SlangRemastered::getLeafContent(binding) != binding->content;
 }
 
+static Type* tryGetASTTypeOfType(
+    Module* module,
+    CheckedModuleState* state,
+    const SlangRemastered::Value* type);
+
+/// Get the struct declaration of the AST that describes the struct of `binding`, a
+/// struct of module scope of the module `module` without generic parameters, or null
+/// when the shim cannot describe the struct.
+///
+/// The shim can describe a struct when it can describe the type of each of its fields,
+/// as `tryGetASTTypeOfType()` decides. The first call for a struct that the shim can
+/// describe adds the struct declaration to the module declaration of `module`, and
+/// records the struct and its fields in `state`.
+///
+static StructDecl* tryGetDeclOfStruct(
+    Module* module,
+    CheckedModuleState* state,
+    const SlangRemastered::DeclBinding* binding)
+{
+    if (StructDecl** found = state->structDecls.tryGetValue(binding))
+        return *found;
+
+    // The type of a field can name the struct itself, or a struct that holds this one,
+    // and no layout holds a struct inside itself. While we describe the fields, the
+    // record of the struct therefore says that the shim cannot describe it.
+    //
+    state->structDecls.add(binding, nullptr);
+
+    // We find the type of each field before we add a declaration, so that a struct with
+    // a field that the shim cannot describe leaves nothing in the AST.
+    //
+    List<const SlangRemastered::DeclBinding*> fieldBindings;
+    List<Type*> fieldTypes;
+    const SlangRemastered::Scope* memberScope =
+        SlangRemastered::getLeafContent(binding)->memberScope;
+    for (const SlangRemastered::DeclBinding* member : memberScope->bindings)
+    {
+        if (member->content->contentClass != SlangRemastered::DeclContentClass::Field)
+            continue;
+        const SlangRemastered::Value* typeOfField =
+            getFact(state->compileScope, SlangRemastered::Analysis::Signature, member).value;
+        Type* fieldType = tryGetASTTypeOfType(module, state, typeOfField);
+        if (!fieldType)
+            return nullptr;
+        fieldBindings.add(member);
+        fieldTypes.add(fieldType);
+    }
+
+    auto astBuilder = module->getASTBuilder();
+    auto namePool = astBuilder->getNamePool();
+    auto structDecl = astBuilder->create<StructDecl>();
+    const SourceLoc loc = getLocOfName(binding);
+    structDecl->nameAndLoc = NameLoc(namePool->getName(String(binding->name)), loc);
+    structDecl->loc = loc;
+    for (Index i = 0; i < fieldBindings.getCount(); i++)
+    {
+        const SourceLoc locOfField = getLocOfName(fieldBindings[i]);
+        auto fieldDecl = astBuilder->create<VarDecl>();
+        fieldDecl->nameAndLoc =
+            NameLoc(namePool->getName(String(fieldBindings[i]->name)), locOfField);
+        fieldDecl->loc = locOfField;
+        fieldDecl->type.type = fieldTypes[i];
+        markDeclAsChecked(fieldDecl);
+        structDecl->addMember(fieldDecl);
+
+        CheckedField checkedField;
+        checkedField.binding = fieldBindings[i];
+        checkedField.varDecl = fieldDecl;
+        state->fields.add(checkedField);
+    }
+    markDeclAsChecked(structDecl);
+    module->getModuleDecl()->addMember(structDecl);
+
+    state->structDecls[binding] = structDecl;
+    return structDecl;
+}
+
+/// Get the type of the AST that describes `type`, a type of the remastered front end
+/// that is a struct of the program, or null when the shim can describe no such type.
+///
+/// The shim can describe a struct of module scope of `module` that has no generic
+/// parameters, and that `tryGetDeclOfStruct()` can describe.
+///
+static Type* tryGetASTTypeOfStructType(
+    Module* module,
+    CheckedModuleState* state,
+    const SlangRemastered::Value* type)
+{
+    if (!SlangRemastered::isNominalType(type))
+        return nullptr;
+    const SlangRemastered::DeclBinding* binding = SlangRemastered::getBindingOfPath(type);
+    if (SlangRemastered::getLeafContent(binding)->contentClass !=
+        SlangRemastered::DeclContentClass::Struct)
+    {
+        return nullptr;
+    }
+
+    // A struct with generic parameters, or inside a declaration with generic
+    // parameters, is a type only at generic arguments, and the shim cannot describe a
+    // generic parameter in the AST yet. A struct of another module would need a
+    // declaration in the AST of that module.
+    //
+    if (hasGenericParameters(binding))
+        return nullptr;
+    if (binding->scope != state->checkedModule.binding->content->memberScope)
+        return nullptr;
+
+    StructDecl* structDecl = tryGetDeclOfStruct(module, state, binding);
+    if (!structDecl)
+        return nullptr;
+    return DeclRefType::create(module->getASTBuilder(), makeDeclRef(structDecl));
+}
+
+/// Get the type of the AST that describes `type`, a type of the remastered front end
+/// that the check of `module` produced, with the state `state`, or null when the shim
+/// can describe no such type.
+///
+/// The shim can describe these types:
+///
+/// - A scalar core type
+/// - An array type or a vector type whose element type the shim can describe, and whose
+///   element count is a constant; the element type of a vector type must be a scalar
+///   core type
+/// - A buffer type whose element type the shim can describe
+/// - A struct that `tryGetASTTypeOfStructType()` can describe
+///
+/// For a struct, the function adds the declarations that describe the struct to the
+/// module declaration of `module`, and records them in `state`.
+///
+static Type* tryGetASTTypeOfType(
+    Module* module,
+    CheckedModuleState* state,
+    const SlangRemastered::Value* type)
+{
+    using SlangRemastered::CoreType;
+    auto astBuilder = module->getASTBuilder();
+    const SlangRemastered::CompileScope& compileScope = state->compileScope;
+
+    // A type that is no core type can be a struct of the program. Any other type would
+    // need a declaration of another class in the AST.
+    //
+    CoreType coreType = CoreType::Count;
+    if (!SlangRemastered::tryGetCoreTypeOfType(compileScope.coreModule, type, coreType))
+        return tryGetASTTypeOfStructType(module, state, type);
+
+    switch (coreType)
+    {
+    case CoreType::Bool:
+        return astBuilder->getBoolType();
+    case CoreType::Int:
+        return astBuilder->getIntType();
+    case CoreType::UInt:
+        return astBuilder->getUIntType();
+    case CoreType::Float:
+        return astBuilder->getFloatType();
+
+    case CoreType::Array:
+    case CoreType::Vector:
+        {
+            Type* elementType = tryGetASTTypeOfType(
+                module,
+                state,
+                SlangRemastered::getElementTypeOfArrayType(type));
+            if (!elementType)
+                return nullptr;
+
+            // The element count of a type of the AST is a value of the AST, and the
+            // shim can describe only a constant as such a value. The count of a type
+            // that names a generic parameter, for example, is no constant.
+            //
+            const SlangRemastered::Value* elementCount =
+                SlangRemastered::getElementCountOfArrayType(type);
+            if (elementCount->valueClass != SlangRemastered::ValueClass::IntValue)
+                return nullptr;
+            IntVal* elementCountVal = astBuilder->getIntVal(
+                astBuilder->getIntType(),
+                SlangRemastered::getIntegerOfIntValue(elementCount));
+
+            if (coreType == CoreType::Array)
+                return astBuilder->getArrayType(elementType, elementCountVal);
+
+            // The program layer lays out a vector from the base type of its elements.
+            //
+            if (!as<BasicExpressionType>(elementType))
+                return nullptr;
+            return astBuilder->getVectorType(elementType, elementCountVal);
+        }
+
+    case CoreType::RWStructuredBuffer:
+    case CoreType::StructuredBuffer:
+        {
+            Type* elementType = tryGetASTTypeOfType(
+                module,
+                state,
+                SlangRemastered::getElementTypeOfBufferType(type));
+            if (!elementType)
+                return nullptr;
+            if (coreType == CoreType::RWStructuredBuffer)
+                return astBuilder->getRWStructuredBufferType(elementType);
+            return astBuilder->getStructuredBufferType(elementType);
+        }
+
+    default:
+        break;
+    }
+    SLANG_UNREACHABLE("a core type that the shim does not know");
+}
+
+/// Add to the module declaration of `module` a variable declaration that describes the
+/// program parameter of `binding` to the program layer, and record the program
+/// parameter with that declaration in `state`.
+///
+/// Returns false, and reports the program parameter to `sink`, when the shim cannot
+/// describe the type of the program parameter, as `tryGetASTTypeOfType()` decides.
+///
+static bool tryAddDeclOfProgramParam(
+    Module* module,
+    CheckedModuleState* state,
+    const SlangRemastered::DeclBinding* binding,
+    DiagnosticSink* sink)
+{
+    auto astBuilder = module->getASTBuilder();
+    const SourceLoc loc = getLocOfName(binding);
+
+    const SlangRemastered::Value* typeOfParam =
+        getFact(state->compileScope, SlangRemastered::Analysis::Signature, binding).value;
+    Type* type = tryGetASTTypeOfType(module, state, typeOfParam);
+    if (!type)
+    {
+        diagnoseNotSupportedYet(
+            sink,
+            "a program parameter whose type has a part that is not a scalar, a vector, "
+            "an array, a structured buffer or a struct of the module without generic "
+            "parameters",
+            loc);
+        return false;
+    }
+
+    // The program layer takes each variable of module scope without a modifier as a
+    // shader parameter of the module, which is what a program parameter is.
+    //
+    auto varDecl = astBuilder->create<VarDecl>();
+    varDecl->nameAndLoc = NameLoc(astBuilder->getNamePool()->getName(String(binding->name)), loc);
+    varDecl->loc = loc;
+    varDecl->type.type = type;
+    markDeclAsChecked(varDecl);
+    module->getModuleDecl()->addMember(varDecl);
+
+    CheckedProgramParam checkedProgramParam;
+    checkedProgramParam.binding = binding;
+    checkedProgramParam.varDecl = varDecl;
+    state->programParams.add(checkedProgramParam);
+    return true;
+}
+
+/// Decide whether the shim can describe the parameters of the entry point of `binding`
+/// to the program layer, and report each parameter that it cannot describe to `sink`.
+///
+/// Returns true, and adds to `outParams` what the shim found out about each parameter,
+/// in the order of the parameters, when the shim can describe every parameter. The shim
+/// cannot describe a parameter in these cases:
+///
+/// - The parameter has another passing mode than `in`.
+/// - The shim cannot describe the type of the parameter, as `tryGetASTTypeOfType()`
+///   decides.
+/// - `readSystemValueAttribute()` could not read the attribute `[SystemValue(...)]` of
+///   the parameter, which it has reported itself.
+///
+static bool checkThatShimCanDescribeEntryPointParams(
+    Module* module,
+    CheckedModuleState* state,
+    const SlangRemastered::DeclBinding* binding,
+    DiagnosticSink* sink,
+    List<DescribedEntryPointParam>& outParams)
+{
+    const SlangRemastered::Value* funcType =
+        getFact(state->compileScope, SlangRemastered::Analysis::Signature, binding).value;
+    const ConstArrayView<const SlangRemastered::Value*> params =
+        SlangRemastered::getDeclaredParamsOfFuncType(funcType, binding);
+    const ConstArrayView<const SlangRemastered::DeclBinding*> paramBindings =
+        SlangRemastered::getLeafContent(binding)->parameterScope->bindings;
+    SLANG_ASSERT(params.getCount() == paramBindings.getCount());
+
+    bool canDescribeEveryParam = true;
+    for (Index i = 0; i < params.getCount(); i++)
+    {
+        const SourceLoc loc = getLocOfName(paramBindings[i]);
+        DescribedEntryPointParam param;
+        param.binding = paramBindings[i];
+
+        // A parameter of another mode than `in` is an output of the stage, or both an
+        // input and an output. Lowering gives the IR function of an entry point such a
+        // parameter as an address, which the back end does not take from the function
+        // of an entry point of this front end yet.
+        //
+        const SlangRemastered::PassingMode passingMode =
+            SlangRemastered::getPassingModeOfFuncTypeParam(params[i]);
+        if (passingMode != SlangRemastered::PassingMode::In)
+        {
+            diagnoseNotSupportedYet(
+                sink,
+                "a parameter of an entry point with another passing mode than 'in'",
+                loc);
+            canDescribeEveryParam = false;
+            continue;
+        }
+
+        param.type =
+            tryGetASTTypeOfType(module, state, SlangRemastered::getTypeOfFuncTypeParam(params[i]));
+        if (!param.type)
+        {
+            diagnoseNotSupportedYet(
+                sink,
+                "a parameter of an entry point whose type has a part that is not a "
+                "scalar, a vector, an array, a structured buffer or a struct of the "
+                "module without generic parameters",
+                loc);
+            canDescribeEveryParam = false;
+            continue;
+        }
+        param.isUniform = SlangRemastered::hasUniformRate(paramBindings[i]);
+
+        // The name is empty for an attribute whose arguments
+        // `readSystemValueAttribute()` could not read. That function has reported the
+        // attribute, so we report nothing more about it.
+        //
+        param.systemValueAttribute =
+            SlangRemastered::readSystemValueAttribute(paramBindings[i], sink);
+        if (param.systemValueAttribute.hasAttribute &&
+            param.systemValueAttribute.name.getLength() == 0)
+        {
+            canDescribeEveryParam = false;
+            continue;
+        }
+
+        outParams.add(param);
+    }
+    return canDescribeEveryParam;
+}
+
 /// Decide whether the shim can describe the entry point of `binding` to the program
 /// layer, and report the entry point to `sink` when it cannot.
 ///
 /// `stageAttributes` must be the stage attributes of the entry point, as
-/// `readStageAttributes()` read them. Returns true, and sets `outStage` to the stage
-/// that the entry point states, when the shim can describe the entry point. The shim
+/// `readStageAttributes()` read them. Returns true, sets `outStage` to the stage that
+/// the entry point states, and adds to `outParams` what the shim found out about each
+/// parameter of the entry point, when the shim can describe the entry point. The shim
 /// cannot describe an entry point in these cases:
 ///
 /// - The entry point has no attribute `[shader(...)]`.
 /// - `readStageAttributes()` could not read the attribute, which it has reported itself.
 /// - The attribute names no stage of the language.
 /// - The stage is the geometry stage or the mesh stage.
-/// - The entry point has parameters.
 /// - The entry point has generic parameters.
+/// - The shim cannot describe a parameter of the entry point, as
+///   `checkThatShimCanDescribeEntryPointParams()` decides.
 ///
 static bool checkThatShimCanDescribeEntryPoint(
+    Module* module,
+    CheckedModuleState* state,
     const SlangRemastered::DeclBinding* binding,
     const SlangRemastered::StageAttributes& stageAttributes,
     DiagnosticSink* sink,
-    Stage& outStage)
+    Stage& outStage,
+    List<DescribedEntryPointParam>& outParams)
 {
-    const SourceLoc loc =
-        SlangRemastered::getRangeOfToken(*binding->tree, binding->nameToken).begin;
+    const SourceLoc loc = getLocOfName(binding);
+
+    // The program layer takes the stage of an entry point from an attribute of the
+    // const SourceLoc loc =
+    SlangRemastered::getRangeOfToken(*binding->tree, binding->nameToken).begin;
 
     // The program layer takes the stage of an entry point from an attribute of the
     // declaration of the entry point, or from the request that names the entry point.
@@ -235,9 +702,9 @@ static bool checkThatShimCanDescribeEntryPoint(
 
     // An entry point of the geometry stage must have an output stream parameter and the
     // attribute `[maxvertexcount(...)]`, and an entry point of the mesh stage must have
-    // output parameters and the attribute `[outputtopology(...)]`. The shim describes no
-    // parameter and neither attribute, so it can describe no valid entry point of
-    // either stage.
+    // output parameters and the attribute `[outputtopology(...)]`. The shim describes
+    // no output parameter and neither attribute, so it can describe no valid entry
+    // point of either stage.
     //
     if (stage == Stage::Geometry || stage == Stage::Mesh)
     {
@@ -245,18 +712,6 @@ static bool checkThatShimCanDescribeEntryPoint(
             sink,
             "an entry point of the 'geometry' stage or of the 'mesh' stage",
             stageAttributes.rangeOfShaderAttribute.begin);
-        return false;
-    }
-
-    // A parameter of an entry point is a varying input or output of its stage, or a
-    // uniform parameter of the program, and the AST would have to describe its type for
-    // the layout of the program. The shim cannot describe a type of the remastered
-    // front end yet.
-    //
-    auto leafContent = SlangRemastered::getLeafContent(binding);
-    if (leafContent->parameterScope->bindings.getCount() != 0)
-    {
-        diagnoseNotSupportedYet(sink, "an entry point with parameters", loc);
         return false;
     }
 
@@ -271,16 +726,99 @@ static bool checkThatShimCanDescribeEntryPoint(
         return false;
     }
 
+    // A parameter of an entry point is a varying input of its stage or a uniform
+    // parameter, and the program layer lays it out by its type, and by the system value
+    // that it stands for.
+    //
+    if (!checkThatShimCanDescribeEntryPointParams(module, state, binding, sink, outParams))
+        return false;
+
+    // The compute stage has no varying input, so a parameter of a compute entry point
+    // that is no uniform parameter has to stand for a system value. The legacy language
+    // takes any other parameter as a uniform parameter, and the remastered language
+    // does not state such a rule.
+    //
+    if (stage == Stage::Compute)
+    {
+        for (const DescribedEntryPointParam& param : outParams)
+        {
+            if (param.isUniform || param.systemValueAttribute.hasAttribute)
+                continue;
+            diagnoseNotSupportedYet(
+                sink,
+                "a parameter of a compute entry point that has neither the rate 'Uniform' "
+                "nor a 'SystemValue' attribute",
+                getLocOfName(param.binding));
+            return false;
+        }
+    }
+
     outStage = stage;
     return true;
+}
+
+/// Add to `funcDecl`, the function declaration that describes an entry point, a
+/// parameter declaration that describes the parameter `param` of the entry point.
+///
+static void addDeclOfEntryPointParam(
+    ASTBuilder* astBuilder,
+    FuncDecl* funcDecl,
+    const DescribedEntryPointParam& param)
+{
+    const SourceLoc loc = getLocOfName(param.binding);
+    auto namePool = astBuilder->getNamePool();
+
+    auto paramDecl = astBuilder->create<ParamDecl>();
+    paramDecl->nameAndLoc = NameLoc(namePool->getName(String(param.binding->name)), loc);
+    paramDecl->loc = loc;
+    paramDecl->type.type = param.type;
+
+    // The program layer takes a parameter with the modifier `uniform` of the legacy
+    // language as a uniform parameter, and every other parameter as a varying one.
+    //
+    Modifier** linkToNextModifier = &paramDecl->modifiers.first;
+    if (param.isUniform)
+    {
+        auto uniformModifier = astBuilder->create<HLSLUniformModifier>();
+        uniformModifier->loc = loc;
+        *linkToNextModifier = uniformModifier;
+        linkToNextModifier = &uniformModifier->next;
+    }
+
+    // The program layer reads the system value that a parameter stands for from a
+    // semantic of the legacy language, whose name is `SV_`, then the name of the system
+    // value, and then the index when the attribute states one. A semantic holds its
+    // name as a token, which we make at the location of the attribute.
+    //
+    const SlangRemastered::SystemValueAttribute& systemValueAttribute = param.systemValueAttribute;
+    if (systemValueAttribute.hasAttribute)
+    {
+        StringBuilder semanticName;
+        semanticName << "SV_" << systemValueAttribute.name;
+        if (systemValueAttribute.hasIndex)
+            semanticName << systemValueAttribute.index;
+
+        const SourceLoc locOfAttribute = systemValueAttribute.rangeOfAttribute.begin;
+        auto semantic = astBuilder->create<HLSLSimpleSemantic>();
+        semantic->loc = locOfAttribute;
+        semantic->name = astBuilder->getTokenPool()->createToken(
+            TokenType::Identifier,
+            namePool->getName(semanticName.getUnownedSlice()),
+            locOfAttribute);
+        *linkToNextModifier = semantic;
+    }
+
+    markDeclAsChecked(paramDecl);
+    funcDecl->addMember(paramDecl);
 }
 
 /// Add to the module declaration of `module` a function declaration that describes the
 /// entry point of `binding` to the program layer, and record the entry point with that
 /// declaration in `state`.
 ///
-/// `stageAttributes` must be the stage attributes of the entry point, and `stage` the
-/// stage that they state. The shim must be able to describe the entry point, as
+/// `stageAttributes` must be the stage attributes of the entry point, `stage` the stage
+/// that they state, and `params` what the shim found out about the parameters of the
+/// entry point, in their order. The shim must be able to describe the entry point, as
 /// `checkThatShimCanDescribeEntryPoint()` decides.
 ///
 static void addDeclOfEntryPoint(
@@ -288,16 +826,18 @@ static void addDeclOfEntryPoint(
     CheckedModuleState* state,
     const SlangRemastered::DeclBinding* binding,
     const SlangRemastered::StageAttributes& stageAttributes,
-    Stage stage)
+    Stage stage,
+    const List<DescribedEntryPointParam>& params)
 {
     auto astBuilder = module->getASTBuilder();
-    const SourceLoc loc =
-        SlangRemastered::getRangeOfToken(*binding->tree, binding->nameToken).begin;
+    const SourceLoc loc = getLocOfName(binding);
 
     auto funcDecl = astBuilder->create<FuncDecl>();
     funcDecl->nameAndLoc = NameLoc(astBuilder->getNamePool()->getName(String(binding->name)), loc);
     funcDecl->loc = loc;
     funcDecl->returnType.type = astBuilder->getVoidType();
+    for (const DescribedEntryPointParam& param : params)
+        addDeclOfEntryPointParam(astBuilder, funcDecl, param);
 
     // The program layer reads the stage of an entry point from this attribute, as a set
     // of capabilities that holds the capability of the stage.
@@ -329,13 +869,7 @@ static void addDeclOfEntryPoint(
     //
     funcDecl->inferredCapabilityRequirements = CapabilitySet().freeze(astBuilder);
 
-    // The AST records how far the legacy checker has checked each declaration, and code
-    // that reads a declaration can ask for a state that the declaration has not reached.
-    // The remastered front end has checked the entry point that this declaration
-    // describes, and nothing remains for a checker of the AST to do, so we record the
-    // last state.
-    //
-    funcDecl->setCheckState(DeclCheckState::CapabilityChecked);
+    markDeclAsChecked(funcDecl);
     module->getModuleDecl()->addMember(funcDecl);
 
     CheckedEntryPoint checkedEntryPoint;
@@ -414,8 +948,25 @@ void checkTranslationUnit(TranslationUnitRequest* translationUnit, LoadedModuleD
     if (sink->getErrorCount() != errorCountBeforeCheck)
         return;
 
-    state->hasEveryEntryPoint = true;
+    // We describe the program parameters of the module first. The request fails with
+    // the error that the shim reports for a program parameter that it cannot describe,
+    // so we describe nothing more of a module with such a parameter.
+    //
     const SlangRemastered::Scope* memberScope = state->checkedModule.binding->content->memberScope;
+    for (const SlangRemastered::DeclBinding* binding : memberScope->bindings)
+    {
+        auto contentClass = SlangRemastered::getLeafContent(binding)->contentClass;
+        if (contentClass != SlangRemastered::DeclContentClass::ProgramParam)
+            continue;
+        tryAddDeclOfProgramParam(module, state, binding, sink);
+    }
+    if (sink->getErrorCount() != errorCountBeforeCheck)
+    {
+        state->programParams.clear();
+        return;
+    }
+
+    state->hasEveryEntryPoint = true;
     for (const SlangRemastered::DeclBinding* binding : memberScope->bindings)
     {
         auto contentClass = SlangRemastered::getLeafContent(binding)->contentClass;
@@ -425,17 +976,26 @@ void checkTranslationUnit(TranslationUnitRequest* translationUnit, LoadedModuleD
         const SlangRemastered::StageAttributes stageAttributes =
             SlangRemastered::readStageAttributes(binding, sink);
         Stage stage = Stage::Unknown;
-        if (!checkThatShimCanDescribeEntryPoint(binding, stageAttributes, sink, stage))
+        List<DescribedEntryPointParam> params;
+        const bool canDescribeEntryPoint = checkThatShimCanDescribeEntryPoint(
+            module,
+            state,
+            binding,
+            stageAttributes,
+            sink,
+            stage,
+            params);
+        if (!canDescribeEntryPoint)
         {
             state->hasEveryEntryPoint = false;
             continue;
         }
-        addDeclOfEntryPoint(module, state, binding, stageAttributes, stage);
+        addDeclOfEntryPoint(module, state, binding, stageAttributes, stage, params);
     }
 
     // Every module collects its shader parameters once, before the program layer uses
-    // the module. The module declaration holds no variable, so the module has no shader
-    // parameter, and the call records that.
+    // the module: the variables of module scope that the shim added for the program
+    // parameters.
     //
     module->_collectShaderParams(sink);
 }
@@ -515,6 +1075,30 @@ RefPtr<IRModule> generateIRForTranslationUnit(
         decorationsOfEntryPoints.add(decorations);
     }
 
+    // We have lowering export the IR global parameter of each program parameter, and
+    // the IR key of each field that the shim described, under the mangled name of the
+    // variable declaration that stands for it in the AST. The layout module imports
+    // that name for the instruction that carries the layout of the declaration, so IR
+    // linking gives the layout to the instruction that lowering made.
+    //
+    List<SlangRemastered::ExportOfDeclaration> exportsOfDeclarations;
+    for (const CheckedProgramParam& checkedProgramParam : state->programParams)
+    {
+        SlangRemastered::ExportOfDeclaration exportOfDeclaration;
+        exportOfDeclaration.binding = checkedProgramParam.binding;
+        exportOfDeclaration.exportedName =
+            getMangledName(astBuilder, makeDeclRef(checkedProgramParam.varDecl));
+        exportsOfDeclarations.add(exportOfDeclaration);
+    }
+    for (const CheckedField& checkedField : state->fields)
+    {
+        SlangRemastered::ExportOfDeclaration exportOfDeclaration;
+        exportOfDeclaration.binding = checkedField.binding;
+        exportOfDeclaration.exportedName =
+            getMangledName(astBuilder, makeDeclRef(checkedField.varDecl));
+        exportsOfDeclarations.add(exportOfDeclaration);
+    }
+
     const Index errorCountBeforeLowering = sink->getErrorCount();
     SlangRemastered::lowerModule(
         state->compileScope,
@@ -522,6 +1106,7 @@ RefPtr<IRModule> generateIRForTranslationUnit(
         makeConstArrayView(
             decorationsOfEntryPoints.getBuffer(),
             decorationsOfEntryPoints.getCount()),
+        makeConstArrayView(exportsOfDeclarations.getBuffer(), exportsOfDeclarations.getCount()),
         irModule,
         sink);
 
@@ -625,9 +1210,10 @@ void validateEntryPoint(EntryPoint* entryPoint, DiagnosticSink*)
     //
     // The declaration of an entry point exists only because
     // `checkThatShimCanDescribeEntryPoint()` found that the entry point can be part of a
-    // program: it names a stage that requires no parameter and no further attribute, and
-    // it has no parameters whose types or system values could be wrong for that stage.
-    // So nothing remains to validate, and nothing to report.
+    // program: it names a stage that requires no parameter and no further attribute.
+    // The shim does not judge whether the stage has the system value that a parameter
+    // of the entry point names. The back end reports a system value that it does not
+    // know, when it generates code for a target.
     //
     SLANG_ASSERT(entryPoint->getStage() != Stage::Unknown);
     SLANG_UNUSED(entryPoint);

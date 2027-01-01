@@ -8,7 +8,8 @@
 // # Reading the Stage Attributes of an Entry Point
 //
 // This file reads the attributes `[shader(...)]` and `[numthreads(...)]` of an entry
-// point from the syntax tree of its declaration.
+// point, and the attribute `[SystemValue(...)]` and the rate modifier `@Uniform` of a
+// parameter of an entry point, from the syntax tree of the declaration.
 //
 // An attribute is a name and a list of argument terms. We compare the name with the
 // two names that we know, and we read each argument from its token: a string literal
@@ -19,7 +20,7 @@
 //
 // The work has three parts:
 //
-// - Finding the first attribute of each of the two names, and reporting each further one
+// - Finding the first attribute of each of the names, and reporting each further one
 // - Reading the arguments of each attribute that we found, in a function that reports
 //   nothing
 // - Reporting an attribute whose arguments that function could not read
@@ -76,6 +77,21 @@ const CSTAttribute* findFirstAttributeAndReportFurtherOnes(
     return firstAttribute;
 }
 
+/// Is `text`, the spelling inside a string literal, a name that we can read: is it not
+/// empty, and does it have no escape?
+///
+/// An escape in the spelling would stand for another character than it shows, and
+/// neither a stage nor a system value has a name that needs one, so we do not read a
+/// literal with an escape. Neither has the empty name, and the structs of the header
+/// hold an empty name for an attribute that states none.
+///
+bool isReadableName(UnownedStringSlice text)
+{
+    if (text.getLength() == 0)
+        return false;
+    return text.indexOf('\\') == -1;
+}
+
 /// Try to read the arguments of `attribute`, an attribute `[shader(...)]`, as the name
 /// of a stage.
 ///
@@ -91,25 +107,48 @@ bool tryReadStageName(
     UnownedStringSlice text;
     if (!tryGetSpellingInsideSoleStringLiteralArgument(tree, attribute, text))
         return false;
-
-    // An escape in the spelling would stand for another character than it shows, and no
-    // stage has a name that needs one, so we do not read a literal with an escape. No
-    // stage has the empty name either, and `StageAttributes::stageName` is empty for an
-    // entry point that states no stage.
-    //
-    if (text.getLength() == 0 || text.indexOf('\\') != -1)
+    if (!isReadableName(text))
         return false;
     outStageName = text;
+    return true;
+}
+
+/// Try to read the integer literal that is the argument `argument`, as a number from
+/// `minValue` to `INT32_MAX`.
+///
+/// Returns true, and sets `outValue`, when the argument is an integer literal without a
+/// suffix whose value lies in that range. Returns false, and leaves `outValue` as it
+/// is, in every other case.
+///
+bool tryReadInt32LiteralArgument(
+    const SyntaxTree& tree,
+    const CSTArgument* argument,
+    uint64_t minValue,
+    int32_t& outValue)
+{
+    const TokenIndex literal = getLiteralTokenOfArgument(tree, argument);
+    if (literal == kNoToken)
+        return false;
+    const Token& token = tree.tokenList->tokens[literal];
+    if (token.getKind() != LexemeKind::IntegerLiteral)
+        return false;
+    uint64_t value = 0;
+    if (!parseIntegerLiteral(token.getSpelling(), value))
+        return false;
+    if (value < minValue || value > uint64_t(INT32_MAX))
+        return false;
+    outValue = int32_t(value);
     return true;
 }
 
 /// Try to read the arguments of `attribute`, an attribute `[numthreads(...)]`, as the
 /// size of a thread group.
 ///
-/// Returns true, and sets `outThreadGroupSize` to the values of the literals, when the
-/// arguments are one integer literal without a suffix for each axis of a thread group,
-/// each with a value from 1 to `INT32_MAX`. Returns false, and leaves
-/// `outThreadGroupSize` as it is, in every other case.
+/// Returns true, and sets `outThreadGroupSize`, when the arguments are one to three
+/// integer literals without a suffix, each with a value from 1 to `INT32_MAX`. The
+/// literals state the number of threads along the axes of a thread group, in the order
+/// of the axes, and a thread group has one thread along an axis that has no literal.
+/// Returns false, and leaves `outThreadGroupSize` as it is, in every other case.
 ///
 bool tryReadThreadGroupSize(
     const SyntaxTree& tree,
@@ -118,29 +157,19 @@ bool tryReadThreadGroupSize(
 {
     if (!attribute->arguments)
         return false;
-    if (attribute->arguments->arguments.getCount() != kThreadGroupAxisCount)
+    const Index argumentCount = attribute->arguments->arguments.getCount();
+    if (argumentCount < 1 || argumentCount > kThreadGroupAxisCount)
         return false;
 
-    int32_t threadGroupSize[kThreadGroupAxisCount];
-    for (Index axis = 0; axis < kThreadGroupAxisCount; axis++)
+    // A thread group has at least one thread along each axis, and the number of them
+    // has to fit the `int32_t` in which `StageAttributes` holds it.
+    //
+    int32_t threadGroupSize[kThreadGroupAxisCount] = {1, 1, 1};
+    for (Index axis = 0; axis < argumentCount; axis++)
     {
-        const TokenIndex literal =
-            getLiteralTokenOfArgument(tree, attribute->arguments->arguments[axis]);
-        if (literal == kNoToken)
+        const CSTArgument* argument = attribute->arguments->arguments[axis];
+        if (!tryReadInt32LiteralArgument(tree, argument, 1, threadGroupSize[axis]))
             return false;
-        const Token& token = tree.tokenList->tokens[literal];
-        if (token.getKind() != LexemeKind::IntegerLiteral)
-            return false;
-        uint64_t value = 0;
-        if (!parseIntegerLiteral(token.getSpelling(), value))
-            return false;
-
-        // A thread group has at least one thread along each axis, and the number of
-        // them has to fit the `int32_t` in which `StageAttributes` holds it.
-        //
-        if (value == 0 || value > uint64_t(INT32_MAX))
-            return false;
-        threadGroupSize[axis] = int32_t(value);
     }
 
     // We set the result only now that we have read every argument, so that a failure
@@ -148,6 +177,46 @@ bool tryReadThreadGroupSize(
     //
     for (Index axis = 0; axis < kThreadGroupAxisCount; axis++)
         outThreadGroupSize[axis] = threadGroupSize[axis];
+    return true;
+}
+
+/// Try to read the arguments of `attribute`, an attribute `[SystemValue(...)]`, into
+/// `outAttribute`.
+///
+/// Returns true, and sets the name and the index of `outAttribute`, when the arguments
+/// are a string literal that is not empty and that has no escape, and after it at most
+/// one integer literal without a suffix, with a value from 0 to `INT32_MAX`. Returns
+/// false, and leaves `outAttribute` as it is, in every other case.
+///
+bool tryReadSystemValue(
+    const SyntaxTree& tree,
+    const CSTAttribute* attribute,
+    SystemValueAttribute& outAttribute)
+{
+    if (!attribute->arguments)
+        return false;
+    const Index argumentCount = attribute->arguments->arguments.getCount();
+    if (argumentCount != 1 && argumentCount != 2)
+        return false;
+
+    const CSTArgument* nameArgument = attribute->arguments->arguments[0];
+    UnownedStringSlice name;
+    if (!tryGetSpellingInsideStringLiteralArgument(tree, nameArgument, name))
+        return false;
+    if (!isReadableName(name))
+        return false;
+
+    int32_t index = 0;
+    if (argumentCount == 2)
+    {
+        const CSTArgument* argument = attribute->arguments->arguments[1];
+        if (!tryReadInt32LiteralArgument(tree, argument, 0, index))
+            return false;
+    }
+
+    outAttribute.name = name;
+    outAttribute.hasIndex = argumentCount == 2;
+    outAttribute.index = index;
     return true;
 }
 
@@ -198,13 +267,69 @@ StageAttributes readStageAttributes(const DeclBinding* bindingOfEntryPoint, Diag
             reportUnsupportedAttribute(
                 tree,
                 numThreadsAttribute,
-                "a 'numthreads' attribute whose arguments are not three integer literals "
-                "without a suffix, each from 1 to 2147483647",
+                "a 'numthreads' attribute whose arguments are not one to three integer "
+                "literals without a suffix, each from 1 to 2147483647",
                 sink);
         }
     }
 
     return attributes;
+}
+
+SystemValueAttribute readSystemValueAttribute(
+    const DeclBinding* bindingOfParameter,
+    DiagnosticSink* sink)
+{
+    SLANG_ASSERT(bindingOfParameter->content->contentClass == DeclContentClass::Param);
+    const SyntaxTree& tree = *bindingOfParameter->tree;
+    auto declaration = as<CSTDeclaration>(bindingOfParameter->syntaxNode);
+    SLANG_ASSERT(declaration);
+
+    SystemValueAttribute result;
+    const CSTAttribute* attribute = findFirstAttributeAndReportFurtherOnes(
+        tree,
+        declaration,
+        "SystemValue",
+        "a second 'SystemValue' attribute on one parameter",
+        sink);
+    if (!attribute)
+        return result;
+
+    result.hasAttribute = true;
+    result.rangeOfAttribute = getRangeOfNode(tree, attribute);
+    if (!tryReadSystemValue(tree, attribute, result))
+    {
+        reportUnsupportedAttribute(
+            tree,
+            attribute,
+            "a 'SystemValue' attribute whose arguments are not a string literal that is "
+            "not empty and has no escape, and after it at most one integer literal "
+            "without a suffix, from 0 to 2147483647",
+            sink);
+    }
+    return result;
+}
+
+bool hasUniformRate(const DeclBinding* bindingOfParameter)
+{
+    SLANG_ASSERT(bindingOfParameter->content->contentClass == DeclContentClass::Param);
+    const SyntaxTree& tree = *bindingOfParameter->tree;
+    auto declaration = as<CSTDeclaration>(bindingOfParameter->syntaxNode);
+    SLANG_ASSERT(declaration);
+
+    // The parser has reported a rate modifier that lacks its name, and such a modifier
+    // states no rate.
+    //
+    const CSTList<CSTModifier> modifiers = declaration->modifiers;
+    for (Index i = 0; i < modifiers.getCount(); i++)
+    {
+        const CSTRateModifier* rateModifier = as<CSTRateModifier>(modifiers[i]);
+        if (!rateModifier || rateModifier->name == kNoToken)
+            continue;
+        if (getSpellingOrEmpty(tree, rateModifier->name) == UnownedStringSlice("Uniform"))
+            return true;
+    }
+    return false;
 }
 
 } // namespace SlangRemastered

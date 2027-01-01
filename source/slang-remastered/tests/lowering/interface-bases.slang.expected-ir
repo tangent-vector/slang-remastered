@@ -6,12 +6,14 @@ let  %9	: witness_table_t(%Shape)	= thisTypeWitness
 let  %10	: _	= interface_req_entry(%Shapex5Farea, Func(Int, this_type(%Shape)))
 [nameHint("Shape")]
 let  %Shape	: Type	= interface(%10)
+[export("_SR14interfaceBases5Shape4area")]
 [nameHint("Shape.area")]
 let  %Shapex5Farea	: _	= key
 let  %11	: witness_table_t(%Named)	= thisTypeWitness
 let  %12	: _	= interface_req_entry(%Namedx5Fname, Func(Int, this_type(%Named)))
 [nameHint("Named")]
 let  %Named	: Type	= interface(%12)
+[export("_SR14interfaceBases5Named4name")]
 [nameHint("Named.name")]
 let  %Namedx5Fname	: _	= key
 let  %13	: witness_table_t(%Solid)	= thisTypeWitness
@@ -20,8 +22,11 @@ let  %16	: _	= interface_req_entry(%17, witness_table_t(%Named))
 let  %18	: _	= interface_req_entry(%Solidx5Fvolume, Func(Int, this_type(%Solid)))
 [nameHint("Solid")]
 let  %Solid	: Type	= interface(%14, %16, %18)
+[export("_SR14interfaceBases5Solid0")]
 let  %15	: _	= key
+[export("_SR14interfaceBases5Solid0_1_")]
 let  %17	: _	= key
+[export("_SR14interfaceBases5Solid6volume")]
 [nameHint("Solid.volume")]
 let  %Solidx5Fvolume	: _	= key
 let  %19	: witness_table_t(%Heavy)	= thisTypeWitness
@@ -29,7 +34,9 @@ let  %20	: _	= interface_req_entry(%21, witness_table_t(%Solid))
 let  %22	: _	= interface_req_entry(%Heavyx5Fweight, Func(Int, this_type(%Heavy)))
 [nameHint("Heavy")]
 let  %Heavy	: Type	= interface(%20, %22)
+[export("_SR14interfaceBases5Heavy0")]
 let  %21	: _	= key
+[export("_SR14interfaceBases5Heavy6weight")]
 [nameHint("Heavy.weight")]
 let  %Heavyx5Fweight	: _	= key
 let  %23	: witness_table_t(%Light)	= thisTypeWitness
@@ -37,7 +44,9 @@ let  %24	: _	= interface_req_entry(%25, witness_table_t(%Shape))
 let  %26	: _	= interface_req_entry(%Lightx5Flift, Func(Int, this_type(%Light)))
 [nameHint("Light")]
 let  %Light	: Type	= interface(%24, %26)
+[export("_SR14interfaceBases5Light0")]
 let  %25	: _	= key
+[export("_SR14interfaceBases5Light4lift")]
 [nameHint("Light.lift")]
 let  %Lightx5Flift	: _	= key
 [nameHint("Cube.side")]
@@ -252,6 +261,7 @@ let  %104	: witness_table_t(%Source)	= thisTypeWitness
 let  %105	: _	= interface_req_entry(%Sourcex5FItem, associated_type)
 [nameHint("Source")]
 let  %Source	: Type	= interface(%105)
+[export("_SR14interfaceBases6Source4Item")]
 [nameHint("Source.Item")]
 let  %Sourcex5FItem	: _	= key
 let  %7	: witness_table_t(%Producer)	= thisTypeWitness
@@ -259,7 +269,9 @@ let  %106	: _	= interface_req_entry(%8, witness_table_t(%Source))
 let  %107	: _	= interface_req_entry(%Producerx5Fproduce, Func(%5, this_type(%Producer)))
 [nameHint("Producer")]
 let  %Producer	: Type	= interface(%106, %107)
+[export("_SR14interfaceBases8Producer0")]
 let  %8	: _	= key
+[export("_SR14interfaceBases8Producer7produce")]
 [nameHint("Producer.produce")]
 let  %Producerx5Fproduce	: _	= key
 let  %3	: witness_table_t(%Consumer)	= thisTypeWitness
@@ -267,7 +279,9 @@ let  %108	: _	= interface_req_entry(%4, witness_table_t(%Source))
 let  %109	: _	= interface_req_entry(%Consumerx5Fconsume, Func(Int, this_type(%Consumer), %1))
 [nameHint("Consumer")]
 let  %Consumer	: Type	= interface(%108, %109)
+[export("_SR14interfaceBases8Consumer0")]
 let  %4	: _	= key
+[export("_SR14interfaceBases8Consumer7consume")]
 [nameHint("Consumer.consume")]
 let  %Consumerx5Fconsume	: _	= key
 let  %110	: witness_table_t(%Pipe)	= thisTypeWitness
@@ -275,7 +289,9 @@ let  %111	: _	= interface_req_entry(%112, witness_table_t(%Producer))
 let  %113	: _	= interface_req_entry(%114, witness_table_t(%Consumer))
 [nameHint("Pipe")]
 let  %Pipe	: Type	= interface(%111, %113)
+[export("_SR14interfaceBases4Pipe0")]
 let  %112	: _	= key
+[export("_SR14interfaceBases4Pipe0_1_")]
 let  %114	: _	= key
 [nameHint("Counter.count")]
 let  %Counterx5Fcount	: _	= key

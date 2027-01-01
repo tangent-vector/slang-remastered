@@ -1,0 +1,98 @@
+[nameHint("output")]
+let  %output	: RWStructuredBuffer(Float, DefaultLayout)	= global_param
+[nameHint("input")]
+let  %input	: StructuredBuffer(Int, DefaultLayout)	= global_param
+[nameHint("reversed")]
+func %reversed	: Func(Vec(Float, 3 : Int), Vec(Float, 3 : Int))
+{
+block %1(
+		[nameHint("v")]
+		param %v	: Vec(Float, 3 : Int)):
+	let  %2	: Vec(Float, 3 : Int)	= swizzle(%v, 2 : Int, 1 : Int, 0 : Int)
+	return_val(%2)
+}
+[nameHint("withFirstElement")]
+func %withFirstElement	: Func(Vec(Float, 3 : Int), Vec(Float, 3 : Int), Float)
+{
+block %3(
+		[nameHint("v")]
+		param %v1	: Vec(Float, 3 : Int),
+		[nameHint("first")]
+		param %first	: Float):
+	[nameHint("result")]
+	let  %result	: Ptr(Vec(Float, 3 : Int))	= var
+	store(%result, %v1)
+	let  %4	: Ptr(Float, 0 : UInt64, 2147483647 : UInt64)	= getElementPtr(%result, 0 : Int)
+	store(%4, %first)
+	let  %5	: Ptr(Float, 0 : UInt64, 2147483647 : UInt64)	= getElementPtr(%result, 1 : Int)
+	let  %6	: Float	= getElement(%v1, 2 : Int)
+	store(%5, %6)
+	let  %7	: Vec(Float, 3 : Int)	= load(%result)
+	return_val(%7)
+}
+[nameHint("firstTwo")]
+func %firstTwo	: Func(Vec(Int, 2 : Int), Vec(Int, 4 : Int))
+{
+block %8(
+		[nameHint("v")]
+		param %v2	: Vec(Int, 4 : Int)):
+	let  %9	: Vec(Int, 2 : Int)	= swizzle(%v2, 0 : Int, 1 : Int)
+	return_val(%9)
+}
+[nameHint("copyElement")]
+func %copyElement	: Func(Void, UInt)
+{
+block %10(
+		[nameHint("index")]
+		param %index	: UInt):
+	let  %11	: Ptr(Float)	= rwstructuredBufferGetElementPtr(%output, %index)
+	let  %12	: Int	= structuredBufferLoad(%input, %index)
+	let  %13	: Float	= castIntToFloat(%12)
+	store(%11, %13)
+	return_val(void_constant)
+}
+[nameHint("addToElement")]
+func %addToElement	: Func(Void, Int, Float)
+{
+block %14(
+		[nameHint("index")]
+		param %index1	: Int,
+		[nameHint("amount")]
+		param %amount	: Float):
+	let  %15	: Ptr(Float)	= rwstructuredBufferGetElementPtr(%output, %index1)
+	let  %16	: Float	= load(%15)
+	let  %17	: Float	= add(%16, %amount)
+	store(%15, %17)
+	return_val(void_constant)
+}
+[nameHint("convert")]
+func %convert	: Func(Float, UInt, Int, Float)
+{
+block %18(
+		[nameHint("i")]
+		param %i	: UInt,
+		[nameHint("k")]
+		param %k	: Int,
+		[nameHint("x")]
+		param %x	: Float):
+	let  %19	: Int	= intCast(%i)
+	let  %20	: UInt	= intCast(%k)
+	let  %21	: UInt	= castFloatToInt(%x)
+	let  %22	: UInt	= mul(%i, 2 : UInt)
+	let  %23	: UInt	= add(%22, %20)
+	let  %24	: Float	= castIntToFloat(%19)
+	let  %25	: Float	= castIntToFloat(%21)
+	let  %26	: Float	= add(%24, %25)
+	let  %27	: Float	= castIntToFloat(%23)
+	let  %28	: Float	= add(%26, %27)
+	return_val(%28)
+}
+[nameHint("isSmall")]
+func %isSmall	: Func(Bool, UInt)
+{
+block %29(
+		[nameHint("i")]
+		param %i1	: UInt):
+	let  %30	: Bool	= cmpLT(%i1, 4 : UInt)
+	return_val(%30)
+}

@@ -5,9 +5,11 @@ let  %6	: _	= interface_req_entry(%Shapex5Farea, Func(Int, this_type(%Shape)))
 let  %7	: _	= interface_req_entry(%Shapex5Fsides, Func(Int))
 [nameHint("Shape")]
 let  %Shape	: Type	= interface(%6, %7)
+[export("_SR26constrainedAssociatedTypes5Shape4area")]
 [nameHint("Shape.area")]
 let  %Shapex5Farea	: _	= key
 [StaticRequirementDecoration]
+[export("_SR26constrainedAssociatedTypes5Shape5sides")]
 [nameHint("Shape.sides")]
 let  %Shapex5Fsides	: _	= key
 let  %4	: witness_table_t(%Container)	= thisTypeWitness
@@ -16,9 +18,12 @@ let  %9	: _	= interface_req_entry(%10, witness_table_t(%Shape))
 let  %11	: _	= interface_req_entry(%Containerx5Ffirst, Func(%3, this_type(%Container)))
 [nameHint("Container")]
 let  %Container	: Type	= interface(%8, %9, %11)
+[export("_SR26constrainedAssociatedTypes9Container7Element")]
 [nameHint("Container.Element")]
 let  %Containerx5FElement	: _	= key
+[export("_SR26constrainedAssociatedTypes9Container0")]
 let  %10	: _	= key
+[export("_SR26constrainedAssociatedTypes9Container5first")]
 [nameHint("Container.first")]
 let  %Containerx5Ffirst	: _	= key
 [nameHint("Square.side")]
@@ -247,9 +252,12 @@ let  %72	: _	= interface_req_entry(%73, witness_table_t(%Container))
 let  %74	: _	= interface_req_entry(%Warehousex5Fstorage, Func(%1, this_type(%Warehouse)))
 [nameHint("Warehouse")]
 let  %Warehouse	: Type	= interface(%71, %72, %74)
+[export("_SR26constrainedAssociatedTypes9Warehouse7Storage")]
 [nameHint("Warehouse.Storage")]
 let  %Warehousex5FStorage	: _	= key
+[export("_SR26constrainedAssociatedTypes9Warehouse0")]
 let  %73	: _	= key
+[export("_SR26constrainedAssociatedTypes9Warehouse7storage")]
 [nameHint("Warehouse.storage")]
 let  %Warehousex5Fstorage	: _	= key
 generic %75	: Generic
@@ -361,9 +369,12 @@ let  %111	: _	= interface_req_entry(%112, witness_table_t(%Shape))
 let  %113	: _	= interface_req_entry(%Cratex5Fcount, Func(Int, this_type(%Crate), Int))
 [nameHint("Crate")]
 let  %Crate	: Type	= interface(%110, %111, %113)
+[export("_SR26constrainedAssociatedTypes5Crate7Content")]
 [nameHint("Crate.Content")]
 let  %Cratex5FContent	: _	= key
+[export("_SR26constrainedAssociatedTypes5Crate0")]
 let  %112	: _	= key
+[export("_SR26constrainedAssociatedTypes5Crate5count")]
 [nameHint("Crate.count")]
 let  %Cratex5Fcount	: _	= key
 generic %114	: Generic

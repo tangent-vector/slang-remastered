@@ -226,6 +226,7 @@ block %61(
 	let  %IInner1	: Type	= interface(%63)
 	return_val(%IInner1)
 }
+[export("_SR06IInner4size")]
 [nameHint("IInner.size")]
 let  %IInnerx5Fsize	: _	= key
 [nameHint("IOuter")]
@@ -241,6 +242,7 @@ block %64(
 	let  %IOuter1	: Type	= interface(%67)
 	return_val(%IOuter1)
 }
+[export("_SR06IOuter0")]
 let  %68	: _	= key
 [nameHint("Sized")]
 struct %Sized	: Type;

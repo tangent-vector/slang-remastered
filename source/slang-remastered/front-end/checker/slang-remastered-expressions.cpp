@@ -1641,6 +1641,12 @@ PreparedTerm Checker::prepareMemberWithoutGenericArguments(
     if (doesTypeHaveError(typeOrModule))
         return makeErrorTerm(term);
 
+    // The struct `Vector` of the core module declares no member for the elements of a
+    // vector: the compiler knows the names of the elements.
+    //
+    if (!isBaseStatic && isTypeOfCoreType(base.type, CoreType::Vector))
+        return prepareElementsOfVectorByName(context, term, base);
+
     // A diagnostic has reported a name that finds no member.
     //
     const MembersWithName membersWithName = findMembersWithName(context, typeOrModule, name, range);
@@ -1942,15 +1948,21 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
         return makeErrorTerm(term);
 
     // The language lets a type declare subscripts, which the term then calls. We do
-    // not handle the declarations of subscripts yet, so the one base that we handle
-    // is an array, after which the term states one index of the type `Int`.
+    // not handle the declarations of subscripts yet, so the bases that we handle are
+    // those whose elements the compiler knows: an array, a vector and a buffer, after
+    // each of which the term states one index.
     //
     const SourceRange range = getRangeOfNode(*context.tree, term);
-    if (!isArrayType(base.type))
+    const bool isBaseArrayOrVector =
+        isArrayType(base.type) || isTypeOfCoreType(base.type, CoreType::Vector);
+    const bool isBaseWritableBuffer = isTypeOfCoreType(base.type, CoreType::RWStructuredBuffer);
+    const bool isBaseBuffer =
+        isBaseWritableBuffer || isTypeOfCoreType(base.type, CoreType::StructuredBuffer);
+    if (!isBaseArrayOrVector && !isBaseBuffer)
     {
         diagnoseNotSupportedYet(
             context,
-            "a subscript of a value whose type is no array type",
+            "a subscript of a value whose type is no array type, vector type or buffer type",
             range);
         return makeErrorTerm(term);
     }
@@ -1967,16 +1979,32 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
     }
     auto positional = as<CSTPositionalArgument>(argumentNodes[0]);
     SLANG_ASSERT(positional);
-    BodyNode* index =
-        checkTerm(context, prepareTerm(context, positional->value), getCoreType("Int"));
+    BodyNode* index = checkIndexOfSubscript(context, positional->value);
 
-    // An element of an array is a part of the array: a place when the array is a
-    // place, and a value otherwise. Its type is the element type of the array type.
+    // An element of a buffer is no part of the value of the buffer, which only names
+    // the memory that holds the elements. It is a place when a program can write the
+    // buffer, whether or not the buffer is a place, and a value otherwise.
+    //
+    List<const BodyNode*> children;
+    if (isBaseBuffer)
+    {
+        BodyNode* expr = createNode(BodyNodeClass::BufferElement, term);
+        expr->type = getElementTypeOfBufferType(base.type);
+        expr->isPlace = isBaseWritableBuffer;
+        children.add(settleTermAsValue(context, base));
+        children.add(index);
+        setChildren(expr, children);
+        if (!expr->isPlace)
+            return makeValueTerm(term, expr);
+        return makePlaceTerm(term, expr, Access::Everything);
+    }
+
+    // An element of an array or of a vector is a part of it: a place when the array is
+    // a place, and a value otherwise. Its type is the element type of the array type.
     //
     BodyNode* expr = createNode(BodyNodeClass::Element, term);
     expr->type = getElementTypeOfArrayType(base.type);
     expr->isPlace = base.kind == PreparedTerm::Kind::Place;
-    List<const BodyNode*> children;
     children.add(base.expr);
     children.add(index);
     setChildren(expr, children);
@@ -1986,6 +2014,151 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
     // The element allows what its array allows.
     //
     return makePlaceTerm(term, expr, base.accesses);
+}
+
+/// Check `index`, the index of a subscript term, as a value of the type `Int` or of the
+/// type `UInt`.
+///
+BodyNode* Checker::checkIndexOfSubscript(const CheckContext& context, const CSTTerm* index)
+{
+    // A term that can be a `UInt` and cannot be an `Int`, as a variable of the type
+    // `UInt` is, is an index of the type `UInt`. We check any other term against `Int`,
+    // which is the default type of an integer literal, so a term that is neither gets
+    // the report that it is no `Int`.
+    //
+    const PreparedTerm prepared = prepareTerm(context, index);
+    const Value* typeOfInt = getCoreType("Int");
+    const Value* typeOfUInt = getCoreType("UInt");
+    if (canPass(context, prepared, typeOfInt, PassingMode::In))
+        return checkTerm(context, prepared, typeOfInt);
+    if (canPass(context, prepared, typeOfUInt, PassingMode::In))
+        return checkTerm(context, prepared, typeOfUInt);
+    return checkTerm(context, prepared, typeOfInt);
+}
+
+///
+/// A member term whose base is a vector names elements of the vector by the letters of
+/// their positions: `x`, `y`, `z` and `w` for the first four elements, or `r`, `g`, `b`
+/// and `a` for the same four. The name `v.zx` names the third element and then the
+/// first.
+///
+
+/// Get the position, in a vector, of the element that `letter` names in a member term:
+/// 0 to 3 for a letter of `xyzw` or of `rgba`. Returns false for any other letter.
+/// `outIsColorLetter` says which of the two sets the letter belongs to.
+///
+static bool tryGetPositionOfElementLetter(char letter, Index& outPosition, bool& outIsColorLetter)
+{
+    static const char kPositionLetters[] = "xyzw";
+    static const char kColorLetters[] = "rgba";
+    for (Index position = 0; position < 4; position++)
+    {
+        if (letter != kPositionLetters[position] && letter != kColorLetters[position])
+            continue;
+        outPosition = position;
+        outIsColorLetter = letter == kColorLetters[position];
+        return true;
+    }
+    return false;
+}
+
+/// Prepare the member term `term`, whose base is `vector`, a settled value or place of
+/// a vector type without an error: the elements of the vector that the name of the term
+/// names.
+///
+PreparedTerm Checker::prepareElementsOfVectorByName(
+    const CheckContext& context,
+    const CSTMemberTerm* term,
+    const PreparedTerm& vector)
+{
+    const SourceRange range = getRangeOfNode(*context.tree, term);
+    const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
+    const Value* elementType = getElementTypeOfArrayType(vector.type);
+
+    // We can tell whether a vector has the element at a position only when its element
+    // count is a constant.
+    //
+    const Value* elementCount = getElementCountOfArrayType(vector.type);
+    if (!isValueOfClass(elementCount, ValueClass::IntValue))
+    {
+        diagnoseNotSupportedYet(
+            context,
+            "a member of a vector whose element count is no constant",
+            range);
+        return makeErrorTerm(term);
+    }
+
+    // The name states between one and four letters, all of one set, each of which names
+    // an element that the vector has.
+    //
+    List<Index> positions;
+    bool isNameValid = name.getLength() >= 1 && name.getLength() <= 4;
+    bool isFirstLetterColorLetter = false;
+    for (Index i = 0; isNameValid && i < name.getLength(); i++)
+    {
+        Index position = 0;
+        bool isColorLetter = false;
+        if (!tryGetPositionOfElementLetter(name[i], position, isColorLetter))
+            isNameValid = false;
+        else if (position >= getIntegerOfIntValue(elementCount))
+            isNameValid = false;
+        else if (i != 0 && isColorLetter != isFirstLetterColorLetter)
+            isNameValid = false;
+        if (i == 0)
+            isFirstLetterColorLetter = isColorLetter;
+        positions.add(position);
+    }
+    if (!isNameValid)
+    {
+        StringBuilder typeText;
+        appendValue(typeText, vector.type);
+        diagnose(
+            context,
+            Diagnostics::NoElementsOfVectorWithName{
+                .name = name,
+                .type = typeText.produceString(),
+                .location = range});
+        return makeErrorTerm(term);
+    }
+
+    // One letter names one element, which is the element of the vector at a constant
+    // index: a place when the vector is one, as the element that a subscript term names
+    // is.
+    //
+    const Value* typeOfInt = getCoreType("Int");
+    List<const BodyNode*> children;
+    if (positions.getCount() == 1)
+    {
+        BodyNode* index = createNode(BodyNodeClass::ValueExpr, term);
+        index->type = typeOfInt;
+        index->value = m_values.getIntValue(typeOfInt, int64_t(positions[0]));
+
+        BodyNode* expr = createNode(BodyNodeClass::Element, term);
+        expr->type = elementType;
+        expr->isPlace = vector.kind == PreparedTerm::Kind::Place;
+        children.add(vector.expr);
+        children.add(index);
+        setChildren(expr, children);
+        if (!expr->isPlace)
+            return makeValueTerm(term, expr);
+        return makePlaceTerm(term, expr, vector.accesses);
+    }
+
+    // Several letters name a vector of the named elements, in the order of the letters.
+    // It is a value: we do not handle a write to several elements of a vector yet.
+    //
+    BodyNode* expr = createNode(BodyNodeClass::Swizzle, term);
+    expr->type = getVectorTypeAt(context, elementType, positions.getCount());
+    children.add(settleTermAsValue(context, vector));
+    for (const Index position : positions)
+    {
+        BodyNode* constant = createNode(BodyNodeClass::ValueExpr, term);
+        constant->type = typeOfInt;
+        constant->value = m_values.getIntValue(typeOfInt, int64_t(position));
+        children.add(constant);
+    }
+    setChildren(expr, children);
+    return makeValueTerm(term, expr);
 }
 
 /// Prepare the call `term`. `tryTerm` is the `try` term whose operand the call is, or
@@ -2518,8 +2691,8 @@ bool Checker::doesTermHaveError(const PreparedTerm& prepared) const
 
 /// Can the literal `literal` have the type `type`?
 ///
-/// A literal can have its default type, and an integer literal can be a `Float` as
-/// well.
+/// A literal can have its default type, and an integer literal can be a `UInt` or a
+/// `Float` as well.
 ///
 bool Checker::canLiteralHaveType(const PreparedTerm& literal, const Value* type)
 {
@@ -2528,7 +2701,7 @@ bool Checker::canLiteralHaveType(const PreparedTerm& literal, const Value* type)
         return true;
     if (!isValueOfClass(literal.value, ValueClass::IntValue))
         return false;
-    return type == getCoreType("Float");
+    return type == getCoreType("UInt") || type == getCoreType("Float");
 }
 
 bool Checker::canPass(
@@ -3686,13 +3859,18 @@ BodyNode* Checker::createExprOfLiteral(const PreparedTerm& literal, const Value*
     SLANG_ASSERT(canLiteralHaveType(literal, type));
 
     // The literal is the constant of its default type, or an integer literal that is
-    // the `Float` with the value of the integer.
+    // the `UInt` or the `Float` with the value of the integer.
     //
     BodyNode* expr = createNode(BodyNodeClass::ValueExpr, literal.syntax);
     expr->type = type;
     expr->value = literal.value;
-    if (literal.type != type)
-        expr->value = m_values.getFloatValue(type, double(getIntegerOfIntValue(literal.value)));
+    if (literal.type == type)
+        return expr;
+    const int64_t integer = getIntegerOfIntValue(literal.value);
+    if (type == getCoreType("UInt"))
+        expr->value = m_values.getIntValue(type, integer);
+    else
+        expr->value = m_values.getFloatValue(type, double(integer));
     return expr;
 }
 

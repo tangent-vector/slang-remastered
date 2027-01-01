@@ -399,6 +399,10 @@ bool doesTypeHaveError(const Value* type);
 /// module, so code that knows the core module tests in addition that the generic
 /// declaration is that struct.
 ///
+/// A vector type is the struct `Vector` of the core module at an element type and an
+/// element count as well, so it has the form of an array type, and the functions below
+/// give its element type and its element count.
+///
 bool hasFormOfArrayType(const Value* type);
 
 /// Get the element type of `arrayType`, which must have the form of an array type:
@@ -410,6 +414,22 @@ const Value* getElementTypeOfArrayType(const Value* arrayType);
 /// its second generic argument.
 ///
 const Value* getElementCountOfArrayType(const Value* arrayType);
+
+///
+/// A buffer type is a generic struct of the core module at an *element type*, as
+/// `RWStructuredBuffer<Int>` is. As for an array type, a value does not say which
+/// module is the core module.
+///
+
+/// Does `type` have the form of a buffer type: a generic declaration at one generic
+/// argument?
+///
+bool hasFormOfBufferType(const Value* type);
+
+/// Get the element type of `bufferType`, which must have the form of a buffer type: its
+/// generic argument.
+///
+const Value* getElementTypeOfBufferType(const Value* bufferType);
 
 /// Get the number that the constant `floatValue`, a `FloatValue`, holds.
 ///
