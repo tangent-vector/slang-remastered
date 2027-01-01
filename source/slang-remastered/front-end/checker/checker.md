@@ -937,7 +937,7 @@ The description of how a call chooses its callee uses the following terms:
 An argument can be passed to a parameter in the following cases:
 
 - A parameter of the mode `in` or `borrow` takes an argument that has the type of the parameter, or that can be given that type, as a literal and a pending call can.
-  A tuple among the arguments is a value of the tuple type of the default types of its elements, and is given no other type: `f((1, 2))` does not apply to a parameter of the type `(Int, Float)`, although `let x : (Int, Float) = (1, 2);` is accepted.
+  A tuple among the arguments can be given a tuple type with as many elements as the tuple, when each element of the tuple can be passed as a value of the corresponding element type: `f((1, 2))` applies to a parameter of the type `(Int, Float)`.
 - A parameter of the mode `out` takes an argument that is a place of the type of the parameter and allows writing.
 - A parameter of the mode `inout` or `ref` takes an argument that is a place of the type of the parameter and allows modifying.
 - An argument with an error rules no candidate out, and neither does the type of a parameter when that type has an error.
@@ -1007,16 +1007,21 @@ The checker infers from the arguments of the call alone, by the following rules:
 
 - A declared parameter whose generic argument the callee term states has that generic argument, and the arguments of the call give it no other.
   The rules below treat it as a declared parameter to which an earlier argument with a type of its own has given that generic argument.
-- An argument that is a value or a place has a type of its own, and the checker _matches_ that type with the type that the function declares for the parameter of the argument.
+- A part that is a value or a place has a type of its own, and the checker _matches_ that type with the declared type that takes the part: the type that the function declares for the parameter of an argument, or the element type that stands in the place of an element of a tuple.
   The two types must be the same but for the declared parameters of the function, and the generic argument of each declared parameter is what stands in its place in the type of the argument: a type for a type parameter, and a compile-time value for a value parameter.
   For `func unbox<T>(box: Box<T>) -> T`, an argument of the type `Box<Int>` gives `T` the generic argument `Int`, and for `func count<let N : Int>(v: Fixed<N>) -> Int`, an argument of the type `Fixed<3>` gives `N` the generic argument `3`.
   The candidate is not applicable when the two types differ anywhere else, or when two arguments give one declared parameter two generic arguments that differ.
   A stuck call in the type of a parameter gives no declared parameter a generic argument, because the checker does not invert the operation of the call, so the match lets the stuck call agree with whatever stands in its place.
   For `func next<let N : Int>(a: Fixed<N>, b: Fixed<N + 1>)`, the first argument gives `N` its generic argument, and the candidate is applicable when the second argument has the type `Fixed<N + 1>` at that generic argument.
-- A literal and a pending call wait for the type that is expected of them.
-  Such an argument gives a declared parameter a generic argument only when the type of its parameter is that declared parameter alone, and when no argument with a type of its own gives the declared parameter one.
-  The generic argument of the declared parameter is then a default type of one of its arguments that wait: the first, in the order of the arguments of the call, that each of those arguments can have.
+- The rules apply to each _part_ of an argument.
+  An argument that is a tuple, and whose parameter has a tuple type with as many elements as the tuple, has its elements as its parts, each with the element type that stands in its place, and so on for an element that is a tuple itself.
+  Any other argument is its own one part.
+  For `func first<T>(pair: (T, Float)) -> T`, the argument `(1, 2)` has the parts `1`, for `T`, and `2`, for `Float`.
+- A literal, a pending call and a tuple that is a part wait for the type that is expected of them.
+  Such a part gives a declared parameter a generic argument only when the type that takes the part is that declared parameter alone, and when no part with a type of its own gives the declared parameter one.
+  The generic argument of the declared parameter is then a default type of one of its parts that wait: the first, in the order of the arguments of the call, that each of those parts can have.
   `pair(1, 2.5)` therefore gives the `T` of `func pair<T>(a: T, b: T)` the generic argument `Float`.
+  The default type of a tuple is the tuple type of the default types of its elements, so `identity((1, 2.5))` gives the `T` of `func identity<T>(a: T) -> T` the generic argument `(Int, Float)`.
   A value parameter is the type of no parameter, so a value parameter gets its generic argument from a match alone.
 - A candidate with a declared parameter that the arguments leave without a generic argument is not applicable, with the two exceptions that the end of this section states.
   The type that is expected of the call does not help: `let x: Float = identity(1)` is a mismatch of types, because the argument gives `T` the generic argument `Int`.

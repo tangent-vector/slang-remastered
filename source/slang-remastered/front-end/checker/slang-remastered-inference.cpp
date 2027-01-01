@@ -401,16 +401,14 @@ OutcomeOfInference Checker::inferGenericArguments(
     for (Index i = statedArgumentCount; i < declaredParameterCount; i++)
         inference.declaredArguments.add(nullptr);
 
-    // First, we match each argument that has a type of its own with the declared type
-    // of its parameter. For each declared parameter, we also note the arguments that
-    // wait for a type and could give the declared parameter one, in the order of the
-    // arguments of the call. Only a type parameter can have such an argument, because
-    // a value parameter is no type, so it is the declared type of no parameter.
+    // First, we match each part of an argument that has a type of its own with the
+    // declared type that takes it. For each declared parameter, we also note the parts
+    // that wait for a type and could give the declared parameter one, in the order of
+    // the arguments of the call. Only a type parameter can have such a part, because a
+    // value parameter is no type, so it is the declared type of no parameter.
     //
     bool hasMetError = false;
-    List<List<Index>> waitingArgumentsOfDeclaredParameters;
-    for (Index i = 0; i < declaredParameterCount; i++)
-        waitingArgumentsOfDeclaredParameters.add(List<Index>());
+    List<PartOfArgument> parts;
     for (Index i = 0; i < argumentCount; i++)
     {
         const PreparedTerm& argument = arguments[i];
@@ -425,28 +423,47 @@ OutcomeOfInference Checker::inferGenericArguments(
             hasMetError = true;
             continue;
         }
+        appendPartsOfArgument(
+            argument,
+            declaredType,
+            getPassingModeOfFuncTypeParam(params[i]),
+            parts);
+    }
 
-        switch (argument.kind)
+    List<List<Index>> waitingPartsOfDeclaredParameters;
+    for (Index i = 0; i < declaredParameterCount; i++)
+        waitingPartsOfDeclaredParameters.add(List<Index>());
+    for (Index i = 0; i < parts.getCount(); i++)
+    {
+        const PartOfArgument& part = parts[i];
+        switch (part.term->kind)
         {
         case PreparedTerm::Kind::Value:
         case PreparedTerm::Kind::Place:
-            if (!matchPartOfTypeWithPartOfDeclaredType(inference, argument.type, declaredType))
+            if (!matchPartOfTypeWithPartOfDeclaredType(
+                    inference,
+                    part.term->type,
+                    part.declaredType))
+            {
                 return OutcomeOfInference::NotApplicable;
+            }
             break;
 
-        // An argument that waits for a type has no type to match, so it says nothing
-        // about a declared parameter that lies inside the declared type of its
-        // parameter, as `T` lies inside `Box<T>`. It can give a type only to a
-        // declared type that is a declared parameter alone, which then is whatever
-        // type the argument has.
+        // A part that waits for a type has no type to match, so it says nothing about a
+        // declared parameter that lies inside the declared type that takes it, as `T`
+        // lies inside `Box<T>`. It can give a type only to a declared type that is a
+        // declared parameter alone, which then is whatever type the part has. A tuple
+        // is a part only when the declared type that takes it is no tuple type with as
+        // many elements, and it waits for a type as its elements do.
         //
         case PreparedTerm::Kind::Literal:
         case PreparedTerm::Kind::PendingCall:
+        case PreparedTerm::Kind::Tuple:
             {
                 const Index indexOfDeclaredParameter =
-                    findIndexOfDeclaredParameter(inference, declaredType);
+                    findIndexOfDeclaredParameter(inference, part.declaredType);
                 if (indexOfDeclaredParameter >= 0)
-                    waitingArgumentsOfDeclaredParameters[indexOfDeclaredParameter].add(i);
+                    waitingPartsOfDeclaredParameters[indexOfDeclaredParameter].add(i);
                 break;
             }
 
@@ -465,11 +482,10 @@ OutcomeOfInference Checker::inferGenericArguments(
     {
         if (inference.declaredArguments[i])
             continue;
-        inference.declaredArguments[i] = findDefaultTypeThatArgumentsShare(
+        inference.declaredArguments[i] = findDefaultTypeThatPartsShare(
             context,
-            arguments,
-            params,
-            waitingArgumentsOfDeclaredParameters[i],
+            parts,
+            waitingPartsOfDeclaredParameters[i],
             hasMetError);
     }
 
@@ -506,30 +522,68 @@ bool Checker::matchTypeWithExtendedTypeOfGenericExtension(
     return true;
 }
 
-/// Get the first default type, among those of the arguments at `indicesOfArguments`,
-/// that each of those arguments can have. `arguments` are the arguments of a call,
-/// `params` are the parameters of the function type of a function that declares a
-/// parameter for each argument, and `indicesOfArguments` are indices into
-/// `arguments`, in their order, of arguments that wait for a type.
+/// Append to `outParts` the parts of `argument`, an argument of a call without an
+/// error, whose parameter has the declared type `declaredType`, which has no error, and
+/// the passing mode `passingMode`.
 ///
-/// Returns null when the arguments share no such type, and when there are none. The
+void Checker::appendPartsOfArgument(
+    const PreparedTerm& argument,
+    const Value* declaredType,
+    PassingMode passingMode,
+    List<PartOfArgument>& outParts)
+{
+    // A tuple whose declared type is a tuple type with as many elements has its
+    // elements as its parts: each element is passed as a value of the element type that
+    // stands in its place.
+    //
+    if (argument.kind == PreparedTerm::Kind::Tuple &&
+        isValueOfClass(declaredType, ValueClass::TupleType))
+    {
+        const ConstArrayView<const Value*> elementTypes = getElementsOfTupleType(declaredType);
+        if (elementTypes.getCount() == argument.elements.getCount())
+        {
+            for (Index i = 0; i < elementTypes.getCount(); i++)
+            {
+                appendPartsOfArgument(
+                    argument.elements[i],
+                    elementTypes[i],
+                    PassingMode::In,
+                    outParts);
+            }
+            return;
+        }
+    }
+
+    PartOfArgument part;
+    part.term = &argument;
+    part.declaredType = declaredType;
+    part.passingMode = passingMode;
+    outParts.add(part);
+}
+
+/// Get the first default type, among those of the parts at `indicesOfParts`, that each
+/// of those parts can have. `parts` are parts of the arguments of a call, and
+/// `indicesOfParts` are indices into `parts`, in their order, of parts that wait for a
+/// type.
+///
+/// Returns null when the parts share no such type, and when there are none. The
 /// function sets `outHasMetError` when it meets a default type that has an error,
 /// which it skips, and leaves `outHasMetError` as it is otherwise.
 ///
-const Value* Checker::findDefaultTypeThatArgumentsShare(
+const Value* Checker::findDefaultTypeThatPartsShare(
     const CheckContext& context,
-    const List<PreparedTerm>& arguments,
-    ConstArrayView<const Value*> params,
-    const List<Index>& indicesOfArguments,
+    const List<PartOfArgument>& parts,
+    const List<Index>& indicesOfParts,
     bool& outHasMetError)
 {
-    for (const Index indexOfArgument : indicesOfArguments)
+    for (const Index indexOfPart : indicesOfParts)
     {
-        // A pending call that its defaults do not decide has no default type. The
-        // default type of a pending call can have an error, which the declaration of
-        // its callee has reported.
+        // A pending call that its defaults do not decide has no default type, and
+        // neither has a tuple with an element without one. The default type of a
+        // pending call can have an error, which the declaration of its callee has
+        // reported.
         //
-        const Value* defaultType = getDefaultType(context, arguments[indexOfArgument]);
+        const Value* defaultType = getDefaultType(context, *parts[indexOfPart].term);
         if (!defaultType)
             continue;
         if (doesTypeHaveError(defaultType))
@@ -537,31 +591,26 @@ const Value* Checker::findDefaultTypeThatArgumentsShare(
             outHasMetError = true;
             continue;
         }
-        if (canEachArgumentHaveType(context, arguments, params, indicesOfArguments, defaultType))
+        if (canEachPartHaveType(context, parts, indicesOfParts, defaultType))
             return defaultType;
     }
     return nullptr;
 }
 
-/// Can each of the arguments at `indicesOfArguments` be passed to its parameter when
-/// the type of that parameter is `type`? `arguments`, `params` and
-/// `indicesOfArguments` are as `findDefaultTypeThatArgumentsShare` takes them.
+/// Can each of the parts at `indicesOfParts` be passed when the declared type that
+/// takes it is `type`? `parts` and `indicesOfParts` are as
+/// `findDefaultTypeThatPartsShare` takes them.
 ///
-bool Checker::canEachArgumentHaveType(
+bool Checker::canEachPartHaveType(
     const CheckContext& context,
-    const List<PreparedTerm>& arguments,
-    ConstArrayView<const Value*> params,
-    const List<Index>& indicesOfArguments,
+    const List<PartOfArgument>& parts,
+    const List<Index>& indicesOfParts,
     const Value* type)
 {
-    for (const Index indexOfArgument : indicesOfArguments)
+    for (const Index indexOfPart : indicesOfParts)
     {
-        const bool canHaveType = canPass(
-            context,
-            arguments[indexOfArgument],
-            type,
-            getPassingModeOfFuncTypeParam(params[indexOfArgument]));
-        if (!canHaveType)
+        const PartOfArgument& part = parts[indexOfPart];
+        if (!canPass(context, *part.term, type, part.passingMode))
             return false;
     }
     return true;

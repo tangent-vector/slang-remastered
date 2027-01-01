@@ -1555,23 +1555,6 @@ PreparedTerm Checker::prepareTupleTerm(const CheckContext& context, const CSTTup
     return prepared;
 }
 
-/// Prepare `term` as an operand: an argument of a call, or an operand of an operator.
-///
-/// The result is not of the kind `Tuple`: a tuple is settled as a tuple of which no
-/// type is expected, so each literal among its elements has its default type.
-///
-PreparedTerm Checker::prepareOperand(const CheckContext& context, const CSTTerm* term)
-{
-    // The code that chooses the callee of a call does not pass the element types of a
-    // parameter whose type is a tuple type down to an argument that is a tuple, so we
-    // settle a tuple here.
-    //
-    const PreparedTerm prepared = prepareTerm(context, term);
-    if (prepared.kind != PreparedTerm::Kind::Tuple)
-        return prepared;
-    return settleTerm(context, prepared);
-}
-
 /// Settle `tuple`, a term of the kind `Tuple`, as a value: the tuple of the values of
 /// its elements, each of which is settled as a value.
 ///
@@ -2024,7 +2007,7 @@ PreparedTerm Checker::prepareCallTerm(
     {
         auto positional = as<CSTPositionalArgument>(argumentNodes[i]);
         SLANG_ASSERT(positional);
-        arguments.add(prepareOperand(context, positional->value));
+        arguments.add(prepareTerm(context, positional->value));
     }
 
     // A diagnostic has reported a callee with an error, and the call gets no report of
@@ -2288,9 +2271,9 @@ PreparedTerm Checker::prepareOperatorTerm(
     const CSTTryTerm* tryTerm)
 {
     List<PreparedTerm> arguments;
-    arguments.add(prepareOperand(context, firstOperand));
+    arguments.add(prepareTerm(context, firstOperand));
     if (secondOperand)
-        arguments.add(prepareOperand(context, secondOperand));
+        arguments.add(prepareTerm(context, secondOperand));
 
     const SourceRange operatorRange = getRangeOfToken(*context.tree, operatorToken);
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, operatorToken);
@@ -2400,8 +2383,18 @@ void Checker::appendDefaultTypeOrDescriptionOfTerm(
         builder << "<ambiguous call of '" << term.name << "'>";
         return;
 
+    // A tuple without a default type has an element without one, and we describe each
+    // of its elements.
+    //
     case PreparedTerm::Kind::Tuple:
-        builder << "<tuple>";
+        builder << "(";
+        for (Index i = 0; i < term.elements.getCount(); i++)
+        {
+            if (i != 0)
+                builder << ", ";
+            appendDefaultTypeOrDescriptionOfTerm(context, builder, term.elements[i]);
+        }
+        builder << ")";
         return;
 
     default:
@@ -2473,9 +2466,25 @@ const Value* Checker::getDefaultType(const CheckContext& context, const Prepared
             return getResultTypeOfFuncType(getTypeOfReference(context, candidate));
         }
 
+    // A tuple has the tuple type of the default types of its elements, when each of
+    // them has a default type.
+    //
+    case PreparedTerm::Kind::Tuple:
+        {
+            List<const Value*> elementTypes;
+            for (const PreparedTerm& element : prepared.elements)
+            {
+                const Value* elementType = getDefaultType(context, element);
+                if (!elementType)
+                    return nullptr;
+                elementTypes.add(elementType);
+            }
+            return m_values.getTupleType(
+                makeConstArrayView(elementTypes.getBuffer(), elementTypes.getCount()));
+        }
+
     case PreparedTerm::Kind::StaticValue:
     case PreparedTerm::Kind::OverloadSet:
-    case PreparedTerm::Kind::Tuple:
         return nullptr;
     }
     SLANG_UNREACHABLE("a prepared term has no kind");
@@ -2528,12 +2537,6 @@ bool Checker::canPass(
     const Value* paramType,
     PassingMode passingMode)
 {
-    // A tuple among the arguments of a call is settled as an operand is, and
-    // `judgeGenericArgumentAgainstType` judges a generic argument that is a tuple
-    // itself, so no caller has a tuple that waits for the type of a parameter.
-    //
-    SLANG_ASSERT(argument.kind != PreparedTerm::Kind::Tuple);
-
     // An argument with an error rules no candidate out: its mistake has been reported,
     // and the candidate can be the one that the code means.
     //
@@ -2571,6 +2574,25 @@ bool Checker::canPass(
 
     case PreparedTerm::Kind::Literal:
         return canLiteralHaveType(argument, paramType);
+
+    // A tuple can be passed to a parameter of a tuple type with as many elements, when
+    // each element of the tuple can be passed as the value of the corresponding element
+    // of that type.
+    //
+    case PreparedTerm::Kind::Tuple:
+        {
+            if (!isValueOfClass(paramType, ValueClass::TupleType))
+                return false;
+            const ConstArrayView<const Value*> elementTypes = getElementsOfTupleType(paramType);
+            if (elementTypes.getCount() != argument.elements.getCount())
+                return false;
+            for (Index i = 0; i < elementTypes.getCount(); i++)
+            {
+                if (!canPass(context, argument.elements[i], elementTypes[i], PassingMode::In))
+                    return false;
+            }
+            return true;
+        }
 
     // A pending call can be passed when one of its candidates returns the type of the
     // parameter. A candidate whose result type has an error rules nothing out, as an

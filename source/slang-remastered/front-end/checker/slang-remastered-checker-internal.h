@@ -455,9 +455,8 @@ struct PreparedTerm
     ///
     List<const Value*> calleesOfCandidates;
 
-    /// The arguments of a term of the kind `PendingCall`. Each is settled as an operand
-    /// is, so none of them is of the kind `Tuple`: a tuple among the arguments of a
-    /// call is a value of the tuple type of the default types of its elements.
+    /// The arguments of a term of the kind `PendingCall`, each of which is prepared and
+    /// not finished.
     ///
     List<PreparedTerm> arguments;
 
@@ -482,6 +481,31 @@ struct PreparedTerm
     /// or null when the call is the operand of no `try` term.
     ///
     const CSTTryTerm* tryTerm = nullptr;
+};
+
+/// A part of an argument of a call, with the part of the declared type of the parameter
+/// that takes it.
+///
+/// A *part of an argument* is the argument itself, or an element, at any depth, of an
+/// argument that is a tuple and whose parameter has a tuple type with as many elements
+/// as the tuple. The inference of generic arguments looks at the parts of an argument,
+/// because an element of a tuple can wait for a type as a whole argument can.
+///
+struct PartOfArgument
+{
+    /// The part of the argument.
+    ///
+    const PreparedTerm* term = nullptr;
+
+    /// The declared type that takes the part: the declared type of the parameter of the
+    /// argument, or the element type that stands in the place of the part in it.
+    ///
+    const Value* declaredType = nullptr;
+
+    /// The passing mode with which the part is passed: the mode of the parameter for a
+    /// whole argument, and `in` for an element of a tuple.
+    ///
+    PassingMode passingMode = PassingMode::In;
 };
 
 /// How a number of generic arguments compares with the generic parameters of a generic
@@ -2477,7 +2501,6 @@ private:
     PreparedTerm prepareKeywordTerm(const CheckContext& context, const CSTKeywordTerm* term);
     PreparedTerm prepareLiteralTerm(const CheckContext& context, const CSTLiteralTerm* term);
     PreparedTerm prepareTupleTerm(const CheckContext& context, const CSTTupleTerm* term);
-    PreparedTerm prepareOperand(const CheckContext& context, const CSTTerm* term);
     PreparedTerm prepareBaseOfSubscript(const CheckContext& context, const CSTTerm* base);
     PreparedTerm prepareRequirementNamedInsideInterface(
         const CheckContext& context,
@@ -2615,8 +2638,8 @@ private:
         const PreparedTerm& pending,
         const Value* expectedType);
 
-    /// Can `argument`, which is not of the kind `Tuple`, be passed to a parameter of
-    /// the type `paramType` with the passing mode `passingMode`?
+    /// Can `argument` be passed to a parameter of the type `paramType` with the passing
+    /// mode `passingMode`?
     ///
     /// The function reports nothing. `passArgument` does the passing.
     ///
@@ -2680,22 +2703,26 @@ private:
         const Value* extendedType,
         const Value* type,
         List<const Value*>& outDeclaredArguments);
-    const Value* findDefaultTypeThatArgumentsShare(
+    void appendPartsOfArgument(
+        const PreparedTerm& argument,
+        const Value* declaredType,
+        PassingMode passingMode,
+        List<PartOfArgument>& outParts);
+    const Value* findDefaultTypeThatPartsShare(
         const CheckContext& context,
-        const List<PreparedTerm>& arguments,
-        ConstArrayView<const Value*> params,
-        const List<Index>& indicesOfArguments,
+        const List<PartOfArgument>& parts,
+        const List<Index>& indicesOfParts,
         bool& outHasMetError);
-    bool canEachArgumentHaveType(
+    bool canEachPartHaveType(
         const CheckContext& context,
-        const List<PreparedTerm>& arguments,
-        ConstArrayView<const Value*> params,
-        const List<Index>& indicesOfArguments,
+        const List<PartOfArgument>& parts,
+        const List<Index>& indicesOfParts,
         const Value* type);
 
     /// Get the default type of `prepared`: the type that the term has when no type is
     /// expected of it. Returns null for a term that has no default type: an overload
-    /// set, a static value, a tuple, or a pending call that its defaults do not decide.
+    /// set, a static value, a pending call that its defaults do not decide, or a tuple
+    /// with an element that has no default type.
     ///
     const Value* getDefaultType(const CheckContext& context, const PreparedTerm& prepared);
     const Value* findCandidateOfDefaultTypes(

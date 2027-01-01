@@ -662,6 +662,79 @@ SLANG_UNIT_TEST(tupleTermsAreTypesOnlyWhereTypeIsExpected, NoRenderApi)
         "31435");
 }
 
+// The test `tuplesAmongArgumentsTakeElementTypesOfParameters` checks that an argument
+// of a call that is a tuple takes the element types of a parameter of a tuple type, and
+// that the checker infers generic arguments from the elements of such a tuple.
+//
+SLANG_UNIT_TEST(tuplesAmongArgumentsTakeElementTypesOfParameters, NoRenderApi)
+{
+    // Each element of the tuple is checked against the element type at its position, so
+    // an integer literal takes the type `Float` where that is the element type, also in
+    // a tuple that is an element of the argument.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(x: (Int, Float)) {} func f() { g((1, 2)); }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(x: ((Int, Float), Float)) {} func f() { g(((1, 2), 3)); }",
+        "");
+
+    // A tuple with an element that cannot be passed as a value of its element type, or
+    // with another number of elements than the tuple type, cannot be passed.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(x: (Int, Bool)) {} func f() { g((1, 2)); }",
+        "39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(x: (Int, Float)) {} func f() { g((1, 2, 3)); }",
+        "39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(x: Int) {} func f() { g((1, 2)); }",
+        "39999");
+
+    // The elements of the tuple choose among the functions of a name as whole arguments
+    // do.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func g(x: (Int, Bool)) -> Bool { return true; } "
+        "func g(x: (Int, Float)) -> Float { return 1.0; } "
+        "func f() { let a = g((1, 2)); let b = g((1, true)); }",
+        "(BlockStmt (LocalLet a:Float (Call g (MakeTuple 1 2))) "
+        "(LocalLet b:Bool (Call g (MakeTuple 1 true))))");
+
+    // An element of the tuple gives a generic parameter a generic argument as a whole
+    // argument does: a value by its type, and a literal by its default type where the
+    // element type is the generic parameter alone.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func g<T>(x: (T, Float)) -> T { return g(x); } "
+        "func f(b: Bool) { let a = g((1, 2)); let c = g((b, 2)); }",
+        "(BlockStmt (LocalLet a:Int (Call g<Int> (MakeTuple 1 2))) "
+        "(LocalLet c:Bool (Call g<Bool> (MakeTuple (Read b) 2))))");
+
+    // A tuple that is passed to a generic parameter alone has the tuple type of the
+    // default types of its elements.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func g<T>(x: T) -> T { return x; } func f() { let a = g((1, 2.5)); }",
+        "(BlockStmt (LocalLet a:(Int, Float) (Call g<(Int, Float)> (MakeTuple 1 2.5))))");
+
+    // A tuple of types is no value, so no parameter takes it.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(x: (Int, Float)) {} func f() { g((Int, Float)); }",
+        "39999");
+}
+
 // The test `subscriptsAfterTypesNameArrayTypes` checks the array types that a
 // subscript term whose base is a type denotes.
 //
