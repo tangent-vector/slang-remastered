@@ -818,7 +818,7 @@ SLANG_UNIT_TEST(vectorsAndBuffersHaveElements, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(v: float3) { let a = v.q; }", "31444");
 
     // A subscript names an element of a vector as it names one of an array, and its
-    // index has the type `Int` or the type `UInt`.
+    // index has an integer type.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -2821,14 +2821,23 @@ SLANG_UNIT_TEST(subscriptsOfArraysDenoteElements, NoRenderApi)
         "func f(a: Float[4]) -> Int { return a[0]; }",
         "30019");
 
-    // An array takes one index, of the type `Int` or of the type `UInt`. The checker
-    // checks the index against each of the two types in a universe, so an index of the
-    // type `UInt` gets no report, and an index that is neither gets one.
+    // An array takes one index, of any integer type. An index of another type gets the
+    // report that it is no `Int`, which is the type that an integer literal has as an
+    // index.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func f(a: Int[3], u: UInt) -> Int { return a[u]; }",
         "(BlockStmt (Return (Read (Element a (Read u)))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(a: Int[3], u: UInt64, i: Int8) -> Int { return a[u] + a[i] + a[2]; }",
+        "(BlockStmt (Return (Call +<Int> (Call +<Int> (Read (Element a (Read u))) "
+        "(Read (Element a (Read i)))) (Read (Element a 2)))))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: Int[3], b: Bool) -> Int { return a[b]; }",
+        "30019");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f(a: Int[3]) -> Int { return a[1.5]; }",

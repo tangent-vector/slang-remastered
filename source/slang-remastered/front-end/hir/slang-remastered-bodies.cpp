@@ -856,12 +856,11 @@ private:
     /// Verify the parts of `node`, an `Element`: an array, and an index that is a
     /// value.
     ///
-    /// The function does not check two things that `hir.md` asks of the node, because
-    /// a body node does not say which module is the core module: that the struct of
-    /// the array type is the struct `Array` or the struct `Vector` of that module, and
-    /// that the index has the type `Int` or the type `UInt` of that module. It checks
-    /// that the type of the array has the form of an array type, which a vector type
-    /// has as well.
+    /// The function does not check two things that `hir.md` asks of the node, because a
+    /// body node does not say which module is the core module: that the struct of the
+    /// array type is the struct `Array` or the struct `Vector` of that module, and that
+    /// the index has an integer type of that module. It checks that the type of the
+    /// array has the form of an array type, which a vector type has as well.
     ///
     bool verifyElement(const BodyNode* node)
     {
@@ -895,7 +894,7 @@ private:
     /// - That the struct of the buffer type is the struct `RWStructuredBuffer` or the
     ///   struct `StructuredBuffer` of that module
     /// - That the node is a place exactly when the program can write the buffer
-    /// - That the index has the type `Int` or the type `UInt` of that module
+    /// - That the index has an integer type of that module
     ///
     /// It checks that the type of the buffer has the form of a buffer type.
     ///

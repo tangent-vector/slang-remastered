@@ -2926,35 +2926,29 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
     return makeCheckedTerm(term, expr);
 }
 
-/// Check `index`, the index of a subscript term, as a value of the type `Int` or of the
-/// type `UInt`.
+/// Check `index`, the index of a subscript term, as a value of an integer type.
 ///
 BodyNode* Checker::checkIndexOfSubscript(const CheckContext& context, const CSTTerm* index)
 {
-    // A term that checks against `Int` is an index of that type, which is the default
-    // type of an integer literal. A term that is no `Int` can still be a `UInt`, so we
-    // keep what the check reports about such a term.
+    // No one type is expected of an index, so we settle the term, which gives an
+    // integer literal its default type.
     //
-    const PreparedTerm prepared = prepareTerm(context, index);
-    const Value* typeOfInt = getCoreType(CoreType::Int);
-    UniverseContents reportsOfCheckAgainstInt;
-    if (BodyNode* indexOfInt =
-            tryCheckPreparedTerm(context, prepared, typeOfInt, reportsOfCheckAgainstInt))
-    {
-        return indexOfInt;
-    }
+    BodyNode* value = settleTermAsProperValue(context, prepareTerm(context, index));
 
-    // A term that checks against `UInt` and not against `Int`, as a variable of the
-    // type `UInt` does, is an index of the type `UInt`.
+    // A diagnostic has reported a term with an error.
     //
-    const Value* typeOfUInt = getCoreType(CoreType::UInt);
-    if (BodyNode* indexOfUInt = tryCheckPreparedTerm(context, prepared, typeOfUInt))
-        return indexOfUInt;
+    if (isErrorTerm(value))
+        return value;
 
-    // A term that is neither gets the report that it is no `Int`.
+    // A value of any integer type is an index.
     //
-    commitContentsOfUniverse(context, reportsOfCheckAgainstInt);
-    return createErrorExpr(index);
+    if (isIntegerType(value->classifier))
+        return value;
+
+    // A value of any other type gets the report that it is no `Int`, which the
+    // subsumption rule makes.
+    //
+    return coerceCheckedTerm(context, value, getCoreType(CoreType::Int));
 }
 
 ///
