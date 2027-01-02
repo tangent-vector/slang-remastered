@@ -908,15 +908,30 @@ SLANG_UNIT_TEST(scalarTypesConvertThroughConstructors, NoRenderApi)
         "(BlockStmt (LocalLet a:Float64 0.1) (LocalLet b:UInt8 9) (LocalLet c:Float32 "
         "1) (LocalLet d:Int (Call Int.<Constructor><Float32> 2.5)))");
 
-    // The type `Bool` has no constructor, so a call of it takes only a truth value, and
-    // no scalar type of numbers has a constructor from a truth value.
+    // A call of `Bool` with a truth value is that value. `Bool` has a constructor from
+    // a value of each scalar type of numbers, and each of those types has a constructor
+    // from a truth value.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func f(b: Bool) { let a = Bool(b); }",
         "(BlockStmt (LocalLet a:Bool (Read b)))");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = Bool(1); }", "39999");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = Int(true); }", "38021");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(i: Int, x: Float, b: Bool) { let a = Bool(i); let c = bool(x); let d = Int(b); "
+        "let e = float(b); }",
+        "(BlockStmt (LocalLet a:Bool (Call Bool.<Constructor><Int> (Read i))) "
+        "(LocalLet c:Bool (Call Bool.<Constructor><Float32> (Read x))) "
+        "(LocalLet d:Int (Call Int.<Constructor> (Read b))) "
+        "(LocalLet e:Float32 (Call Float32.<Constructor> (Read b))))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(b: Bool) { let a : Int = b; }",
+        "30019");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(i: Int) { let a : Bool = i; }",
+        "30019");
 
     // Each scalar type of numbers has a constructor from a value of each such type,
     // under each of its names.

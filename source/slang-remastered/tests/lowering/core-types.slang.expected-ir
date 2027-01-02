@@ -96,3 +96,17 @@ block %29(
 	let  %30	: Bool	= cmpLT(%i1, 4 : UInt)
 	return_val(%30)
 }
+[nameHint("countIfSet")]
+func %countIfSet	: Func(Int, Bool, Float)
+{
+block %31(
+		[nameHint("flag")]
+		param %flag	: Bool,
+		[nameHint("x")]
+		param %x1	: Float):
+	let  %32	: Bool	= cmpNE(%x1, 0 : Float)
+	let  %33	: Int	= intCast(%flag)
+	let  %34	: Int	= intCast(%32)
+	let  %35	: Int	= add(%33, %34)
+	return_val(%35)
+}

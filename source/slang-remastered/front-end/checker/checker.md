@@ -54,10 +54,10 @@ A function that carries the attribute `[KnownSemantics(...)]`, as each arithmeti
 Each operator of the scalar types of numbers is one generic function, whose type parameter takes each of those types that has the operator, and `Bool` has the comparisons `==` and `!=` as two functions of its own.
 The constraint of that parameter is one of two interfaces without requirements: `__BuiltinArithmeticType`, to which each scalar type of numbers conforms, and `__BuiltinIntegerType`, to which each integer type conforms.
 `__BuiltinIntegerType` states `__BuiltinArithmeticType` as its base, so a value whose type has the first constraint is an operand of an operator whose type parameter has the second.
-Each scalar type of numbers declares one constructor, which is generic in the type of its argument: `init<T : __BuiltinArithmeticType>(value: T)`.
-Both state the attribute `[sealed]`: only a declaration of the module of such an interface can state a conformance to it or state it as a base of an interface, and the checker reports any other declaration that does.
+Both interfaces state the attribute `[sealed]`: only a declaration of the module of such an interface can state a conformance to it or state it as a base of an interface, and the checker reports any other declaration that does.
 An operator of vectors is generic in the element type, with the same constraint, and in the element count.
-Each scalar type of numbers declares a constructor without a body for a value of each such type, and a call of such a constructor, as in `Float(count)`, converts the value.
+Each scalar type of numbers declares two constructors without a body, and a call of one, as in `Float(count)`, converts its argument: `init<T : __BuiltinArithmeticType>(value: T)`, which is generic in the type of its argument, takes a value of each scalar type of numbers, and `init(value: Bool)` gives 1 for `true` and 0 for `false`.
+`Bool` declares the generic constructor, which gives `true` for every number but zero.
 
 The front end cannot find the module that an `import` declaration names yet, and `checkModule` reports each such declaration as not supported.
 

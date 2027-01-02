@@ -75,3 +75,14 @@ func isSmall(i: UInt) -> Bool
 {
     return i < 4;
 }
+
+//
+// A constructor of a scalar type of numbers that takes a `Bool`, and the constructor of
+// `Bool` that takes a number, are casts in the IR as well.
+//
+
+func countIfSet(flag: Bool, x: Float) -> Int
+{
+    let isPositive = Bool(x);
+    return Int(flag) + Int(isPositive);
+}

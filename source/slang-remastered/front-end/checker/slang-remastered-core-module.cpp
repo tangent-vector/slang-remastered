@@ -49,21 +49,26 @@ public interface __BuiltinIntegerType : __BuiltinArithmeticType {}
 // The scalar types
 //
 // Each scalar type of numbers declares one generic constructor, which takes a value of
-// each of those types, itself included. Such a constructor has no body, because it
-// stands for a conversion that the compiler knows. `Bool` declares no constructor, and
-// no constructor takes a `Bool`, which conforms to neither interface: the compiler does
-// not support a conversion to or from `Bool` yet.
+// each of those types, itself included, and one constructor that takes a `Bool`, which
+// conforms to neither interface. `Bool` declares the generic constructor. Such a
+// constructor has no body, because it stands for a conversion that the compiler knows:
+// a number from a `Bool` is 1 for `true` and 0 for `false`, and a `Bool` from a number
+// is `true` for every number but zero.
 //
 
 /// The type of the truth values `true` and `false`.
 ///
-public struct Bool {}
+public struct Bool
+{
+    init<T : __BuiltinArithmeticType>(value: T);
+}
 
 /// The type of the signed integers of 8 bits.
 ///
 public struct Int8 : __BuiltinIntegerType
 {
     init<T : __BuiltinArithmeticType>(value: T);
+    init(value: Bool);
 }
 
 /// The type of the signed integers of 16 bits.
@@ -71,6 +76,7 @@ public struct Int8 : __BuiltinIntegerType
 public struct Int16 : __BuiltinIntegerType
 {
     init<T : __BuiltinArithmeticType>(value: T);
+    init(value: Bool);
 }
 
 /// The type of the signed integers of 32 bits.
@@ -78,6 +84,7 @@ public struct Int16 : __BuiltinIntegerType
 public struct Int32 : __BuiltinIntegerType
 {
     init<T : __BuiltinArithmeticType>(value: T);
+    init(value: Bool);
 }
 
 /// The type of the signed integers of the width with which a target computes by
@@ -86,6 +93,7 @@ public struct Int32 : __BuiltinIntegerType
 public struct Int : __BuiltinIntegerType
 {
     init<T : __BuiltinArithmeticType>(value: T);
+    init(value: Bool);
 }
 
 /// The type of the signed integers of the width of a pointer of the target.
@@ -93,6 +101,7 @@ public struct Int : __BuiltinIntegerType
 public struct IntPtr : __BuiltinIntegerType
 {
     init<T : __BuiltinArithmeticType>(value: T);
+    init(value: Bool);
 }
 
 /// The type of the signed integers of 64 bits.
@@ -100,6 +109,7 @@ public struct IntPtr : __BuiltinIntegerType
 public struct Int64 : __BuiltinIntegerType
 {
     init<T : __BuiltinArithmeticType>(value: T);
+    init(value: Bool);
 }
 
 /// The type of the unsigned integers of 8 bits.
@@ -107,6 +117,7 @@ public struct Int64 : __BuiltinIntegerType
 public struct UInt8 : __BuiltinIntegerType
 {
     init<T : __BuiltinArithmeticType>(value: T);
+    init(value: Bool);
 }
 
 /// The type of the unsigned integers of 16 bits.
@@ -114,6 +125,7 @@ public struct UInt8 : __BuiltinIntegerType
 public struct UInt16 : __BuiltinIntegerType
 {
     init<T : __BuiltinArithmeticType>(value: T);
+    init(value: Bool);
 }
 
 /// The type of the unsigned integers of 32 bits.
@@ -121,6 +133,7 @@ public struct UInt16 : __BuiltinIntegerType
 public struct UInt32 : __BuiltinIntegerType
 {
     init<T : __BuiltinArithmeticType>(value: T);
+    init(value: Bool);
 }
 
 /// The type of the unsigned integers of the width of `Int`.
@@ -128,6 +141,7 @@ public struct UInt32 : __BuiltinIntegerType
 public struct UInt : __BuiltinIntegerType
 {
     init<T : __BuiltinArithmeticType>(value: T);
+    init(value: Bool);
 }
 
 /// The type of the unsigned integers of the width of a pointer of the target.
@@ -135,6 +149,7 @@ public struct UInt : __BuiltinIntegerType
 public struct UIntPtr : __BuiltinIntegerType
 {
     init<T : __BuiltinArithmeticType>(value: T);
+    init(value: Bool);
 }
 
 /// The type of the unsigned integers of 64 bits.
@@ -142,6 +157,7 @@ public struct UIntPtr : __BuiltinIntegerType
 public struct UInt64 : __BuiltinIntegerType
 {
     init<T : __BuiltinArithmeticType>(value: T);
+    init(value: Bool);
 }
 
 /// The type of the floating-point numbers of 16 bits.
@@ -149,6 +165,7 @@ public struct UInt64 : __BuiltinIntegerType
 public struct Float16 : __BuiltinArithmeticType
 {
     init<T : __BuiltinArithmeticType>(value: T);
+    init(value: Bool);
 }
 
 /// The type of the floating-point numbers of 32 bits.
@@ -156,6 +173,7 @@ public struct Float16 : __BuiltinArithmeticType
 public struct Float32 : __BuiltinArithmeticType
 {
     init<T : __BuiltinArithmeticType>(value: T);
+    init(value: Bool);
 }
 
 /// The type of the floating-point numbers of 64 bits.
@@ -163,6 +181,7 @@ public struct Float32 : __BuiltinArithmeticType
 public struct Float64 : __BuiltinArithmeticType
 {
     init<T : __BuiltinArithmeticType>(value: T);
+    init(value: Bool);
 }
 
 //
