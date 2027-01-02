@@ -80,21 +80,24 @@
 // applicable, and neither is one with a parameter whose type, at the witnesses of the
 // constraints, is not that of its argument.
 //
-// The checker handles no conversion between types yet, so a parameter takes an
-// argument only when the argument has exactly the type of the parameter. How the
-// inference reads an argument depends on whether the argument has a type of its own:
+// The checker handles no conversion between types yet, so a parameter takes an argument
+// only when the argument has exactly the type of the parameter. The inference reads the
+// *parts* of each argument, which `PartOfArgument` defines: the elements of a tuple
+// whose parameter has a tuple type with as many elements, and any other argument as a
+// whole. Each part has a declared type that takes it. How the inference reads a part
+// depends on whether the part has a type of its own:
 //
-// - The inference matches the type of an argument that has a type of its own with the
-//   declared type of its parameter.
-// - A literal and a pending call wait for the type that is expected of them. Such an
-//   argument gives a declared parameter a type only when the declared type of its
-//   parameter is that declared parameter alone, and no argument with a type of its own
-//   has given the declared parameter a type. The declared parameter then gets a default
-//   type of one of its arguments that wait: the first, in the order of the arguments
-//   of the call, that each of those arguments can have. The arguments `1` and `2.5`
-//   for one declared parameter therefore make it `Float`. Of the declared parameters,
-//   only a type parameter can be the whole declared type of a parameter, so a value
-//   parameter gets its generic argument from a match alone.
+// - The inference matches the type of a part that has a type of its own with the
+//   declared type that takes the part.
+// - A literal, a pending call and a tuple that is a part wait for the type that is
+//   expected of them. Such a part gives a declared parameter a type only when the
+//   declared type that takes the part is that declared parameter alone, and no part
+//   with a type of its own has given the declared parameter a type. The declared
+//   parameter then gets a default type of one of its parts that wait: the first, in the
+//   order of the arguments of the call, that each of those parts can have. The
+//   arguments `1` and `2.5` for one declared parameter therefore make it `Float`. Of
+//   the declared parameters, only a type parameter can be the whole declared type that
+//   takes a part, so a value parameter gets its generic argument from a match alone.
 //
 // We infer from the arguments alone: a declared parameter that no argument of the
 // call gives a generic argument has no inferred one, and the type that is expected of
@@ -401,11 +404,8 @@ OutcomeOfInference Checker::inferGenericArguments(
     for (Index i = statedArgumentCount; i < declaredParameterCount; i++)
         inference.declaredArguments.add(nullptr);
 
-    // First, we match each part of an argument that has a type of its own with the
-    // declared type that takes it. For each declared parameter, we also note the parts
-    // that wait for a type and could give the declared parameter one, in the order of
-    // the arguments of the call. Only a type parameter can have such a part, because a
-    // value parameter is no type, so it is the declared type of no parameter.
+    // First, we take each argument apart into its parts, each with the declared type
+    // that takes it, because the rules of the inference apply to one part at a time.
     //
     bool hasMetError = false;
     List<PartOfArgument> parts;
@@ -430,6 +430,12 @@ OutcomeOfInference Checker::inferGenericArguments(
             parts);
     }
 
+    // Then, we match each part that has a type of its own with the declared type that
+    // takes it. For each declared parameter, we also note the parts that wait for a
+    // type and could give the declared parameter one, in the order of the arguments of
+    // the call. Only a type parameter can have such a part, because a value parameter
+    // is no type, so it is the declared type that takes no part.
+    //
     List<List<Index>> waitingPartsOfDeclaredParameters;
     for (Index i = 0; i < declaredParameterCount; i++)
         waitingPartsOfDeclaredParameters.add(List<Index>());
@@ -454,7 +460,8 @@ OutcomeOfInference Checker::inferGenericArguments(
         // lies inside `Box<T>`. It can give a type only to a declared type that is a
         // declared parameter alone, which then is whatever type the part has. A tuple
         // is a part only when the declared type that takes it is no tuple type with as
-        // many elements, and it waits for a type as its elements do.
+        // many elements. Like a literal, it has no type until one is expected of it, or
+        // until it takes its default type.
         //
         case PreparedTerm::Kind::Literal:
         case PreparedTerm::Kind::PendingCall:
@@ -475,8 +482,8 @@ OutcomeOfInference Checker::inferGenericArguments(
         }
     }
 
-    // Then, each declared parameter that is still without a generic argument gets a
-    // type from its arguments that wait, when they agree on one.
+    // Last, each declared parameter that is still without a generic argument gets a
+    // type from the parts that wait for it, when they agree on one.
     //
     for (Index i = 0; i < declaredParameterCount; i++)
     {
@@ -522,9 +529,9 @@ bool Checker::matchTypeWithExtendedTypeOfGenericExtension(
     return true;
 }
 
-/// Append to `outParts` the parts of `argument`, an argument of a call without an
-/// error, whose parameter has the declared type `declaredType`, which has no error, and
-/// the passing mode `passingMode`.
+/// Append to `outParts` the parts of `argument`, an argument of a call, whose parameter
+/// has the declared type `declaredType` and the passing mode `passingMode`. Neither
+/// `argument` nor `declaredType` has an error.
 ///
 void Checker::appendPartsOfArgument(
     const PreparedTerm& argument,
@@ -532,9 +539,9 @@ void Checker::appendPartsOfArgument(
     PassingMode passingMode,
     List<PartOfArgument>& outParts)
 {
-    // A tuple whose declared type is a tuple type with as many elements has its
-    // elements as its parts: each element is passed as a value of the element type that
-    // stands in its place.
+    // A tuple whose declared type is a tuple type with as many elements has the parts
+    // of its elements as its parts: each element is passed as a value of the element
+    // type at its position.
     //
     if (argument.kind == PreparedTerm::Kind::Tuple &&
         isValueOfClass(declaredType, ValueClass::TupleType))

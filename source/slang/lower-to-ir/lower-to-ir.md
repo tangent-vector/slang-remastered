@@ -15,7 +15,8 @@ The [compiler overview](../../../docs/design/overview.md#lowering-and-mandatory-
 - [AST](../ast/ast.md) and [semantic checking](../semantic-checking/semantic-checking.md) supply checked constructs, semantic queries, and conformance information.
 - [IR](../ir/ir.md) supplies instructions, builders, and utilities for constructing the translated program.
 - [IR passes](../ir-passes/ir-passes.md) provide validation and transformations invoked as part of generating a module.
-- [Layout and binding](../layout-and-binding/layout-and-binding.md) supplies layout information used during translation, and the lowering of a program layout to IR, for which this concern supplies the instructions that stand for the declarations of a layout.
+- [Layout and binding](../layout-and-binding/layout-and-binding.md) supplies layout information used during translation, and the lowering of a program layout to IR.
+  This concern supplies that lowering with the instructions that stand for the declarations that a layout names.
 - Compiler requests, component types, mangling, and diagnostics connect the generated module to the rest of compilation.
 
 ## Decomposition and Ownership

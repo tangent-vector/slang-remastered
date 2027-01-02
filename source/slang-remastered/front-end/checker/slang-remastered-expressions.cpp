@@ -212,13 +212,17 @@ const uint64_t kMaxValueOfInt = 0x7fffffff;
 ///
 const uint64_t kMaxValueOfUInt = 0xffffffff;
 
-/// Get the number of characters of the suffix of the integer literal with the spelling
-/// `spelling`: the letters `u` and `l`, in either case, that end the spelling.
+/// Get the number of the letters `u` and `l`, in either case, that end `spelling`, the
+/// spelling of an integer literal. They are the letters of the suffixes that state that
+/// an integer is unsigned, or which size it has.
 ///
 /// Neither letter is a digit of a radix that an integer literal can have, so the
-/// characters before the suffix are the specifier of the radix and the digits.
+/// characters before those letters are the specifier of the radix and the digits,
+/// unless the literal has a suffix with another letter. The lexer takes any identifier
+/// as a suffix, and this function counts no letter of a suffix that ends with another
+/// letter, as the suffix of `1i32` does.
 ///
-Index getLengthOfIntegerLiteralSuffix(UnownedStringSlice spelling)
+Index getCountOfTrailingLettersUAndL(UnownedStringSlice spelling)
 {
     Index length = 0;
     while (length < spelling.getLength())
@@ -551,29 +555,24 @@ BodyNode* Checker::createErrorExpr(const CSTNode* syntaxNode)
 
 BodyNode* Checker::createBoolConstant(const CSTNode* syntaxNode, bool value)
 {
-    const Value* typeOfBool = getCoreType("Bool");
+    const Value* typeOfBool = getCoreType(CoreType::Bool);
     BodyNode* constant = createNode(BodyNodeClass::ValueExpr, syntaxNode);
     constant->value = m_values.getBoolValue(typeOfBool, value);
     constant->type = typeOfBool;
     return constant;
 }
 
-const Value* Checker::getCoreType(const char* name)
+const Value* Checker::getCoreType(CoreType coreType)
 {
-    const Value* reference = getCoreDeclaration(name);
-    SLANG_ASSERT(getContentOfPath(reference)->contentClass != DeclContentClass::Generic);
-    return reference;
+    SLANG_ASSERT(isScalarCoreType(coreType));
+    return getCoreDeclaration(coreType);
 }
 
 const Value* Checker::getArrayStruct()
 {
-    return getCoreDeclaration("Array");
+    return getCoreDeclaration(CoreType::Array);
 }
 
-/// Get the reference to the declaration that the core module declares with the name
-/// `name`, without generic arguments. The core module must declare exactly one
-/// declaration with the name.
-///
 const DeclBinding* Checker::getBindingOfCoreModule()
 {
     // The core module is the module that the compile scope holds as such, or the
@@ -584,11 +583,11 @@ const DeclBinding* Checker::getBindingOfCoreModule()
     return m_moduleBinding;
 }
 
-const Value* Checker::getCoreDeclaration(const char* name)
+const Value* Checker::getCoreDeclaration(CoreType coreType)
 {
     const DeclBinding* coreModule = getBindingOfCoreModule();
     const ConstArrayView<const DeclBinding*> bindings =
-        findBindingsWithName(*coreModule->content->memberScope, UnownedStringSlice(name));
+        findBindingsWithName(*coreModule->content->memberScope, getNameOfCoreType(coreType));
     SLANG_ASSERT(bindings.getCount() == 1);
     return m_values.getDirectDeclRef(bindings[0]);
 }
@@ -1499,9 +1498,9 @@ PreparedTerm Checker::prepareLiteralTerm(const CheckContext& context, const CSTL
     prepared.kind = PreparedTerm::Kind::Literal;
     prepared.syntax = term;
 
-    // A numeric literal without a suffix is held as the constant of its default type:
-    // an integer literal is an `Int` when no other type is expected of it, and a
-    // floating-point literal is a `Float`.
+    // A numeric literal whose suffix does not state its type is held as the constant of
+    // its default type: an integer literal without a suffix is an `Int` when no other
+    // type is expected of it, and a floating-point literal is a `Float`.
     //
     switch (token.getKind())
     {
@@ -1512,13 +1511,17 @@ PreparedTerm Checker::prepareLiteralTerm(const CheckContext& context, const CSTL
     // We test an integer literal against the range of its type here, before the
     // expected type is known and without regard to a `-` before the literal, which is
     // an operator that applies to it. A literal without a suffix that does not fit
-    // `Int` is therefore reported even where a `Float` is expected, and the smallest
-    // `Int` cannot be written as a literal.
+    // `Int` is therefore reported even where a `Float` is expected, or a `UInt` that
+    // could hold it, and the smallest `Int` cannot be written as a literal.
     //
     case LexemeKind::IntegerLiteral:
         {
+            // The suffix that we read is made of the letters `u` and `l`. A suffix with
+            // another letter stays among the digits, where `parseIntegerLiteral`
+            // rejects it, so a literal with such a suffix gets the same report.
+            //
             const UnownedStringSlice spelling = token.getSpelling();
-            const Index suffixLength = getLengthOfIntegerLiteralSuffix(spelling);
+            const Index suffixLength = getCountOfTrailingLettersUAndL(spelling);
             const UnownedStringSlice digits = spelling.head(spelling.getLength() - suffixLength);
             const UnownedStringSlice suffix = spelling.tail(spelling.getLength() - suffixLength);
             const bool isUnsigned =
@@ -1539,11 +1542,11 @@ PreparedTerm Checker::prepareLiteralTerm(const CheckContext& context, const CSTL
             if (isUnsigned)
             {
                 BodyNode* constant = createNode(BodyNodeClass::ValueExpr, term);
-                constant->type = getCoreType("UInt");
+                constant->type = getCoreType(CoreType::UInt);
                 constant->value = m_values.getIntValue(constant->type, int64_t(value));
                 return makeValueTerm(term, constant);
             }
-            prepared.type = getCoreType("Int");
+            prepared.type = getCoreType(CoreType::Int);
             prepared.value = m_values.getIntValue(prepared.type, int64_t(value));
             return prepared;
         }
@@ -1554,12 +1557,13 @@ PreparedTerm Checker::prepareLiteralTerm(const CheckContext& context, const CSTL
     //
     case LexemeKind::FloatingPointLiteral:
         {
-            UnownedStringSlice digits = token.getSpelling();
-            if (digits.endsWith("f") || digits.endsWith("F"))
-                digits = digits.head(digits.getLength() - 1);
+            const UnownedStringSlice spelling = token.getSpelling();
+            const bool hasSuffixF = spelling.endsWith("f") || spelling.endsWith("F");
+            const UnownedStringSlice spellingWithoutSuffix =
+                hasSuffixF ? spelling.head(spelling.getLength() - 1) : spelling;
 
             double value = 0;
-            if (!parseFloatingPointLiteral(digits, value))
+            if (!parseFloatingPointLiteral(spellingWithoutSuffix, value))
             {
                 diagnoseNotSupportedYet(
                     context,
@@ -1595,7 +1599,7 @@ PreparedTerm Checker::prepareLiteralTerm(const CheckContext& context, const CSTL
                         .convertedValue = "0",
                         .location = range});
             }
-            prepared.type = getCoreType("Float");
+            prepared.type = getCoreType(CoreType::Float);
             prepared.value = m_values.getFloatValue(prepared.type, value);
             return prepared;
         }
@@ -1892,7 +1896,7 @@ PreparedTerm Checker::prepareLogicalOperatorTerm(
     const PreparedTerm& secondOperand)
 {
     SLANG_ASSERT(isGroupOfLogicalOperator(operatorGroup));
-    const Value* typeOfBool = getCoreType("Bool");
+    const Value* typeOfBool = getCoreType(CoreType::Bool);
     const BodyNode* first = checkTermAsBool(context, firstOperand);
     const BodyNode* second = checkTermAsBool(context, secondOperand);
 
@@ -2043,7 +2047,17 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
     }
     if (argumentNodes.getCount() > 1)
     {
-        diagnose(context, Diagnostics::MultiDimensionalArrayNotSupported{.expr = range});
+        // The language has a diagnostic for several indices after an array, which
+        // speaks of an array. Several indices after a vector or a buffer get the report
+        // of a form that we do not handle.
+        //
+        if (isArrayType(base.type))
+            diagnose(context, Diagnostics::MultiDimensionalArrayNotSupported{.expr = range});
+        else
+            diagnoseNotSupportedYet(
+                context,
+                "a subscript of a vector or of a buffer that states more than one index",
+                range);
         return makeErrorTerm(term);
     }
     auto positional = as<CSTPositionalArgument>(argumentNodes[0]);
@@ -2051,8 +2065,8 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
     BodyNode* index = checkIndexOfSubscript(context, positional->value);
 
     // An element of a buffer is no part of the value of the buffer, which only names
-    // the memory that holds the elements. It is a place when a program can write the
-    // buffer, whether or not the buffer is a place, and a value otherwise.
+    // the memory that holds the elements. The element is a place when a program can
+    // write the buffer, whether or not the buffer is a place, and a value otherwise.
     //
     List<const BodyNode*> children;
     if (isBaseBuffer)
@@ -2068,8 +2082,9 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
         return makePlaceTerm(term, expr, Access::Everything);
     }
 
-    // An element of an array or of a vector is a part of it: a place when the array is
-    // a place, and a value otherwise. Its type is the element type of the array type.
+    // An element of an array or of a vector is a part of it: a place when the array or
+    // the vector is a place, and a value otherwise. A vector type has the form of an
+    // array type, so `getElementTypeOfArrayType` gives the element type of either.
     //
     BodyNode* expr = createNode(BodyNodeClass::Element, term);
     expr->type = getElementTypeOfArrayType(base.type);
@@ -2080,7 +2095,7 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
     if (!expr->isPlace)
         return makeValueTerm(term, expr);
 
-    // The element allows what its array allows.
+    // The element allows what its array or its vector allows.
     //
     return makePlaceTerm(term, expr, base.accesses);
 }
@@ -2096,13 +2111,12 @@ BodyNode* Checker::checkIndexOfSubscript(const CheckContext& context, const CSTT
     // the report that it is no `Int`.
     //
     const PreparedTerm prepared = prepareTerm(context, index);
-    const Value* typeOfInt = getCoreType("Int");
-    const Value* typeOfUInt = getCoreType("UInt");
-    if (canPass(context, prepared, typeOfInt, PassingMode::In))
-        return checkTerm(context, prepared, typeOfInt);
-    if (canPass(context, prepared, typeOfUInt, PassingMode::In))
-        return checkTerm(context, prepared, typeOfUInt);
-    return checkTerm(context, prepared, typeOfInt);
+    const Value* typeOfInt = getCoreType(CoreType::Int);
+    const Value* typeOfUInt = getCoreType(CoreType::UInt);
+    const bool canIndexBeInt = canPass(context, prepared, typeOfInt, PassingMode::In);
+    const bool isIndexOnlyUInt =
+        !canIndexBeInt && canPass(context, prepared, typeOfUInt, PassingMode::In);
+    return checkTerm(context, prepared, isIndexOnlyUInt ? typeOfUInt : typeOfInt);
 }
 
 ///
@@ -2118,9 +2132,12 @@ BodyNode* Checker::checkIndexOfSubscript(const CheckContext& context, const CSTT
 ///
 static bool tryGetPositionOfElementLetter(char letter, Index& outPosition, bool& outIsColorLetter)
 {
+    // Each of the two sets has a letter for each of the first four positions.
+    //
     static const char kPositionLetters[] = "xyzw";
     static const char kColorLetters[] = "rgba";
-    for (Index position = 0; position < 4; position++)
+    const Index countOfPositionsWithLetter = 4;
+    for (Index position = 0; position < countOfPositionsWithLetter; position++)
     {
         if (letter != kPositionLetters[position] && letter != kColorLetters[position])
             continue;
@@ -2129,6 +2146,55 @@ static bool tryGetPositionOfElementLetter(char letter, Index& outPosition, bool&
         return true;
     }
     return false;
+}
+
+/// The largest number of letters in a name that names elements of a vector, which is
+/// the largest element count of the vector that such a name gives.
+///
+static const Index kMaxLetterCountOfElementsName = 4;
+
+/// Get the positions, in a vector of `elementCount` elements, of the elements that
+/// `name` names in a member term, in the order of the letters of the name.
+///
+/// Returns true, and sets `outPositions`, when `name` states between one and
+/// `kMaxLetterCountOfElementsName` letters, all of one set, each of which names an
+/// element that the vector has. Returns false, and leaves `outPositions` as it is, for
+/// any other name.
+///
+static bool tryGetPositionsOfElementLetters(
+    UnownedStringSlice name,
+    int64_t elementCount,
+    List<Index>& outPositions)
+{
+    if (name.getLength() < 1 || name.getLength() > kMaxLetterCountOfElementsName)
+        return false;
+
+    List<Index> positions;
+    bool isFirstLetterColorLetter = false;
+    for (Index i = 0; i < name.getLength(); i++)
+    {
+        // Each letter is a letter of one of the two sets.
+        //
+        Index position = 0;
+        bool isColorLetter = false;
+        if (!tryGetPositionOfElementLetter(name[i], position, isColorLetter))
+            return false;
+
+        // The vector has an element at the position of the letter.
+        //
+        if (position >= elementCount)
+            return false;
+
+        // Every letter is of the set of the first letter.
+        //
+        if (i == 0)
+            isFirstLetterColorLetter = isColorLetter;
+        if (isColorLetter != isFirstLetterColorLetter)
+            return false;
+        positions.add(position);
+    }
+    outPositions = positions;
+    return true;
 }
 
 /// Prepare the member term `term`, whose base is `vector`, a settled value or place of
@@ -2142,12 +2208,12 @@ PreparedTerm Checker::prepareElementsOfVectorByName(
 {
     const SourceRange range = getRangeOfNode(*context.tree, term);
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
-    const Value* elementType = getElementTypeOfArrayType(vector.type);
+    const Value* elementType = getElementTypeOfVectorType(vector.type);
 
     // We can tell whether a vector has the element at a position only when its element
     // count is a constant.
     //
-    const Value* elementCount = getElementCountOfArrayType(vector.type);
+    const Value* elementCount = getElementCountOfVectorType(vector.type);
     if (!isValueOfClass(elementCount, ValueClass::IntValue))
     {
         diagnoseNotSupportedYet(
@@ -2157,27 +2223,8 @@ PreparedTerm Checker::prepareElementsOfVectorByName(
         return makeErrorTerm(term);
     }
 
-    // The name states between one and four letters, all of one set, each of which names
-    // an element that the vector has.
-    //
     List<Index> positions;
-    bool isNameValid = name.getLength() >= 1 && name.getLength() <= 4;
-    bool isFirstLetterColorLetter = false;
-    for (Index i = 0; isNameValid && i < name.getLength(); i++)
-    {
-        Index position = 0;
-        bool isColorLetter = false;
-        if (!tryGetPositionOfElementLetter(name[i], position, isColorLetter))
-            isNameValid = false;
-        else if (position >= getIntegerOfIntValue(elementCount))
-            isNameValid = false;
-        else if (i != 0 && isColorLetter != isFirstLetterColorLetter)
-            isNameValid = false;
-        if (i == 0)
-            isFirstLetterColorLetter = isColorLetter;
-        positions.add(position);
-    }
-    if (!isNameValid)
+    if (!tryGetPositionsOfElementLetters(name, getIntegerOfIntValue(elementCount), positions))
     {
         StringBuilder typeText;
         appendValue(typeText, vector.type);
@@ -2194,7 +2241,7 @@ PreparedTerm Checker::prepareElementsOfVectorByName(
     // index: a place when the vector is one, as the element that a subscript term names
     // is.
     //
-    const Value* typeOfInt = getCoreType("Int");
+    const Value* typeOfInt = getCoreType(CoreType::Int);
     List<const BodyNode*> children;
     if (positions.getCount() == 1)
     {
@@ -2287,8 +2334,12 @@ PreparedTerm Checker::prepareCallTerm(
             if (isArrayType(callee.value))
                 return prepareCallOfArrayType(context, term, callee.value, arguments, tryTerm);
 
-            // A call of a vector type creates a vector from the values of its elements,
-            // and the struct `Vector` declares no constructor for the same reason.
+            // A call of a vector type creates a vector from the values of its elements.
+            // The struct `Vector` declares no constructor for that either. The
+            // arguments can state the elements in order, with vectors among them that
+            // state several elements each, and no constructor can declare such
+            // parameters. One value can also state every element. A constructor could
+            // declare that form, and we give both forms their meaning in one place.
             //
             if (isTypeOfCoreType(callee.value, CoreType::Vector))
                 return prepareCallOfVectorType(context, term, callee.value, arguments, tryTerm);
@@ -2368,7 +2419,8 @@ PreparedTerm Checker::prepareCalleeOfCall(
     //
     if (!checkThatElementTypeOfArrayTypeIsProper(context, subscript, base.value))
         return makeErrorTerm(callee);
-    const Value* elementCount = m_values.getIntValue(getCoreType("Int"), int64_t(argumentCount));
+    const Value* elementCount =
+        m_values.getIntValue(getCoreType(CoreType::Int), int64_t(argumentCount));
     return makeStaticValueTerm(callee, getArrayTypeAt(context, base.value, elementCount));
 }
 
@@ -2405,10 +2457,10 @@ PreparedTerm Checker::prepareCallOfArrayType(
     // that the array type does not take, and we report it as we report a call that
     // no function takes.
     //
-    StringBuilder nameOfArrayType;
-    appendValue(nameOfArrayType, arrayType);
     if (getIntegerOfIntValue(elementCount) != arguments.getCount())
     {
+        StringBuilder nameOfArrayType;
+        appendValue(nameOfArrayType, arrayType);
         StringBuilder argumentTypes;
         appendTypesOfArguments(context, argumentTypes, arguments);
         diagnose(
@@ -2429,14 +2481,18 @@ PreparedTerm Checker::prepareCallOfArrayType(
     for (const PreparedTerm& argument : arguments)
         elements.add(checkTerm(context, argument, elementType));
     setChildren(expr, elements);
-    return makeValueTermOfCreation(context, term, expr, tryTerm);
+    return makeValueTermOfCreationAndReportTry(context, term, expr, tryTerm);
 }
 
 /// Make the value term of the call `term`, whose callee is an array type or a vector
 /// type and whose expression is `expr`, which creates a value of that type. `tryTerm`
 /// is as `prepareCallTerm` takes it.
 ///
-PreparedTerm Checker::makeValueTermOfCreation(
+/// Where the call is the operand of a `try` term, the function reports that term,
+/// because the creation throws nothing, and the value term that it returns has the
+/// `try` term as its syntax.
+///
+PreparedTerm Checker::makeValueTermOfCreationAndReportTry(
     const CheckContext& context,
     const CSTCallTerm* term,
     BodyNode* expr,
@@ -2459,14 +2515,14 @@ PreparedTerm Checker::makeValueTermOfCreation(
     return makeValueTerm(tryTerm, expr);
 }
 
-/// Get the number of elements that `argument`, an argument of a call of a vector type
-/// with the element type `elementType`, states: the element count of the argument when
-/// it is a vector with that element type and a constant element count, and one for
-/// every other argument, which stands for the value of one element.
+/// Get the type of `argument`, an argument of a call of a vector type with the element
+/// type `elementType`, when the argument is a vector with that element type and a
+/// constant element count. Such an argument states as many elements as it has.
 ///
-/// `argument` must have no error.
+/// Returns null for every other argument, which the call takes as the value of one
+/// element. `argument` must have no error.
 ///
-Index Checker::getCountOfElementsThatArgumentOfVectorTypeStates(
+const Value* Checker::findVectorTypeOfArgumentOfVectorCall(
     const CheckContext& context,
     const PreparedTerm& argument,
     const Value* elementType)
@@ -2477,27 +2533,27 @@ Index Checker::getCountOfElementsThatArgumentOfVectorTypeStates(
     //
     const Value* defaultType = getDefaultType(context, argument);
     if (!defaultType)
-        return 1;
+        return nullptr;
     if (!isTypeOfCoreType(defaultType, CoreType::Vector))
-        return 1;
-    if (getElementTypeOfArrayType(defaultType) != elementType)
-        return 1;
-    const Value* elementCount = getElementCountOfArrayType(defaultType);
-    if (!isValueOfClass(elementCount, ValueClass::IntValue))
-        return 1;
-    return Index(getIntegerOfIntValue(elementCount));
+        return nullptr;
+    if (getElementTypeOfVectorType(defaultType) != elementType)
+        return nullptr;
+    if (!isValueOfClass(getElementCountOfVectorType(defaultType), ValueClass::IntValue))
+        return nullptr;
+    return defaultType;
 }
 
 /// Prepare the call `term` whose callee is the vector type `vectorType`: a vector whose
 /// elements `arguments`, the prepared arguments of the call, state. `tryTerm` is as
 /// `prepareCallTerm` takes it.
 ///
-/// The arguments state the elements in one of two ways:
+/// An argument that is a vector with the element type of `vectorType` and a constant
+/// element count is a *vector of elements*. The arguments state the elements in one of
+/// two ways:
 ///
-/// - One argument that is no vector states the value of every element.
-/// - Otherwise the arguments state the elements in order. An argument that is a vector
-///   with the element type of `vectorType` states as many elements as it has, and every
-///   other argument states one element.
+/// - One argument that is no vector of elements states the value of every element.
+/// - Otherwise the arguments state the elements in order. A vector of elements states
+///   as many elements as it has, and every other argument states one element.
 ///
 PreparedTerm Checker::prepareCallOfVectorType(
     const CheckContext& context,
@@ -2509,8 +2565,8 @@ PreparedTerm Checker::prepareCallOfVectorType(
     // As for a call of an array type, we compare the number of elements that the
     // arguments state with the element count, which must then be a constant.
     //
-    const Value* elementType = getElementTypeOfArrayType(vectorType);
-    const Value* elementCount = getElementCountOfArrayType(vectorType);
+    const Value* elementType = getElementTypeOfVectorType(vectorType);
+    const Value* elementCount = getElementCountOfVectorType(vectorType);
     const SourceRange range = getRangeOfNode(*context.tree, term);
     if (!isValueOfClass(elementCount, ValueClass::IntValue))
     {
@@ -2530,24 +2586,35 @@ PreparedTerm Checker::prepareCallOfVectorType(
             return makeErrorTerm(term);
     }
 
-    // Each argument is expected to have the type of the elements, unless it is a vector
-    // of such elements, which keeps its own type.
+    // A vector of elements keeps its own type and states as many elements as it has.
+    // Every other argument is expected to have the type of the elements, and states one
+    // element.
     //
     Index statedElementCount = 0;
+    bool isAnyArgumentVectorOfElements = false;
     List<const Value*> expectedTypes;
     for (const PreparedTerm& argument : arguments)
     {
-        const Index countOfArgument =
-            getCountOfElementsThatArgumentOfVectorTypeStates(context, argument, elementType);
-        statedElementCount += countOfArgument;
-        expectedTypes.add(countOfArgument == 1 ? elementType : getDefaultType(context, argument));
+        const Value* vectorTypeOfArgument =
+            findVectorTypeOfArgumentOfVectorCall(context, argument, elementType);
+        if (!vectorTypeOfArgument)
+        {
+            statedElementCount += 1;
+            expectedTypes.add(elementType);
+            continue;
+        }
+        isAnyArgumentVectorOfElements = true;
+        statedElementCount +=
+            Index(getIntegerOfIntValue(getElementCountOfVectorType(vectorTypeOfArgument)));
+        expectedTypes.add(vectorTypeOfArgument);
     }
 
     // A call whose arguments state another number of elements than the vector has is a
     // call that the vector type does not take, and we report it as we report a call
     // that no function takes.
     //
-    const bool doesOneValueStateEveryElement = arguments.getCount() == 1 && statedElementCount == 1;
+    const bool doesOneValueStateEveryElement =
+        arguments.getCount() == 1 && !isAnyArgumentVectorOfElements;
     if (!doesOneValueStateEveryElement && statedElementCount != getIntegerOfIntValue(elementCount))
     {
         StringBuilder nameOfVectorType;
@@ -2572,7 +2639,7 @@ PreparedTerm Checker::prepareCallOfVectorType(
     for (Index i = 0; i < arguments.getCount(); i++)
         parts.add(checkTerm(context, arguments[i], expectedTypes[i]));
     setChildren(expr, parts);
-    return makeValueTermOfCreation(context, term, expr, tryTerm);
+    return makeValueTermOfCreationAndReportTry(context, term, expr, tryTerm);
 }
 
 /// Prepare `term`, an application of an operator: an infix term, a prefix operator
@@ -2907,7 +2974,7 @@ bool Checker::canLiteralHaveType(const PreparedTerm& literal, const Value* type)
         return true;
     if (!isValueOfClass(literal.value, ValueClass::IntValue))
         return false;
-    return type == getCoreType("UInt") || type == getCoreType("Float");
+    return type == getCoreType(CoreType::UInt) || type == getCoreType(CoreType::Float);
 }
 
 bool Checker::canPass(
@@ -4035,7 +4102,7 @@ BodyNode* Checker::settleTermAsValue(const CheckContext& context, const Prepared
 
 BodyNode* Checker::checkTermAsBool(const CheckContext& context, const PreparedTerm& prepared)
 {
-    return checkTerm(context, prepared, getCoreType("Bool"));
+    return checkTerm(context, prepared, getCoreType(CoreType::Bool));
 }
 
 BodyNode* Checker::checkTerm(
@@ -4117,8 +4184,9 @@ BodyNode* Checker::createExprOfLiteral(const PreparedTerm& literal, const Value*
 {
     SLANG_ASSERT(canLiteralHaveType(literal, type));
 
-    // The literal is the constant of its default type, or an integer literal that is
-    // the `UInt` or the `Float` with the value of the integer.
+    // At its default type, the literal is the constant that it already holds. At
+    // another type, it is an integer literal, and we convert its integer to a `UInt` or
+    // to a `Float`.
     //
     BodyNode* expr = createNode(BodyNodeClass::ValueExpr, literal.syntax);
     expr->type = type;
@@ -4126,7 +4194,7 @@ BodyNode* Checker::createExprOfLiteral(const PreparedTerm& literal, const Value*
     if (literal.type == type)
         return expr;
     const int64_t integer = getIntegerOfIntValue(literal.value);
-    if (type == getCoreType("UInt"))
+    if (type == getCoreType(CoreType::UInt))
         expr->value = m_values.getIntValue(type, integer);
     else
         expr->value = m_values.getFloatValue(type, double(integer));

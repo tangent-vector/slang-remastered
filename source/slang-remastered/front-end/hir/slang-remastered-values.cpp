@@ -146,6 +146,21 @@ const Value* getElementCountOfArrayType(const Value* arrayType)
     return getArgumentsOfSpecializedValue(arrayType)[1];
 }
 
+bool hasFormOfVectorType(const Value* type)
+{
+    return hasFormOfArrayType(type);
+}
+
+const Value* getElementTypeOfVectorType(const Value* vectorType)
+{
+    return getElementTypeOfArrayType(vectorType);
+}
+
+const Value* getElementCountOfVectorType(const Value* vectorType)
+{
+    return getElementCountOfArrayType(vectorType);
+}
+
 bool hasFormOfBufferType(const Value* type)
 {
     if (!isValueOfClass(type, ValueClass::SpecializedValue))

@@ -56,9 +56,11 @@
 //
 // The functions of the core module have no body, because each stands for an operation
 // that the IR has an instruction for. A call of one applies that instruction to the
-// values of its arguments. A call of a compound assignment, such as `+=`, also reads
-// the place of its first operand before the instruction, and writes the result there
-// after it.
+// values of its arguments, after it has made a vector of an operand that works with
+// each element of the other operand. A call of a compound assignment, such as `+=`, of
+// an increment or of a decrement also reads the place of its first operand before the
+// instruction, and writes the result there after it. The constructors of the scalar
+// core types have no body either, and a call of one is a cast.
 //
 
 namespace SlangRemastered
@@ -192,7 +194,9 @@ struct CodeContext
     IRBuilder builder;
 
     /// The function or the global variable that holds the blocks of the code. It is
-    /// null for the value of a constant, whose instructions stand in the module itself.
+    /// null for the value of a constant, whose instructions stand where no code runs:
+    /// in the module itself, or in the block of an IR generic for a constant that lies
+    /// in a generic declaration.
     ///
     IRGlobalValueWithCode* owner = nullptr;
 
@@ -266,12 +270,12 @@ enum class CoreOperationForm : uint8_t
     /// that value and to the number one, and writes the result to the place. The value
     /// of the call is the result that it wrote.
     ///
-    StepWithValueAfter,
+    IncrementOrDecrementGivingNewValue,
 
-    /// The same as `StepWithValueAfter`, except that the value of the call is the value
-    /// that the call read.
+    /// The same as `IncrementOrDecrementGivingNewValue`, except that the value of the
+    /// call is the value that the call read.
     ///
-    StepWithValueBefore,
+    IncrementOrDecrementGivingOldValue,
 };
 
 /// A function of the core module that stands for one operation of the IR.
@@ -301,10 +305,12 @@ struct CoreOperation
 ///
 /// Lowering finds the operation of a function by the name of the function and its
 /// fixity. It therefore requires two things of the core module. Each of its functions
-/// has an entry here, which `Lowerer::checkCoreModule` checks. And the functions of one
-/// name and one fixity differ only in the type that they work on, each of which the
-/// instruction of the entry must serve: the instruction takes the type from its
-/// operands.
+/// has an entry here, which `Lowerer::checkCoreModule` checks. And the instruction of
+/// an entry must serve every function of the name and the fixity of the entry. Those
+/// functions differ only in the types of their operands: the operands of one have one
+/// scalar type, or are vectors of one type, or are a vector and a value of the type of
+/// its elements. The instruction takes its type from its operands, and for a vector and
+/// such a value, `Lowerer::lowerCall` first makes a vector of the value.
 ///
 const CoreOperation kCoreOperations[] = {
     {.name = "+", .fixity = OperatorFixity::Infix, .op = Slang::kIROp_Add},
@@ -369,19 +375,19 @@ const CoreOperation kCoreOperations[] = {
     {.name = "++",
      .fixity = OperatorFixity::Prefix,
      .op = Slang::kIROp_Add,
-     .form = CoreOperationForm::StepWithValueAfter},
+     .form = CoreOperationForm::IncrementOrDecrementGivingNewValue},
     {.name = "--",
      .fixity = OperatorFixity::Prefix,
      .op = Slang::kIROp_Sub,
-     .form = CoreOperationForm::StepWithValueAfter},
+     .form = CoreOperationForm::IncrementOrDecrementGivingNewValue},
     {.name = "++",
      .fixity = OperatorFixity::Postfix,
      .op = Slang::kIROp_Add,
-     .form = CoreOperationForm::StepWithValueBefore},
+     .form = CoreOperationForm::IncrementOrDecrementGivingOldValue},
     {.name = "--",
      .fixity = OperatorFixity::Postfix,
      .op = Slang::kIROp_Sub,
-     .form = CoreOperationForm::StepWithValueBefore},
+     .form = CoreOperationForm::IncrementOrDecrementGivingOldValue},
 };
 
 /// The object that lowers one module.
@@ -441,8 +447,8 @@ private:
     void lowerDeclaration(const DeclBinding* binding)
     {
         // The generics that we build have an IR parameter for each declared parameter
-        // that is a type parameter, and for the witness parameter of each constraint.
-        // They have none yet for a declared parameter of another kind, and the HIR
+        // that is a type parameter or a value parameter, and for the witness parameter
+        // of each constraint. They have none yet for a pack parameter, and the HIR
         // holds nothing for a `where` clause whose proposition is no conformance
         // proposition. We report the whole of a generic declaration that has either
         // of the two, with the declarations that it holds. Nothing that we lower
@@ -517,9 +523,11 @@ private:
             getCompileTimeConstant(binding);
             return;
 
+        // The validation of declarations allows a program parameter in a module only,
+        // so it can name no generic parameter.
+        //
         case DeclContentClass::ProgramParam:
-            if (canNameGenericParams(binding))
-                break;
+            SLANG_ASSERT(!canNameGenericParams(binding));
             getProgramParam(binding);
             return;
 
@@ -547,11 +555,13 @@ private:
         if (IRInst** found = m_instsOfDeclarations.tryGetValue(binding))
             return *found;
 
-        // A type of the core module is one of the basic types of the IR.
+        // A scalar core type is one of the basic types of the IR. A generic core type
+        // does not arrive here: it is a type only at generic arguments, and `lowerType`
+        // lowers such a type before it asks for the instruction of a declaration.
         //
         const DeclContentClass contentClass = getLeafContent(binding)->contentClass;
         IRInst* type = nullptr;
-        if (isDeclarationOfCoreModule(binding))
+        if (isMemberOfCoreModule(binding))
         {
             type = getTypeOfScalarCoreType(getCoreTypeOfDeclaration(binding));
         }
@@ -698,10 +708,10 @@ private:
     //   and their parameters, and records the outermost generic as the instruction
     //   that a use of the declaration refers to, before it lowers the type of a
     //   parameter.
-    // - The function creates the type, the function or the witness table of the
-    //   declaration inside those generics, and `recordInstUnlessGenericIsRecorded`
-    //   records it for a declaration without generics, before the function lowers
-    //   a part of the declaration.
+    // - The function creates the type, the function, the witness table or the constant
+    //   of the declaration inside those generics, and
+    //   `recordInstUnlessGenericIsRecorded` records it for a declaration without
+    //   generics, before the function lowers a part of the declaration.
     // - `endGenerics` gives each generic its value.
     //
     // A conformance without generics departs from that order. A witness table names its
@@ -710,7 +720,8 @@ private:
     // created the table. The function for a global variable lowers the type of the
     // variable first, because that type cannot mention the variable, and the function
     // for a compile-time constant lowers the type and the value of the constant before
-    // it creates the IR constant, because neither can mention the constant.
+    // it creates the IR constant, because the checker reports a constant whose type or
+    // value needs the constant itself.
     //
 
     /// Start the IR generics that hold the instructions of the declaration of
@@ -1183,19 +1194,13 @@ private:
         // The witness of a conformance requirement through another witness is what
         // the witness table of that witness holds for the key of the requirement.
         //
-        // The generic environment at the requirement holds the instruction of the
-        // witness that `witness` goes through, and we take the instruction from there.
-        // That witness can go through another in turn, as the witness of a base of a
-        // base does. If we lowered it once for the environment and once more for the
-        // operand, the work would double with each witness of such a chain.
-        //
-        const DeclBinding* binding = getBindingOfPath(witness);
         if (witness->valueClass == ValueClass::DynamicMemberRef)
         {
             return emitLookupOfWitnessThroughWitness(
                 witness,
                 getEnvironmentAndWitnessAtRequirement(genericEnvironment, witness));
         }
+        const DeclBinding* binding = getBindingOfPath(witness);
 
         // A witness parameter is the instruction that the generic environment gives
         // for it.
@@ -1384,21 +1389,22 @@ private:
     /// A generic environment that `getGenericEnvironmentAtRequirement` gives, with the
     /// instruction of the witness that the reference goes through.
     ///
-    struct EnvironmentAtRequirement
+    struct EnvironmentAndWitnessAtRequirement
     {
         GenericEnvironment environment;
 
-        /// The instruction of the witness that the reference goes through, which the
-        /// environment holds as the argument of the self witness parameter of the
-        /// interface.
+        /// The instruction of the witness that the reference goes through. The
+        /// environment holds the same instruction as the argument of the self witness
+        /// parameter of the interface, and the struct holds it here as well, for the
+        /// code that looks a requirement up in the witness.
         ///
-        IRInst* witness = nullptr;
+        IRInst* instOfWitness = nullptr;
     };
 
     /// Get the generic environment that `getGenericEnvironmentAtRequirement` gives for
     /// `reference`, and the instruction of the witness that `reference` goes through.
     ///
-    EnvironmentAtRequirement getEnvironmentAndWitnessAtRequirement(
+    EnvironmentAndWitnessAtRequirement getEnvironmentAndWitnessAtRequirement(
         const GenericEnvironment& genericEnvironment,
         const Value* reference)
     {
@@ -1441,7 +1447,7 @@ private:
         else if (witness->valueClass == ValueClass::DynamicMemberRef)
         {
             proposition = getFact(Analysis::Signature, bindingOfWitness).value;
-            const EnvironmentAtRequirement atRequirementOfWitness =
+            const EnvironmentAndWitnessAtRequirement atRequirementOfWitness =
                 getEnvironmentAndWitnessAtRequirement(genericEnvironment, witness);
             environmentOfProposition = atRequirementOfWitness.environment;
             instOfWitness = emitLookupOfWitnessThroughWitness(witness, atRequirementOfWitness);
@@ -1454,7 +1460,7 @@ private:
 
         const Value* interface = getInterfaceOfConformanceProposition(proposition);
         const DeclContent* interfaceContent = getContentOfPath(interface);
-        EnvironmentAtRequirement result;
+        EnvironmentAndWitnessAtRequirement result;
         result.environment = getGenericEnvironmentAtReference(environmentOfProposition, interface);
         result.environment.add(
             getConformingTypeParamOfInterface(interfaceContent),
@@ -1462,7 +1468,7 @@ private:
                 environmentOfProposition,
                 getConformingTypeOfConformanceProposition(proposition)));
         result.environment.add(getSelfWitnessParamOfInterface(interfaceContent), instOfWitness);
-        result.witness = instOfWitness;
+        result.instOfWitness = instOfWitness;
         return result;
     }
 
@@ -1472,7 +1478,7 @@ private:
     ///
     IRInst* emitLookupOfWitnessThroughWitness(
         const Value* witness,
-        const EnvironmentAtRequirement& atRequirement)
+        const EnvironmentAndWitnessAtRequirement& atRequirement)
     {
         // The type of the witness is the witness table type of the proposition of the
         // requirement. That proposition is stated in terms of the parameters of the
@@ -1483,7 +1489,7 @@ private:
         const Value* propositionOfRequirement = getFact(Analysis::Signature, requirement).value;
         return m_builder.emitLookupInterfaceMethodInst(
             lowerType(atRequirement.environment, propositionOfRequirement),
-            atRequirement.witness,
+            atRequirement.instOfWitness,
             getKeyOfRequirement(requirement));
     }
 
@@ -1511,9 +1517,10 @@ private:
         return result;
     }
 
-    /// Is the declaration of `binding` a member of the core module?
+    /// Is the declaration of `binding` a member of the core module: a declaration that
+    /// the core module itself holds, and no declaration deeper inside it?
     ///
-    bool isDeclarationOfCoreModule(const DeclBinding* binding) const
+    bool isMemberOfCoreModule(const DeclBinding* binding) const
     {
         const DeclBinding* coreModule = m_compileScope.coreModule;
         SLANG_ASSERT(coreModule);
@@ -1523,12 +1530,15 @@ private:
     /// Is the declaration of `binding` a constructor that a struct of the core module
     /// declares?
     ///
-    bool isConstructorOfCoreType(const DeclBinding* binding) const
+    /// `checkCoreModule` checks that such a struct is a scalar core type, and that the
+    /// constructor has one parameter.
+    ///
+    bool isConstructorOfScalarCoreType(const DeclBinding* binding) const
     {
         if (getLeafContent(binding)->contentClass != DeclContentClass::Constructor)
             return false;
         const DeclBinding* container = getBindingOfContainer(binding);
-        return container && isDeclarationOfCoreModule(container);
+        return container && isMemberOfCoreModule(container);
     }
 
     /// Get the core type that the declaration of `binding` declares, which must be a
@@ -1637,7 +1647,7 @@ private:
                 getSourceLocOfDeclaration(member));
             Slang::IRStructKey* key = m_builder.createStructKey();
             addNameHint(key, member);
-            addStatedExportDecoration(key, member);
+            addRequestedExportDecoration(key, member);
             m_instsOfDeclarations.add(member, key);
         }
 
@@ -1894,8 +1904,8 @@ private:
         addNameHint(key, binding);
 
         // IR linking finds the entries of a witness table that a program uses by the
-        // linkage names of the keys of their requirements, so each such key needs a
-        // linkage name that no other key has.
+        // names that the keys of their requirements are exported under. We export each
+        // such key under its link name, which no other key has.
         //
         StringBuilder linkName;
         appendLinkNameOfDeclaration(linkName, binding);
@@ -2115,20 +2125,23 @@ private:
             return instOfCallable;
         }
 
-        // A callable of the core module has no body, because lowering has an operation
-        // of the IR for each call of it. A callable of a program without a body would
-        // be an IR function that no module defines, which the back end cannot generate
-        // code for.
+        // A callable without a body would be an IR function that no module defines,
+        // which the back end cannot generate code for. A callable of the core module
+        // has no body either, and it does not arrive here. `lowerCall` emits an
+        // operation of the IR for a call of it without asking for its function, and
+        // nothing else refers to such a callable: the only callables that a type of the
+        // core module declares are constructors, and the checker judges no requirement
+        // that a constructor could satisfy.
         //
-        if (!isDeclarationInCoreModule(binding))
-            reportNotSupported("a function without a body", getRangeToReport(binding));
+        SLANG_RELEASE_ASSERT(!isDeclarationOfCoreModule(binding));
+        reportNotSupported("a function without a body", getRangeToReport(binding));
         return instOfCallable;
     }
 
     /// Is the declaration of `binding` a declaration of the core module, at any depth:
-    /// a member of the core module, or a member of a declaration of the core module?
+    /// a member of the core module, or a declaration that such a member holds?
     ///
-    bool isDeclarationInCoreModule(const DeclBinding* binding) const
+    bool isDeclarationOfCoreModule(const DeclBinding* binding) const
     {
         for (const DeclBinding* declaration = binding; declaration;
              declaration = getBindingOfContainer(declaration))
@@ -2232,19 +2245,27 @@ private:
             m_builder.createGlobalParam(lowerType(m_emptyGenericEnvironment, typeOfParam));
         addNameHint(globalParam, binding);
 
-        addStatedExportDecoration(globalParam, binding);
+        // A program parameter gets its value from outside the program. Its initial
+        // value would be the value that the program has when nothing gives it another
+        // one, and we do not lower that yet.
+        //
+        if (getFact(Analysis::Initializer, binding).node)
+        {
+            reportNotSupported(
+                "the initial value of a program parameter",
+                getRangeToReport(binding));
+        }
+
+        addRequestedExportDecoration(globalParam, binding);
         m_instsOfDeclarations.add(binding, globalParam);
         return globalParam;
     }
 
     /// Give `inst`, the instruction of the declaration of `binding`, an export
-    /// decoration with the name that the caller of `lowerModule` stated for the
-    /// declaration, when it stated one.
+    /// decoration with the name of the record of `m_exportsOfDeclarations` for the
+    /// declaration, when the caller of `lowerModule` passed such a record.
     ///
-    /// IR linking joins the instruction with the layout of the declaration by that
-    /// name.
-    ///
-    void addStatedExportDecoration(IRInst* inst, const DeclBinding* binding)
+    void addRequestedExportDecoration(IRInst* inst, const DeclBinding* binding)
     {
         for (const ExportOfDeclaration& exportOfDeclaration : m_exportsOfDeclarations)
         {
@@ -2364,6 +2385,20 @@ private:
                 getTypeOfFuncTypeParam(params[i]),
                 passingMode));
             addNameHint(param, paramBindings[i]);
+
+            // A call passes the default value of a parameter that it has no argument
+            // for, and a program has no call of an entry point. The default value of a
+            // parameter of an entry point would be the value that the parameter has
+            // when nothing outside the program gives it one, and we do not lower that
+            // yet.
+            //
+            const bool isEntryPoint = content->contentClass == DeclContentClass::EntryPoint;
+            if (isEntryPoint && getFact(Analysis::Initializer, paramBindings[i]).node)
+            {
+                reportNotSupported(
+                    "the default value of a parameter of an entry point",
+                    getRangeToReport(paramBindings[i]));
+            }
 
             LoweredPlace place;
             place.inst = param;
@@ -2496,8 +2531,8 @@ private:
             contentClass == DeclContentClass::ConformingTypeParam)
             return static_cast<IRType*>(genericEnvironment.getValue(binding));
 
-        // A generic core type at generic arguments is a type that the IR has a class of
-        // its own for.
+        // A type of a generic core type is a type that the IR has a type of its own
+        // for.
         //
         CoreType coreType = CoreType::Count;
         if (tryGetCoreTypeOfType(m_compileScope.coreModule, path, coreType) &&
@@ -3294,7 +3329,8 @@ private:
                 if (!place.isAddress)
                     return place.inst;
 
-                // The value of a constant has no block that could hold a `load`.
+                // The value of a constant stands where no code runs, so it can hold no
+                // `load`.
                 //
                 if (!code.owner)
                 {
@@ -3354,8 +3390,8 @@ private:
                     .emitIntrinsicInst(elementType, Slang::kIROp_StructuredBufferLoad, 2, operands);
             }
 
-        // A `Swizzle` names the elements of its vector by the constants that follow the
-        // vector.
+        // The children of a `Swizzle` are its vector, and then a constant for the
+        // position of each element that it names.
         //
         case BodyNodeClass::Swizzle:
             {
@@ -3428,7 +3464,7 @@ private:
         switch (node->nodeClass)
         {
         case BodyNodeClass::ValueExpr:
-            return getPlaceOfVariable(code, node);
+            return getPlaceOfValueExpr(code, node);
 
         case BodyNodeClass::ThisExpr:
             SLANG_ASSERT(code.instance.inst);
@@ -3517,12 +3553,15 @@ private:
         SLANG_UNREACHABLE("an expression that denotes no place in a module without errors");
     }
 
-    /// Get the place of the variable that the `ValueExpr` `node` refers to.
+    /// Get the place of the declaration that the `ValueExpr` `node` refers to: a
+    /// parameter, a local variable, a global variable, a program parameter or a
+    /// compile-time constant.
     ///
-    LoweredPlace getPlaceOfVariable(CodeContext& code, const BodyNode* node)
+    LoweredPlace getPlaceOfValueExpr(CodeContext& code, const BodyNode* node)
     {
         // A parameter or a local variable belongs to the code, which has recorded its
-        // place. Any other variable is a declaration of a module.
+        // place. Every other declaration that such an expression refers to is a
+        // declaration of a module.
         //
         const DeclBinding* binding = getBindingOfPath(node->value);
         if (const LoweredPlace* found = code.variables.tryGetValue(binding))
@@ -3545,8 +3584,6 @@ private:
         // the module, so it has no address.
         //
         case DeclContentClass::ProgramParam:
-            if (canNameGenericParams(binding))
-                break;
             place.inst = getProgramParam(binding);
             return place;
 
@@ -3566,7 +3603,7 @@ private:
         }
 
         reportNotSupported(
-            "the lowering of a use of this variable to IR",
+            "the lowering of a use of this declaration to IR",
             getRangeOfNode(*code.tree, node->syntaxNode));
         return getPoisonPlace(code, node);
     }
@@ -3622,7 +3659,7 @@ private:
         IRBuilder& builder = code.builder;
         IRType* type = lowerType(code.genericEnvironment, node->type);
 
-        // The value of a constant has no block that could branch.
+        // The value of a constant stands where no code runs, so it cannot branch.
         //
         if (!code.owner)
         {
@@ -3696,11 +3733,11 @@ private:
                 calleeReference));
         }
 
-        // A constructor of a scalar type of the core module converts its one argument
-        // to that type, which is a cast in the IR.
+        // A constructor of a scalar core type converts its one argument to that type,
+        // which is a cast in the IR.
         //
         IRType* resultType = lowerType(code.genericEnvironment, node->type);
-        if (isConstructorOfCoreType(callee))
+        if (isConstructorOfScalarCoreType(callee))
         {
             SLANG_ASSERT(arguments.getCount() == 1);
             return builder.emitCast(resultType, arguments[0]);
@@ -3708,77 +3745,15 @@ private:
 
         // A function of the core module stands for an operation of the IR.
         //
-        if (isDeclarationOfCoreModule(callee))
+        if (isMemberOfCoreModule(callee))
         {
             const CoreOperation& operation = getOperationOfCoreFunction(callee);
             if (operation.form == CoreOperationForm::Value)
-            {
-                if (arguments.getCount() == 2)
-                    makeScalarOperandVectorLikeOther(builder, arguments[0], arguments[1]);
-                return builder.emitIntrinsicInst(
-                    resultType,
-                    operation.op,
-                    Slang::UInt(arguments.getCount()),
-                    arguments.getBuffer());
-            }
-
-            // Every other form reads a place and writes to it, and the value of a
-            // constant has no block that could hold the read and the write. A compound
-            // assignment has no value in any case, and an increment or a decrement gets
-            // a placeholder for its value.
-            //
-            if (!code.owner)
-            {
-                reportNotSupported(
-                    "an operator that changes its operand in the value of a constant",
-                    getRangeOfNode(*code.tree, node->syntaxNode));
-                if (operation.form == CoreOperationForm::CompoundAssignment)
-                    return builder.getVoidValue();
-                return builder.getPoison(resultType);
-            }
-
-            // The first argument is the address of the place that the call changes: we
-            // read the value that the place holds, apply the operation to that value
-            // and to a second operand, and write the result back. Every argument is
-            // computed by now, so the read sees what the computation of a second
-            // argument did to the place.
-            //
-            IRInst* address = arguments[0];
-            IRInst* valueBefore = builder.emitLoad(address);
-            IRType* type = valueBefore->getDataType();
-
-            // The second operand of a compound assignment is its second argument. An
-            // increment or a decrement has the number one of the type of the place in
-            // its stead.
-            //
-            IRInst* secondOperand = nullptr;
-            if (operation.form == CoreOperationForm::CompoundAssignment)
-                secondOperand = arguments[1];
-            else if (Slang::isFloatingType(type))
-                secondOperand = builder.getFloatValue(type, 1.0);
-            else
-                secondOperand = builder.getIntValue(type, 1);
-
-            IRInst* operands[] = {valueBefore, secondOperand};
-            makeScalarOperandVectorLikeOther(builder, operands[0], operands[1]);
-            IRInst* valueAfter = builder.emitIntrinsicInst(type, operation.op, 2, operands);
-            builder.emitStore(address, valueAfter);
-
-            switch (operation.form)
-            {
-            case CoreOperationForm::CompoundAssignment:
-                return builder.getVoidValue();
-            case CoreOperationForm::StepWithValueAfter:
-                return valueAfter;
-            case CoreOperationForm::StepWithValueBefore:
-                return valueBefore;
-            case CoreOperationForm::Value:
-                break;
-            }
-            SLANG_UNREACHABLE("a form of core operation that reads no place");
+                return emitCoreOperationOnValues(builder, operation, resultType, arguments);
+            return emitCoreOperationOnPlace(code, node, operation, resultType, arguments);
         }
 
-        // The value of a constant has no block that could hold a call.
+        // The value of a constant stands where no code runs, so it can hold no call.
         //
         if (!code.owner)
         {
@@ -3912,15 +3887,109 @@ private:
         return lowerExpr(code, node);
     }
 
-    /// Give the two operands of an operation of the core module one type, where one of
-    /// them is a vector and the other has the type of its elements: replace the other
-    /// with the vector of the same type whose elements all have its value.
+    /// Emit the instruction of `operation`, an operation of the core module of the form
+    /// `CoreOperationForm::Value`, on the values `arguments`, with the type
+    /// `resultType`.
+    ///
+    IRInst* emitCoreOperationOnValues(
+        IRBuilder& builder,
+        const CoreOperation& operation,
+        IRType* resultType,
+        List<IRInst*>& arguments)
+    {
+        if (arguments.getCount() == 2)
+            makeVectorFromScalarOperandIfOtherIsVector(builder, arguments[0], arguments[1]);
+        return builder.emitIntrinsicInst(
+            resultType,
+            operation.op,
+            Slang::UInt(arguments.getCount()),
+            arguments.getBuffer());
+    }
+
+    /// Emit the instructions of `operation`, an operation of the core module that
+    /// changes a place, for the `Call` `node`: a compound assignment, an increment or a
+    /// decrement.
+    ///
+    /// `arguments` must hold the lowered arguments of the call, the first of which is
+    /// the address of the place, and `resultType` must be the IR type of the call.
+    /// Returns the value of the call.
+    ///
+    IRInst* emitCoreOperationOnPlace(
+        CodeContext& code,
+        const BodyNode* node,
+        const CoreOperation& operation,
+        IRType* resultType,
+        const List<IRInst*>& arguments)
+    {
+        IRBuilder& builder = code.builder;
+
+        // The value of a constant stands where no code runs, so it cannot read a place
+        // and write to it. After the report, a compound assignment needs no value, and
+        // an increment or a decrement gets a placeholder for its value.
+        //
+        if (!code.owner)
+        {
+            reportNotSupported(
+                "an operator that changes its operand in the value of a constant",
+                getRangeOfNode(*code.tree, node->syntaxNode));
+            if (operation.form == CoreOperationForm::CompoundAssignment)
+                return builder.getVoidValue();
+            return builder.getPoison(resultType);
+        }
+
+        // The first argument is the address of the place that the call changes: we read
+        // the value that the place holds, apply the operation to that value and to a
+        // second operand, and write the result back. Every argument is computed by now,
+        // so the read sees what the computation of a second argument did to the place.
+        //
+        IRInst* address = arguments[0];
+        IRInst* valueBefore = builder.emitLoad(address);
+        IRType* type = valueBefore->getDataType();
+
+        // The second operand of a compound assignment is its second argument. An
+        // increment or a decrement has the number one of the type of the place in its
+        // stead.
+        //
+        IRInst* secondOperand = nullptr;
+        if (operation.form == CoreOperationForm::CompoundAssignment)
+            secondOperand = arguments[1];
+        else if (Slang::isFloatingType(type))
+            secondOperand = builder.getFloatValue(type, 1.0);
+        else
+            secondOperand = builder.getIntValue(type, 1);
+
+        IRInst* operands[] = {valueBefore, secondOperand};
+        makeVectorFromScalarOperandIfOtherIsVector(builder, operands[0], operands[1]);
+        IRInst* valueAfter = builder.emitIntrinsicInst(type, operation.op, 2, operands);
+        builder.emitStore(address, valueAfter);
+
+        switch (operation.form)
+        {
+        case CoreOperationForm::CompoundAssignment:
+            return builder.getVoidValue();
+        case CoreOperationForm::IncrementOrDecrementGivingNewValue:
+            return valueAfter;
+        case CoreOperationForm::IncrementOrDecrementGivingOldValue:
+            return valueBefore;
+        case CoreOperationForm::Value:
+            break;
+        }
+        SLANG_UNREACHABLE("a form of core operation that changes no place");
+    }
+
+    /// Where one of the two operands of an operation of the core module is a vector and
+    /// the other has the type of its elements, replace the other with the vector of the
+    /// same type whose elements all have its value. The function changes nothing for
+    /// two vectors, and for two operands that are no vectors.
     ///
     /// An instruction of the IR that works on the elements of a vector takes two
     /// vectors, where a function of the core module can take a vector and a value for
     /// each of its elements to work with.
     ///
-    void makeScalarOperandVectorLikeOther(IRBuilder& builder, IRInst*& ioLeft, IRInst*& ioRight)
+    void makeVectorFromScalarOperandIfOtherIsVector(
+        IRBuilder& builder,
+        IRInst*& ioLeft,
+        IRInst*& ioRight)
     {
         IRType* leftType = ioLeft->getDataType();
         IRType* rightType = ioRight->getDataType();
@@ -3934,11 +4003,18 @@ private:
             ioLeft = builder.emitMakeVectorFromScalar(rightType, ioLeft);
     }
 
-    /// Check that lowering has an IR type for each type of the core module, and an
-    /// operation for each of its functions.
+    /// Check what lowering requires of the core module:
     ///
-    /// A declaration without one fails an assertion here, whether or not the module
-    /// that is lowered uses the declaration.
+    /// - Each of its structs is a core type, and a scalar core type has a basic type of
+    ///   the IR.
+    /// - Only a scalar core type declares a constructor, and each constructor has one
+    ///   parameter, so that a call of it is a cast.
+    /// - Lowering has an operation for each of its functions.
+    ///
+    /// A declaration that does not meet a requirement fails an assertion here, whether
+    /// or not the module that is lowered uses the declaration. A generic core type is a
+    /// type only at generic arguments, so a generic core type that
+    /// `lowerTypeOfGenericCoreType` has no case for fails there, when a module uses it.
     ///
     void checkCoreModule()
     {
@@ -3946,14 +4022,30 @@ private:
         SLANG_ASSERT(coreModule);
         for (const DeclBinding* binding : coreModule->content->memberScope->bindings)
         {
-            // Each struct of the core module is a core type, for which
-            // `getTypeOfScalarCoreType` or `lowerTypeOfGenericCoreType` has an IR type.
-            //
             const DeclContent* content = getLeafContent(binding);
-            if (content->contentClass == DeclContentClass::Struct)
-                getCoreTypeOfDeclaration(binding);
-            else if (content->contentClass == DeclContentClass::Func)
+            if (content->contentClass == DeclContentClass::Func)
+            {
                 getOperationOfCoreFunction(binding);
+                continue;
+            }
+            if (content->contentClass != DeclContentClass::Struct)
+                continue;
+
+            // The two calls fail for a struct that is no core type, and for a scalar
+            // core type without a basic type of the IR.
+            //
+            const CoreType coreType = getCoreTypeOfDeclaration(binding);
+            if (isScalarCoreType(coreType))
+                getTypeOfScalarCoreType(coreType);
+
+            for (const DeclBinding* member : content->memberScope->bindings)
+            {
+                const DeclContent* contentOfMember = getLeafContent(member);
+                if (contentOfMember->contentClass != DeclContentClass::Constructor)
+                    continue;
+                SLANG_RELEASE_ASSERT(isScalarCoreType(coreType));
+                SLANG_RELEASE_ASSERT(contentOfMember->parameterScope->bindings.getCount() == 1);
+            }
         }
     }
 
@@ -4049,20 +4141,30 @@ private:
 
     /// Append to `builder` the link name of the declaration of `binding`.
     ///
-    /// A *link name* is a name that tells a declaration from every other declaration of
-    /// its module, and from the declarations of a module with another name. It has one
-    /// part for each declaration from the module down to the declaration itself, after
-    /// the prefix `_SR`. A part is the length of the name of its declaration and then
-    /// the name. Where the scope of the declaration holds earlier declarations of the
-    /// same name, which is so for overloaded functions and for declarations without a
-    /// name, the number of those declarations follows between two `_`.
+    /// A *link name* is a name that lowering makes for a declaration, and that tells
+    /// the declaration from every other declaration of its module, and from the
+    /// declarations of an IR module with another name. After the prefix `_SR`, which
+    /// marks a name that this lowering made, it has one part for each declaration from
+    /// the module down to the declaration itself. A part is the length of a name and
+    /// then the name: for the module, the name of the IR module that `lowerModule`
+    /// fills, and for any other declaration, its own name. Where the scope of the
+    /// declaration holds earlier declarations of the same name, which is so for
+    /// overloaded functions and for declarations without a name, the number of those
+    /// declarations follows between two `_`.
     ///
     void appendLinkNameOfDeclaration(StringBuilder& builder, const DeclBinding* binding)
     {
         const DeclBinding* container = getBindingOfContainer(binding);
         if (!container)
         {
-            builder << "_SR" << binding->name.getLength() << binding->name;
+            // The source code of a module need not state a name for it, and two modules
+            // of a program can state one name. The caller of `lowerModule` names the IR
+            // module, and is the one to know which IR modules a program links together.
+            //
+            const Slang::Name* nameOfIRModule = m_irModule->getName();
+            const UnownedStringSlice nameOfModule =
+                nameOfIRModule ? nameOfIRModule->text.getUnownedSlice() : UnownedStringSlice();
+            builder << "_SR" << nameOfModule.getLength() << nameOfModule;
             return;
         }
         appendLinkNameOfDeclaration(builder, container);
@@ -4167,20 +4269,21 @@ private:
     ///
     ConstArrayView<EntryPointDecorations> m_decorationsOfEntryPoints;
 
-    /// The names under which the module exports the instructions of the declarations
-    /// whose layout a program states.
+    /// The records that the caller of `lowerModule` passed: one for each program
+    /// parameter and for each field whose IR instruction the module exports.
     ///
     ConstArrayView<ExportOfDeclaration> m_exportsOfDeclarations;
 
     IRModule* m_irModule;
     DiagnosticSink* m_sink;
 
-    /// The builder that adds what belongs to the module, and not to the generics of
-    /// one declaration: the key and the entry of a field, the key of a requirement of
-    /// an interface, a global variable, a constant, and each type, each `specialize`
-    /// instruction and each `lookupWitness` instruction.
-    /// A `lookupWitness` instruction stands for an associated type through a witness,
-    /// or for the witness of a conformance requirement through a witness.
+    /// The builder that adds what belongs to the module, and not to the generics of one
+    /// declaration: the key and the entry of a field, the key of a requirement of an
+    /// interface, a global variable, a global parameter, a constant that lies in no
+    /// generic declaration, and each type, each `specialize` instruction and each
+    /// `lookupWitness` instruction. A `lookupWitness` instruction stands for an
+    /// associated type through a witness, or for the witness of a conformance
+    /// requirement through a witness.
     ///
     /// A type, a `specialize` instruction or a `lookupWitness` instruction can have an
     /// IR parameter of a generic among its operands, and then has to stand in the
@@ -4204,12 +4307,13 @@ private:
     /// - The key of a field, or of a requirement of an interface
     /// - The function of a callable that is no requirement of an interface
     /// - The witness table of a conformance
-    /// - The global variable or the constant of a variable
+    /// - The global variable of a global variable, the global parameter of a program
+    ///   parameter, or the constant of a compile-time constant
     ///
-    /// For a struct, an enum, an interface, a callable or a conformance that is
-    /// generic, or that lies in a generic declaration, the instruction is the
-    /// outermost of the IR generics that hold the type, the function or the witness
-    /// table.
+    /// For a struct, an enum, an interface, a callable, a conformance or a compile-time
+    /// constant that is generic, or that lies in a generic declaration, the instruction
+    /// is the outermost of the IR generics that hold the type, the function, the
+    /// witness table or the constant.
     ///
     /// For a declaration of `m_reportedDeclarations` that something uses as a type,
     /// the instruction is `void`, a stand-in that is no generic.
@@ -4267,6 +4371,52 @@ void assertDecorationsOfEntryPointsAreValid(
     SLANG_UNUSED(module);
 }
 
+/// Is `binding` the binding of a program parameter of module scope of `module`, or of a
+/// field of a struct of `module`?
+///
+bool isProgramParamOrFieldOfModule(const CheckedModule& module, const DeclBinding* binding)
+{
+    if (!binding)
+        return false;
+    switch (getLeafContent(binding)->contentClass)
+    {
+    case DeclContentClass::ProgramParam:
+        return binding->scope == module.binding->content->memberScope;
+
+    // A struct of the module can lie in another declaration of the module, so we look
+    // for the module among the declarations that hold the field, at any depth.
+    //
+    case DeclContentClass::Field:
+        for (const Scope* scope = binding->scope; scope; scope = scope->owner->binding->scope)
+        {
+            if (scope->owner->binding == module.binding)
+                return true;
+        }
+        return false;
+
+    default:
+        return false;
+    }
+}
+
+/// Assert what `lowerModule` requires of `exportsOfDeclarations`, the records that its
+/// caller passes for the program parameters and the fields of `module`.
+///
+void assertExportsOfDeclarationsAreValid(
+    const CheckedModule& module,
+    ConstArrayView<ExportOfDeclaration> exportsOfDeclarations)
+{
+    for (Index i = 0; i < exportsOfDeclarations.getCount(); i++)
+    {
+        const DeclBinding* binding = exportsOfDeclarations[i].binding;
+        SLANG_ASSERT(isProgramParamOrFieldOfModule(module, binding));
+        SLANG_ASSERT(exportsOfDeclarations[i].exportedName.getLength() != 0);
+        for (Index j = 0; j < i; j++)
+            SLANG_ASSERT(exportsOfDeclarations[j].binding != binding);
+    }
+    SLANG_UNUSED(module);
+}
+
 } // namespace
 
 void lowerModule(
@@ -4279,6 +4429,7 @@ void lowerModule(
 {
     SLANG_ASSERT(irModule);
     assertDecorationsOfEntryPointsAreValid(module, decorationsOfEntryPoints);
+    assertExportsOfDeclarationsAreValid(module, exportsOfDeclarations);
     Lowerer lowerer(compileScope, decorationsOfEntryPoints, exportsOfDeclarations, irModule, sink);
     lowerer.lowerDeclarationsOfScope(module.binding->content->memberScope);
     lowerer.lowerQueuedBodies();

@@ -2,12 +2,14 @@
 #pragma once
 
 ///
-/// This file declares how a caller of the front end learns what the attributes of an
-/// entry point say about the pipeline stage that runs the entry point.
+/// This file declares how a caller of the front end learns what the declaration of an
+/// entry point says about the pipeline stage that runs the entry point, and what the
+/// declaration of a parameter of an entry point says about where the value of the
+/// parameter comes from.
 ///
-/// The checker gives an attribute no meaning yet, because no attribute has a declaration
-/// that the checker could look up. The front end therefore recognizes the attributes of
-/// this file by their names, and each of their arguments must be a literal:
+/// No attribute has a declaration that the checker could look up, so the front end
+/// recognizes the attributes of this file by their names, and each of their arguments
+/// must be a literal:
 ///
 /// - `[shader(...)]` and `[numthreads(...)]`, on an entry point
 /// - `[SystemValue(...)]`, on a parameter of an entry point
@@ -157,9 +159,10 @@ SystemValueAttribute readSystemValueAttribute(
 /// Does the parameter that `bindingOfParameter` declares have the rate modifier
 /// `@Uniform`?
 ///
-/// A parameter of an entry point with that rate is a *uniform parameter*: a program is
-/// given its value as it is given the value of a program parameter, and the pipeline
-/// passes no value of a stage in it.
+/// A parameter of an entry point with that rate is a *uniform parameter*. The
+/// application that runs a program supplies the value of a uniform parameter as it
+/// supplies the value of a program parameter, and a uniform parameter is no input and
+/// no output of a pipeline stage.
 ///
 /// The content of `bindingOfParameter` must be a parameter.
 ///

@@ -123,10 +123,14 @@ A caller of the front end that compiles an entry point calls the function after 
 The function reports an attribute of one of those names that it cannot read, and a second attribute of the same name, as not supported yet.
 It requires neither attribute: it tells its caller which of the two the entry point has, and the caller decides what an entry point without one of them means.
 
-The same header declares two functions that read what the declaration of a parameter of an entry point says, in the same way:
+The same header declares two functions that read what the declaration of a parameter of an entry point says.
+A caller calls them after the check as well, and they read the syntax tree of the parameter:
 
 - `readSystemValueAttribute` reads the attribute `[SystemValue("...")]`, which names the _system value_ that the parameter stands for: a value that the pipeline gives to a stage or takes from it, such as the identifier of the thread that runs a compute entry point. The attribute can state an index after the name.
-- `hasUniformRate` says whether the parameter has the rate modifier `@Uniform`, which makes it a _uniform parameter_: one whose value a program is given as it is given the value of a program parameter.
+  The function reports an attribute of that name that it cannot read, and a second attribute of that name, as not supported yet.
+- `hasUniformRate` says whether the parameter has the rate modifier `@Uniform`, which makes it a _uniform parameter_.
+  The application that runs a program supplies the value of a uniform parameter as it supplies the value of a program parameter, and a uniform parameter is no input and no output of a pipeline stage.
+  The function reports nothing.
 
 A name belongs to one declaration of a scope, unless every declaration of the scope with that name is overloadable.
 Where a name has a declaration that is not overloadable, the validation reports each declaration that takes the name after the first one that has it.
@@ -419,8 +423,9 @@ For an overloaded name, a function with a declared parameter that does not accep
 A function for which the checker does not support an argument, or for which an error keeps it from judging one, makes the term an error term whatever the other functions are, because the language could choose that function.
 
 The type of a generic value parameter is the fact of `Signature` about it: the type that it states after its name.
-The language allows an integer type or an enum type there, and `Int` is the one integer type that the checker allows there yet.
-The checker reports a value parameter of any other type with the diagnostic of the language for a type that a value parameter cannot have.
+The language allows an integer type or an enum type there.
+Of the integer types of the core module, the checker allows `Int` there, and reports `UInt` as not supported yet.
+The checker reports a value parameter of any other type that is no enum type with the diagnostic of the language for a type that a value parameter cannot have.
 It reports the type of an enum that is generic, or that a generic declaration holds, as not supported: such a type states generic arguments, which can name a generic parameter that the declaration declares before the value parameter, and the check of a generic argument does not yet compute the classifier at the arguments before it.
 The fact is the error value in both cases.
 A reference to a value parameter in an expression is a `ValueExpr` of that type.
@@ -717,10 +722,10 @@ It reports a base of an enum that names no interface, with the first row of the 
 | --------------------------------------------- | --------------------------------------------------------- |
 | A base that names no type, such as a function | That the base is neither an interface nor an integer type |
 | A type that is not the first base of the enum | That the tag type of an enum is the first of its bases    |
-| A type other than `Int` and `Bool`            | That the type is no tag type                              |
-| `Int` or `Bool`                               | Not supported                                             |
+| A type other than `Int`, `UInt` and `Bool`    | That the type is no tag type                              |
+| `Int`, `UInt` or `Bool`                       | Not supported                                             |
 
-The language allows an integer type and `Bool` as a tag type, and `Int` is the one integer type that the checker allows as a tag type yet.
+The language allows an integer type and `Bool` as a tag type, and `Int` and `UInt` are the integer types of the core module.
 
 Each base is judged alone, so a nominal type with one base that names no interface still conforms to the interfaces of its other bases.
 
@@ -833,13 +838,13 @@ A prepared term has one of the following kinds:
 | Place        | An expression that denotes a place, with the accesses that the place allows | Wraps it in a `Read` where a value is needed, and nothing otherwise                                                                                                                                                                                        |
 | Static value | A static value that is no value of the program: a type, a module            | Reports it, where a value is needed                                                                                                                                                                                                                        |
 | Overload set | The functions that a name finds, among which only a call can choose         | Reports it, because the checker does not handle a function as a value                                                                                                                                                                                      |
-| Literal      | A numeric literal                                                           | Gives it its expected type when it can have that type, or its default type                                                                                                                                                                                 |
+| Literal      | A numeric literal whose suffix does not state its type                      | Gives it its expected type when it can have that type, or its default type                                                                                                                                                                                 |
 | Tuple        | A tuple of prepared terms                                                   | Makes the tuple of the values of its elements: each element is checked against the corresponding element type of an expected tuple type with as many elements, and settled otherwise. Where a type is expected, the term is the tuple type of its elements |
 | Pending call | A call whose arguments leave several [candidates](#calls) to choose among   | Chooses the callee, as [the section on calls](#calls) describes                                                                                                                                                                                            |
 | Error        | A term with a mistake that a diagnostic has reported                        | Nothing                                                                                                                                                                                                                                                    |
 
 An integer literal without a suffix can have the type `Int`, the type `UInt` or the type `Float`, and `Int` is its default type.
-The checker tests the value of such a literal against the range of `Int` before it knows the expected type, so it reports a literal that does not fit `Int` as not supported even where a `Float` is expected.
+The checker tests the value of such a literal against the range of `Int` before it knows the expected type, so it reports a literal that does not fit `Int` as not supported even where a `Float` is expected, or a `UInt` that could hold it.
 An integer literal with the suffix `u` or `U` states its type: it is a constant of the type `UInt`, and a prepared term of the kind Value, whatever type is expected of it.
 A floating-point literal has the type `Float`, with the suffix `f` or `F` and without a suffix.
 The checker reports a literal with any other suffix as not supported, because each of the other suffixes states a type that the core module does not declare yet.
@@ -860,6 +865,8 @@ The declaration of a variable decides which accesses the variable allows, and a 
 | A field of `this` in a constructor                    | Every access, because the constructor gives each field its value      |
 | A field that is reached through any other instance    | The accesses that both the instance and the field's own keyword allow |
 | An element of an array                                | The accesses that the array allows                                    |
+| An element of a vector                                | The accesses that the vector allows                                   |
+| An element of an `RWStructuredBuffer`                 | Every access, whatever the expression of the buffer allows            |
 
 The checker handles the following terms as expressions:
 
@@ -893,7 +900,8 @@ The checker handles it where it is a statement of its own, as [Error handling](#
 An element of an array is a part of the array, as a field is a part of an instance: the `Element` is a place when the array is a place, and a value otherwise.
 An array takes one index, and the checker reports a subscript term that states more than one index for an array with the diagnostic of the language for a multi-dimensional array.
 The checker does not compare an index that is a constant with the element count of the array.
-A vector has elements as an array has, and a subscript term names one of them in the same way.
+A vector has elements as an array has, and a subscript term with one index names one of them: the `Element` is a place when the vector is a place, and a value otherwise.
+The checker reports a subscript term that states more than one index for a vector or for a buffer as not supported.
 
 A _buffer type_ is the struct `RWStructuredBuffer` or the struct `StructuredBuffer` of the core module at an element type.
 A subscript term whose base is an expression of a buffer type is a `BufferElement`.
@@ -908,7 +916,8 @@ The name is one to four letters, all of the set `xyzw` or all of the set `rgba`,
 - One letter names one element, and the term is an `Element` of the vector with a constant index, which is a place when the vector is a place.
 - Two to four letters name a vector of those elements in the order of the letters, and the term is a `Swizzle` of the value of the vector. A `Swizzle` is a value, so a program cannot assign to several elements of a vector through one name yet.
 
-The checker reports any other name, and a letter for an element that the vector does not have, with a diagnostic of its own.
+The checker reports any other name, and a name with a letter for an element that the vector does not have, with one diagnostic, which says that the name names no elements of the vector.
+It reports a member term of a vector whose element count is no constant as not supported, because it cannot tell which elements such a vector has.
 
 Two types are the same type exactly when they are the same value: the checker converts no value from one type to another yet.
 An expression of another type than its expected type is reported with both types.
@@ -920,7 +929,9 @@ The checker reports each form that it does not handle yet as not supported:
 - A `static` function that is named through an expression, as in `s.f()`, and with it every other function of that name: a call chooses among all the functions with a name, so the callee that the language chooses could be the one that the checker cannot call yet
 - A function that is used as a value
 - A property or an entry point that is used as a value
-- A subscript term whose base is an expression of another type than an array type, a vector type or a buffer type, because the checker does not handle the subscripts that a type declares, and a subscript term that states no index
+- A subscript term whose base is an expression of another type than an array type, a vector type or a buffer type, because the checker does not handle the subscripts that a type declares
+- A subscript term that states no index, and a subscript term that states more than one index for a vector or for a buffer
+- A member term of a vector whose element count is no constant
 - The keywords `none` and `nullptr`
 - A requirement of an interface that the checker does not judge, or that a term names without a witness, as [Members through a witness](#members-through-a-witness) describes
 - Every form of term that the table leaves out
@@ -1042,7 +1053,7 @@ For a generic function with generic arguments, and for a function of a generic t
 
 `1 + 2` is therefore a call of the `+` of `Int` where no type is expected of it, and a call of the `+` of `Float` where a `Float` is expected.
 The rule about default types stands in for two things that are missing. The checker does not rank the applicable candidates by the conversions that their arguments need, because it converts no value from one type to another yet. The core module declares an operator once for each scalar type, and not once as a generic function, for which [inference](#inference-of-generic-arguments) would give a literal its type.
-An operator of vectors is declared once for each element type as well, as a generic function whose one generic parameter is the element count.
+An operator of vectors is declared for each element type as well, once for each combination of vector and scalar operands that it takes, as a generic function whose one generic parameter is the element count.
 
 A call whose callee is an array type creates an array, and states the value of each element as an argument: `Int[3](1, 2, 3)` is a `MakeArray` of the three values.
 The element type is expected of each argument.
@@ -1055,14 +1066,20 @@ The struct `Array` of the core module declares no constructor for such a call, a
 - A `try` term before the call is reported as it is before a call of a function that does not throw.
 
 A call whose callee is a vector type creates a vector, and `prepareCallOfVectorType` prepares it.
-The struct `Vector` of the core module declares no constructor for such a call either, because the arguments state the elements in one of two ways that no constructor can declare:
+An argument of such a call that is a vector with the element type of the callee, and with a constant element count, is a _vector of elements_.
+The arguments state the elements in one of two ways:
 
-- One argument that is no vector states the value of every element: `float3(s)` is a `MakeVectorFromScalar` of `s`.
+- One argument that is no vector of elements states the value of every element: `float3(s)` is a `MakeVectorFromScalar` of `s`.
 - Otherwise the arguments state the elements in order: `float4(v.xy, 0.0, 1.0)` is a `MakeVector` of the three values.
-  An argument that is a vector with the element type of the callee, and with a constant element count, states as many elements as it has, and every other argument states one element.
+  A vector of elements states as many elements as it has, and every other argument states one element.
 
-The checker tells a vector from the value of one element by the [default type](#calls) of the argument.
-The element type is expected of an argument that states one element, and an argument that is a vector keeps its type.
+The struct `Vector` of the core module declares no constructor for such a call either.
+No constructor can declare the second way, in which the number of the arguments depends on the element count, and a vector stands for several elements.
+A constructor could declare the first way, and the checker gives both ways their meaning in one place.
+
+The checker tells a vector of elements from the value of one element by the [default type](#expressions) of the argument.
+A vector of elements keeps its type, and the element type is expected of every other argument.
+A vector with another element type is therefore reported as an expression of another type than the element type.
 `prepareCallOfVectorType` reports the following calls:
 
 - A call whose arguments state another number of elements than the vector type has is reported as a call that no function takes.
@@ -1077,20 +1094,26 @@ A call can name a generic function without stating all of its generic arguments:
 The callee of such a [partially specialized](#generic-arguments) candidate is the function at the generic arguments that the callee term states, and at those that the arguments of the call imply for the other declared parameters, which the checker _infers_.
 A call that chooses the candidate holds the reference to the function at those generic arguments, as a call that states all of them does.
 
-The checker infers from the arguments of the call alone, by the following rules:
+The checker infers from the arguments of the call alone.
+Its rules apply to each _part_ of an argument, and each part has a declared type that _takes_ it:
+
+- An argument that is a tuple, and whose parameter has a tuple type with as many elements as the tuple, has the parts of its elements as its parts.
+  The declared type that takes an element is the element type at the position of the element.
+  Such a tuple is no part itself.
+- Any other argument, and any other element of such a tuple, is one part.
+  The declared type that takes an argument is the type that the function declares for the parameter of the argument.
+
+For `func first<T>(pair: (T, Float)) -> T`, the argument `(1, 2)` has the parts `1`, which `T` takes, and `2`, which `Float` takes.
+The checker infers by the following rules:
 
 - A declared parameter whose generic argument the callee term states has that generic argument, and the arguments of the call give it no other.
-  The rules below treat it as a declared parameter to which an earlier argument with a type of its own has given that generic argument.
-- A part that is a value or a place has a type of its own, and the checker _matches_ that type with the declared type that takes the part: the type that the function declares for the parameter of an argument, or the element type that stands in the place of an element of a tuple.
-  The two types must be the same but for the declared parameters of the function, and the generic argument of each declared parameter is what stands in its place in the type of the argument: a type for a type parameter, and a compile-time value for a value parameter.
+  The rules below treat it as a declared parameter to which an earlier part with a type of its own has given that generic argument.
+- A part that is a value or a place has a type of its own, and the checker _matches_ that type with the declared type that takes the part.
+  The two types must be the same but for the declared parameters of the function, and the generic argument of each declared parameter is what stands in its place in the type of the part: a type for a type parameter, and a compile-time value for a value parameter.
   For `func unbox<T>(box: Box<T>) -> T`, an argument of the type `Box<Int>` gives `T` the generic argument `Int`, and for `func count<let N : Int>(v: Fixed<N>) -> Int`, an argument of the type `Fixed<3>` gives `N` the generic argument `3`.
-  The candidate is not applicable when the two types differ anywhere else, or when two arguments give one declared parameter two generic arguments that differ.
+  The candidate is not applicable when the two types differ anywhere else, or when two parts give one declared parameter two generic arguments that differ.
   A stuck call in the type of a parameter gives no declared parameter a generic argument, because the checker does not invert the operation of the call, so the match lets the stuck call agree with whatever stands in its place.
   For `func next<let N : Int>(a: Fixed<N>, b: Fixed<N + 1>)`, the first argument gives `N` its generic argument, and the candidate is applicable when the second argument has the type `Fixed<N + 1>` at that generic argument.
-- The rules apply to each _part_ of an argument.
-  An argument that is a tuple, and whose parameter has a tuple type with as many elements as the tuple, has its elements as its parts, each with the element type that stands in its place, and so on for an element that is a tuple itself.
-  Any other argument is its own one part.
-  For `func first<T>(pair: (T, Float)) -> T`, the argument `(1, 2)` has the parts `1`, for `T`, and `2`, for `Float`.
 - A literal, a pending call and a tuple that is a part wait for the type that is expected of them.
   Such a part gives a declared parameter a generic argument only when the type that takes the part is that declared parameter alone, and when no part with a type of its own gives the declared parameter one.
   The generic argument of the declared parameter is then a default type of one of its parts that wait: the first, in the order of the arguments of the call, that each of those parts can have.
@@ -1277,4 +1300,4 @@ Beside this document, the directory holds the following files:
 - `slang-remastered-expressions.cpp` prepares every term, and checks expressions and calls.
 - `slang-remastered-inference.cpp` infers the generic arguments of a generic function from the arguments of a call, and matches a type with the extended type of a generic extension.
 - `slang-remastered-statements.cpp` holds the analyses `Initializer` and `Body`, and checks statements.
-- `slang-remastered-stage-attributes.h` and `slang-remastered-stage-attributes.cpp` hold the reading of the stage attributes of an entry point.
+- `slang-remastered-stage-attributes.h` and `slang-remastered-stage-attributes.cpp` hold the reading of the stage attributes of an entry point, and of the system value attribute and the rate of a parameter of an entry point.

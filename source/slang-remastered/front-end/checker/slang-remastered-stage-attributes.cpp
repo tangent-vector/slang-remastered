@@ -5,20 +5,28 @@
 #include "slang-remastered/front-end/slang-remastered-diagnostics.h"
 
 //
-// # Reading the Stage Attributes of an Entry Point
+// # Reading the Attributes and the Rate of an Entry Point and of Its Parameters
 //
 // This file reads the attributes `[shader(...)]` and `[numthreads(...)]` of an entry
 // point, and the attribute `[SystemValue(...)]` and the rate modifier `@Uniform` of a
 // parameter of an entry point, from the syntax tree of the declaration.
 //
 // An attribute is a name and a list of argument terms. We compare the name with the
-// two names that we know, and we read each argument from its token: a string literal
-// for the stage, and an integer literal for each number of threads. We do not check an
-// argument as a term. The core module declares no attribute yet, so nothing states
-// which arguments an attribute takes, and the checker gives a string literal no type
-// yet.
+// three names that we know, and we read each argument from its token:
 //
-// The work has three parts:
+// - A string literal for the stage
+// - An integer literal for each number of threads
+// - A string literal for the name of a system value, and an integer literal for its
+//   index
+//
+// We do not check an argument as a term. The core module declares no attribute yet, so
+// nothing states which arguments an attribute takes, and the checker gives a string
+// literal no type yet.
+//
+// The rate modifier `@Uniform` is a modifier of a declaration and no attribute, and
+// `hasUniformRate` looks for it among the modifiers of a parameter.
+//
+// The reading of an attribute has three parts:
 //
 // - Finding the first attribute of each of the names, and reporting each further one
 // - Reading the arguments of each attribute that we found, in a function that reports
@@ -82,8 +90,9 @@ const CSTAttribute* findFirstAttributeAndReportFurtherOnes(
 ///
 /// An escape in the spelling would stand for another character than it shows, and
 /// neither a stage nor a system value has a name that needs one, so we do not read a
-/// literal with an escape. Neither has the empty name, and the structs of the header
-/// hold an empty name for an attribute that states none.
+/// literal with an escape. No stage and no system value has the empty name, and
+/// `StageAttributes` and `SystemValueAttribute` hold the empty name to say that no name
+/// was read, so we do not read the empty name either.
 ///
 bool isReadableName(UnownedStringSlice text)
 {
@@ -161,12 +170,15 @@ bool tryReadThreadGroupSize(
     if (argumentCount < 1 || argumentCount > kThreadGroupAxisCount)
         return false;
 
-    // A thread group has at least one thread along each axis, and the number of them
-    // has to fit the `int32_t` in which `StageAttributes` holds it.
+    // A thread group has one thread along an axis for which the attribute states no
+    // number.
     //
     int32_t threadGroupSize[kThreadGroupAxisCount] = {1, 1, 1};
     for (Index axis = 0; axis < argumentCount; axis++)
     {
+        // A thread group has at least one thread along each axis, and the number of
+        // them has to fit the `int32_t` in which `StageAttributes` holds it.
+        //
         const CSTArgument* argument = attribute->arguments->arguments[axis];
         if (!tryReadInt32LiteralArgument(tree, argument, 1, threadGroupSize[axis]))
             return false;
@@ -209,8 +221,8 @@ bool tryReadSystemValue(
     int32_t index = 0;
     if (argumentCount == 2)
     {
-        const CSTArgument* argument = attribute->arguments->arguments[1];
-        if (!tryReadInt32LiteralArgument(tree, argument, 0, index))
+        const CSTArgument* indexArgument = attribute->arguments->arguments[1];
+        if (!tryReadInt32LiteralArgument(tree, indexArgument, 0, index))
             return false;
     }
 

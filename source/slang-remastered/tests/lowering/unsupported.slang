@@ -38,9 +38,9 @@ func highest() -> Level
     return Level.high;
 }
 
-// The value of a compile-time constant has no block that could branch, or that could
-// hold the read and the write of a compound assignment, so lowering reports a
-// conditional and a compound assignment there, and gives the constant a placeholder.
+// The value of a compile-time constant stands where no code runs, so it can neither
+// branch nor read and write a place. Lowering reports a conditional and a compound
+// assignment there, and gives the constant a placeholder.
 
 @Global var total = 0;
 @Compile let limit : Int = true ? 1 : 2;
@@ -89,4 +89,15 @@ struct Tally
             return;
         count = 2;
     }
+}
+
+// The initial value of a program parameter and the default value of a parameter of an
+// entry point are reported, and each parameter is lowered without its value.
+
+param scale : Float = 2.0;
+
+[shader("compute")]
+[numthreads(1, 1, 1)]
+entry_point scaleGroup([SystemValue("GroupIndex")] index : UInt = 3u)
+{
 }

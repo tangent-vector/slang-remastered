@@ -406,10 +406,10 @@ struct PreparedTerm
         ///
         OverloadSet,
 
-        /// The term is a numeric literal, whose type depends on the type that is
-        /// expected of it. `value` is the constant that the literal is when no type is
-        /// expected, and `type` is the type of that constant: the default type of the
-        /// literal.
+        /// The term is a numeric literal whose type depends on the type that is
+        /// expected of it, and no literal with a suffix that states its type. `value`
+        /// is the constant that the literal is when no type is expected, and `type` is
+        /// the type of that constant: the default type of the literal.
         ///
         Literal,
 
@@ -508,10 +508,18 @@ struct PreparedTerm
 /// A part of an argument of a call, with the part of the declared type of the parameter
 /// that takes it.
 ///
-/// A *part of an argument* is the argument itself, or an element, at any depth, of an
-/// argument that is a tuple and whose parameter has a tuple type with as many elements
-/// as the tuple. The inference of generic arguments looks at the parts of an argument,
-/// because an element of a tuple can wait for a type as a whole argument can.
+/// The *parts of an argument* are what the inference of generic arguments matches with
+/// declared types, one by one:
+///
+/// - An argument that is a tuple, and whose parameter has a tuple type with as many
+///   elements as the tuple, has the parts of its elements as its parts. The declared
+///   type that takes an element is the element type at the position of the element.
+///   Such a tuple is no part itself.
+/// - Any other argument, and any other element of a tuple that the first rule takes
+///   apart, is one part.
+///
+/// The inference looks at the parts of an argument, because an element of a tuple can
+/// wait for a type as a whole argument can.
 ///
 struct PartOfArgument
 {
@@ -1264,10 +1272,10 @@ struct CheckContext
     /// and whose `where` clauses hold for the checking all the same, or null when there
     /// is no such declaration.
     ///
-    /// The comparison of two candidates of a call sets it, where it asks whether one
-    /// candidate takes arguments of the parameter types of the other: a generic
-    /// parameter of the other candidate is a type of its own there, about which the
-    /// `where` clauses of that candidate hold.
+    /// Such a scope is needed where the checking asks whether one candidate of a call
+    /// takes arguments of the parameter types of another candidate: a generic parameter
+    /// of the other candidate is a type of its own there, about which the `where`
+    /// clauses of that candidate hold.
     ///
     const Scope* parameterScopeWhoseWhereClausesHold = nullptr;
 };
@@ -2128,26 +2136,31 @@ public:
     ///
     BodyNode* createBoolConstant(const CSTNode* syntaxNode, bool value);
 
-    /// Get the type that the core module declares with the name `name`, such as
-    /// `Bool`. The declaration must not be generic: the reference to a generic
-    /// declaration without generic arguments is no type.
+    /// Get the type that the scalar core type `coreType` is, such as `Bool`. `coreType`
+    /// must be a scalar core type: the reference to a generic struct without generic
+    /// arguments is no type.
     ///
-    const Value* getCoreType(const char* name);
+    const Value* getCoreType(CoreType coreType);
 
     /// Get the reference to the generic struct `Array` of the core module, without
     /// generic arguments. An array type is that struct at an element type and an
     /// element count, and `getArrayTypeAt` gives it.
     ///
     const Value* getArrayStruct();
-    const Value* getCoreDeclaration(const char* name);
 
-    /// Is the type `type` the core type `coreType`, or that core type at generic
-    /// arguments?
+    /// Get the reference to the struct of the core module that `coreType` names,
+    /// without generic arguments.
+    ///
+    const Value* getCoreDeclaration(CoreType coreType);
+
+    /// Is the type `type` of the core type `coreType`?
     ///
     bool isTypeOfCoreType(const Value* type, CoreType coreType);
 
     /// Get the vector type with the element type `elementType` and `elementCount`
     /// elements: the struct `Vector` of the core module at those generic arguments.
+    /// `elementType` must be a proper type without an error, and `elementCount` must
+    /// not be negative.
     ///
     const Value* getVectorTypeAt(
         const CheckContext& context,
@@ -2417,10 +2430,13 @@ private:
         const Value* elementType,
         const Value* elementCount);
 
-    /// Is `type` an array type: the struct `Array` of the core module at its generic
-    /// arguments?
+    /// Is `type` an array type: a type of the core type `Array`?
     ///
     bool isArrayType(const Value* type);
+
+    /// Does the language allow `type` as the tag type of an enum?
+    ///
+    bool doesLanguageAllowTagType(const Value* type);
 
     /// Check that the checker takes generic arguments for the declaration of `generic`,
     /// which must be a generic declaration, and report at `range`, as not supported, a
@@ -2584,7 +2600,7 @@ private:
         const Value* arrayType,
         const List<PreparedTerm>& arguments,
         const CSTTryTerm* tryTerm);
-    Index getCountOfElementsThatArgumentOfVectorTypeStates(
+    const Value* findVectorTypeOfArgumentOfVectorCall(
         const CheckContext& context,
         const PreparedTerm& argument,
         const Value* elementType);
@@ -2594,7 +2610,7 @@ private:
         const Value* vectorType,
         const List<PreparedTerm>& arguments,
         const CSTTryTerm* tryTerm);
-    PreparedTerm makeValueTermOfCreation(
+    PreparedTerm makeValueTermOfCreationAndReportTry(
         const CheckContext& context,
         const CSTCallTerm* term,
         BodyNode* expr,

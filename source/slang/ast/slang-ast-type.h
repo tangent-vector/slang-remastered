@@ -1524,4 +1524,18 @@ bool isUnsizedBufferType(Type* type);
 bool isCopyableType(Type* type);
 bool isNonCopyableType(Type* type);
 
+/// Is `type` a reference to the declaration of an interface?
+///
+bool isInterfaceType(Type* type);
+
+/// Get the declaration of the enum that `type` refers to, or null when `type` is no
+/// reference to the declaration of an enum.
+///
+EnumDecl* isEnumType(Type* type);
+
+/// Get the type that remains of `type` without its modifiers: the base of a modified
+/// type, at any depth, or `type` itself when it is no modified type.
+///
+Type* unwrapModifiedType(Type* type);
+
 } // namespace Slang

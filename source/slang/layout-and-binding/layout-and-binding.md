@@ -8,6 +8,9 @@ These are distinct tasks.
 For example, computing the byte offsets of fields in a constant-buffer type lays out the type; assigning a declared constant-buffer parameter to a descriptor binding binds the parameter.
 Keeping the services together reflects how parameter binding uses type layouts without treating the two operations as synonyms.
 
+The concern also lowers the program layout that the two services produce to IR, which is where the back end reads the layout.
+That lowering is here, and not with the lowering of a module to IR, because it serves every front end and reads nothing of a module but its layout.
+
 ## Concepts
 
 A _type layout_ describes the resources consumed by a type under a set of layout rules.
@@ -19,7 +22,7 @@ The [compiler overview](../../../docs/design/overview.md#parameter-binding-and-t
 
 - [AST](../ast/ast.md) provides checked types, declarations, and modifiers inspected when computing layouts and assigning bindings.
 - [Semantic checking](../semantic-checking/semantic-checking.md) provides type and declaration queries used by layout computation and lookup used during binding.
-- [IR](../ir/ir.md) provides the representation used when layout information is recorded in IR, and the builder with which the lowering of a program layout creates it.
+- [IR](../ir/ir.md) provides the instructions that record layout information in IR, and the builder with which the lowering of a program layout creates those instructions.
 - [IR passes](../ir-passes/ir-passes.md) collect hashed string literals used when constructing program layout information.
 - Compiler targets, profiles, options, and component types supply layout rules and the program whose parameters receive bindings.
 - Compiler diagnostics and `source/compiler-core/` provide error reporting and target/artifact classification.
@@ -28,7 +31,8 @@ The [compiler overview](../../../docs/design/overview.md#parameter-binding-and-t
 
 `slang-type-layout.*` defines layout objects and computes layouts for types and program interfaces.
 `slang-parameter-binding.*` assigns parameter bindings and builds program layout information.
-`slang-layout-lowering.*` lowers a program layout to the IR that the back end reads it from, and asks the front end that compiled the program for the IR instructions that stand for the declarations that the layout names.
+`slang-layout-lowering.*` lowers a program layout to IR.
+It asks the front end that compiled the program for the IR instructions that stand for the declarations that the layout names.
 Reflection API implementation remains in the compiler directory and exposes information computed by these services.
 
 Natural-layout helpers specific to AST types remain in [AST](../ast/ast.md), and natural-layout helpers specific to IR types remain in [IR](../ir/ir.md).

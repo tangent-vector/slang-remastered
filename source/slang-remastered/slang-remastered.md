@@ -65,10 +65,11 @@ The remastered front end [does not check the whole language yet](front-end/front
 - Its global session has no builtin modules.
   The remastered front end checks a core module of its own from text, in each compile scope, as [the checker's description](front-end/checker/checker.md#checking-a-module) says, and no global session holds that module.
   A request to compile a builtin module, such as `slangc -compile-core-module`, gives the global session a module with no declarations, because the library holds no source code of a builtin module.
-- An entry point of a module has neither parameters nor generic parameters, and names its stage with a `[shader(...)]` attribute.
-  Its stage is neither the geometry stage nor the mesh stage.
+- An entry point of a module has no generic parameters, and names its stage with a `[shader(...)]` attribute.
+  Its stage is neither the geometry stage nor the mesh stage, and each of its parameters is one that [the shim](shim/shim.md#compiling-a-module) can describe to the rest of the compiler.
   The library reports any other entry point as not supported yet.
-- A program has no parameters: lowering reports a `param` declaration as not supported yet.
+- A program parameter has a type that the shim can describe to the rest of the compiler, and no initial value.
+  The library reports any other program parameter as not supported yet.
 - A module imports no other module: the checker reports an `import` declaration as not supported yet.
 - The library extracts no code from a literate source file, and reports such a file as not supported yet.
 - The library has no preprocessor.
@@ -108,7 +109,7 @@ The remastered front end [does not check the whole language yet](front-end/front
 
 ## Tests
 
-`CMakeLists.txt` in this directory registers up to sixteen tests with CTest.
+`CMakeLists.txt` in this directory registers up to eighteen tests with CTest.
 `slang-remastered-front-end-unit-test` runs [the unit tests of the front end](#unit-tests-of-the-front-end).
 `slang-remastered-lexer-reproduces-source-files` runs `slang-remastered-dump` on every `.slang` file under `tests/` and `source/`, and checks that the lexer finishes on each file and that the token list of each file holds the whole text of the file, as [the lexer's description](front-end/lexer/lexer.md#tests-and-tools) says.
 `slang-remastered-parser-covers-source-files` runs the tool on the same files, and checks that the parser finishes on each file and that the syntax tree of each file has the properties that the verifier of the tree checks, as [the parser's description](front-end/parser/parser.md#tests-and-tools) says.
@@ -124,12 +125,15 @@ Five tests run the script `extras/check-remastered-front-end-uses.py` or the tes
 - `slang-remastered-front-end-unit-test-check-of-uses-reports-unlisted-header` checks the same with the include directories and the list of the second of these tests, in a build that has the executable of the unit tests.
 - `check-remastered-front-end-uses-script-tests` runs the tests of the script, which are in `extras/tests/test-check-remastered-front-end-uses.py`.
 
-The other four are tests of `slangc`:
+The other six are tests of `slangc`:
 
 - `slangc-remastered-reports-remastered-front-end` checks that `slangc -print-front-end` prints `remastered`.
 - `slangc-remastered-compiles-source` checks that `slangc` compiles `tests/remastered/compute-entry-point.slang` to SPIR-V: it exits with the code for success, and the disassembly that it prints declares the compute entry point of the file.
   Only a build that has `slang-glslang`, which disassembles the SPIR-V, has this test.
+- `slangc-remastered-compiles-program-parameter` checks that `slangc` compiles `tests/shim/program-parameter.slang`, which has a program parameter, to SPIR-V without a warning.
+  Only a build that has `slang-glslang` has this test either.
 - `slangc-remastered-reports-unsupported-entry-points` checks that `slangc` reports each entry point of `tests/shim/unsupported-entry-points.slang` as not supported yet, in the order of the declarations.
+- `slangc-remastered-reports-unsupported-program-parameter` checks that `slangc` reports each program parameter of `tests/shim/unsupported-program-parameter.slang` as not supported yet, in the order of the declarations.
 - `slangc-remastered-reports-specialization-argument` checks that `slangc` reports a specialization argument for an entry point as not supported yet.
 
 The test for the legacy library that matches the first of them is `slangc-reports-legacy-front-end`, which `source/slangc/CMakeLists.txt` registers.
@@ -149,7 +153,7 @@ The tests of `slangc` that this section names run under CTest for two reasons:
 
 - `slang-test` runs a test of `slangc` through its own copy of the `slangc` driver, in `tools/slang-test/slangc-tool.cpp`.
   Such a test does not start the `slangc` executable, and does not reach the `-print-front-end` option, which only `source/slangc/main.cpp` implements.
-- The tests of the reported name, and the two tests of what the remastered library reports as not supported, hold for one of the two libraries only, and `slang-test` has no way to say which library a test under `tests/` is for.
+- The tests of the reported name, and the three tests of what the remastered library reports as not supported, hold for one of the two libraries only, and `slang-test` has no way to say which library a test under `tests/` is for.
 
 `slangc-remastered-compiles-source` compiles a file that `slang-test` also runs, with either library.
 It runs under CTest as well so that one test compiles a source file with the `slangc` executable of the remastered library.
@@ -169,6 +173,7 @@ build/remastered/<config>/bin/slang-test tests/remastered/compute-entry-point.sl
 The `slang-test` of the remastered library compiles a test inside its own process, which is the default of `slang-test`.
 Its directory holds neither the test server nor `slangi`, so the option `-use-test-server` does not work with it, and it reports a test that runs under the interpreter, which a test file marks with `INTERPRET`, as ignored.
 The build copies `slang-glslang` and `slang-llvm` into the `remastered` directory, so that a test of the remastered library validates SPIR-V and runs FileCheck with the same libraries as a test of the legacy library.
+It also copies the library of `render-test` and `platform` there, with which `slang-test` runs a test that renders or computes with a graphics API, so that such a test compiles its shaders with the remastered library.
 
 `tests/remastered/` holds the tests of the forms of the remastered language that the legacy front end accepts.
 The legacy library passes every test of the directory.

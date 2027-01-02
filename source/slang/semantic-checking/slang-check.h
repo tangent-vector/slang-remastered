@@ -30,7 +30,6 @@ void registerBuiltinDecls(Session* session, Decl* decl);
 void collectBuiltinDeclsThatNeedRegistration(ModuleDecl* moduleDecl, List<Decl*>& outDecls);
 
 Type* unwrapArrayType(Type* type);
-Type* unwrapModifiedType(Type* type);
 
 /// Describes the class references that a value of some type holds by value. A type holds a class
 /// reference if it is a class or an `Optional` of a type that holds one, or an array, tuple or

@@ -410,7 +410,8 @@ enum class KnownOperation : uint8_t
 /// An operator before its operand, an operator after its operand and an operator
 /// between two operands are three different operators, and the fixity of a function
 /// says which of them the function implements. A function whose name is an identifier
-/// states no fixity, and the result for it is `Infix`.
+/// takes no fixity modifier, so the result for such a function is `Infix` when the
+/// validation of declarations has accepted its declaration.
 ///
 OperatorFixity getFixityOfFunction(const DeclBinding* function);
 

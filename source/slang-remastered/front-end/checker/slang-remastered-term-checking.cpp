@@ -1648,14 +1648,15 @@ const Value* Checker::getVectorTypeAt(
     const Value* elementType,
     Index elementCount)
 {
-    // The struct `Vector` states no constraint, as the struct `Array` states none.
+    // The struct `Vector` states no constraint, as the struct `Array` states none, so
+    // nothing keeps it from having a reference at these generic arguments.
     //
     const Value* arguments[] = {
         elementType,
-        m_values.getIntValue(getCoreType("Int"), int64_t(elementCount))};
+        m_values.getIntValue(getCoreType(CoreType::Int), int64_t(elementCount))};
     const SpecializationOfGeneric specialization = specializeGenericAtArguments(
         context,
-        getCoreDeclaration("Vector"),
+        getCoreDeclaration(CoreType::Vector),
         makeConstArrayView(arguments, 2));
     SLANG_ASSERT(specialization.kind == SpecializationOfGeneric::Kind::Specialized);
     return specialization.reference;
@@ -1668,9 +1669,7 @@ bool Checker::isTypeOfCoreType(const Value* type, CoreType coreType)
 
 bool Checker::isArrayType(const Value* type)
 {
-    if (!isValueOfClass(type, ValueClass::SpecializedValue))
-        return false;
-    return getBindingOfPath(type) == getBindingOfPath(getArrayStruct());
+    return isTypeOfCoreType(type, CoreType::Array);
 }
 
 /// Get the function type that `term` denotes.

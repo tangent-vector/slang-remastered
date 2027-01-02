@@ -2,9 +2,9 @@
 #include "slang-remastered/front-end/hir/slang-remastered-core-types.h"
 
 //
-// This file finds the core type that a declaration or a type is, by the name of the
-// declaration. The names are those of the text of the core module, which
-// `checker/slang-remastered-core-module.cpp` holds.
+// This file finds the core type that a declaration declares, or that a type is of, by
+// the name of the declaration. The names are those of the text of the core module,
+// which `checker/slang-remastered-core-module.cpp` holds.
 //
 
 namespace SlangRemastered
@@ -46,9 +46,16 @@ bool isScalarCoreType(CoreType coreType)
     case CoreType::Float:
         return true;
 
-    default:
+    case CoreType::Array:
+    case CoreType::Vector:
+    case CoreType::RWStructuredBuffer:
+    case CoreType::StructuredBuffer:
         return false;
+
+    case CoreType::Count:
+        break;
     }
+    SLANG_UNREACHABLE("a core type that is neither scalar nor generic");
 }
 
 bool tryGetCoreTypeOfDeclaration(
@@ -59,17 +66,16 @@ bool tryGetCoreTypeOfDeclaration(
     SLANG_ASSERT(coreModule);
     if (binding->scope != coreModule->content->memberScope)
         return false;
-
-    // A core type is a struct: the core module can declare an alias or a function
-    // with the name of no core type, and only a struct stands for one.
-    //
-    if (getLeafContent(binding)->contentClass != DeclContentClass::Struct)
-        return false;
     for (Index i = 0; i < Index(CoreType::Count); i++)
     {
         const CoreType coreType = CoreType(i);
         if (binding->name != getNameOfCoreType(coreType))
             continue;
+
+        // The core module declares each core type as a struct, and it declares nothing
+        // else under the name of a core type.
+        //
+        SLANG_ASSERT(getLeafContent(binding)->contentClass == DeclContentClass::Struct);
         outCoreType = coreType;
         return true;
     }
@@ -78,8 +84,8 @@ bool tryGetCoreTypeOfDeclaration(
 
 bool tryGetCoreTypeOfType(const DeclBinding* coreModule, const Value* type, CoreType& outCoreType)
 {
-    // A scalar core type is the reference to its struct, and a generic core type at
-    // generic arguments is a `SpecializedValue` of its struct. Both are paths to a
+    // A type of a scalar core type is the reference to its struct, and a type of a
+    // generic core type is a `SpecializedValue` of its struct. Both are paths to a
     // declaration of the core module.
     //
     const bool isPathToDeclaration = isValueOfClass(type, ValueClass::DirectDeclRef) ||
@@ -91,10 +97,12 @@ bool tryGetCoreTypeOfType(const DeclBinding* coreModule, const Value* type, Core
     if (!tryGetCoreTypeOfDeclaration(coreModule, getBindingOfPath(type), coreType))
         return false;
 
-    // A generic struct without its generic arguments is no type.
+    // A generic core type without generic arguments is no type, and a scalar core type
+    // takes no generic arguments.
     //
+    const bool needsGenericArguments = !isScalarCoreType(coreType);
     const bool statesGenericArguments = isValueOfClass(type, ValueClass::SpecializedValue);
-    if (isScalarCoreType(coreType) == statesGenericArguments)
+    if (needsGenericArguments != statesGenericArguments)
         return false;
     outCoreType = coreType;
     return true;

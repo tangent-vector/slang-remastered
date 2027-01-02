@@ -20,8 +20,7 @@ namespace Slang
 // Preserve the execution mode required by an entry point's checked capabilities.
 // Consider a generic entry point specialized with a type that requires
 // `spvShader64BitIndexingEXT`. Its requirement is known only after specialization, so the
-// selected program's layout IR must carry the decoration. The source-module producer also
-// uses this helper so serialized entry points retain requirements known before specialization.
+// selected program's layout IR must carry the decoration.
 void lowerEntryPointShader64BitIndexingRequirement(
     IRBuilder* builder,
     IRInst* entryPointInst,
@@ -228,9 +227,7 @@ static IRTypeLayout* lowerTypeLayout(LayoutLoweringContext* context, TypeLayout*
                 // If we don't have a concrete field decl for the field in the layout,
                 // it could be that the field in the layout is for a member of a tuple
                 // type that hasn't been materialized into a struct decl yet.
-                // The front end gives a placeholder for the field key, which can be
-                // replaced with the actual field key when the tuple type is
-                // materialized into a struct type.
+                // The front end gives the key for such a field.
                 irFieldKey =
                     context->frontEnd->getKeyOfFieldWithoutDecl(typeLayout->getType(), fieldIndex);
             }
@@ -458,8 +455,9 @@ void lowerProgramLayoutToIR(
         if (!funcDeclRef)
             continue;
 
-        // Skip an entry point for which the front end has no instruction, because
-        // we have nothing to decorate for it.
+        // A front end can have no instruction for the function of an entry point, as
+        // `LayoutLoweringFrontEnd::getFuncOfEntryPoint()` says, and we then have
+        // nothing to decorate.
         auto irFunc = frontEnd.getFuncOfEntryPoint(funcDeclRef);
         if (!irFunc)
             continue;

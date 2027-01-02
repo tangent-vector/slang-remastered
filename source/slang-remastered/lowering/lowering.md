@@ -68,7 +68,7 @@ The body of a function is lowered after that, from a queue, so that a function c
 | A constructor                             | A function that returns the instance, which is a variable of its body                                                                                                                                                                      |
 | A global variable                         | A global variable, with a block that returns its initial value when it has one                                                                                                                                                             |
 | A program parameter                       | A global parameter                                                                                                                                                                                                                         |
-| A compile-time constant                   | A global constant, whose value stands in the module, or in the innermost of the [generics](#generics) of a constant that a generic declaration holds                                                                                       |
+| A compile-time constant                   | A global constant. Its value stands in the innermost of its [generics](#generics) when the constant lies in a generic declaration, and in the module otherwise                                                                             |
 | A type alias                              | None: a use of the alias is already the type that it names                                                                                                                                                                                 |
 
 Each instruction of a declaration carries the name of the declaration as a name hint.
@@ -110,7 +110,7 @@ For each of those declarations but a conformance without generics, lowering ther
 A conformance without generics is the exception: a witness table names its interface and its conforming type from the start, so lowering lowers both before it creates the table.
 It then looks whether lowering them has created the table, and creates nothing more when it has.
 Lowering lowers the type of a global variable before it creates the instruction of the variable, because that type cannot mention the variable.
-It lowers the type and the value of a compile-time constant before it creates the global constant, because neither can mention the constant: the checker reports a constant whose value needs the constant itself.
+It lowers the type and the value of a compile-time constant before it creates the global constant, because neither can mention the constant: the checker reports a constant whose type or value needs the constant itself.
 A constant with generics has its outermost generic recorded first, as every declaration with generics has.
 
 Lowering reports every other declaration: a property, a subscript, and a variable of any other category.
@@ -122,26 +122,29 @@ It reports the following about interfaces:
 
 It also reports an enum case that states its value, because it does not read that value yet.
 The checker reports an enum that states its tag type, so the tag type of an enum that lowering meets is `Int`.
-It also reports the initial value of a field.
+It also reports the initial value of a field, the initial value of a program parameter, and the default value of a parameter of an entry point.
 The declaration of a parameter adds no instruction for its default value: each call that leaves out the argument for the parameter holds the instructions of that value, as [Default Values and Conditionals](#default-values-and-conditionals) describes.
 
-Lowering gives a declaration a linkage decoration in two cases: where its caller asks for one, and on the key of a requirement.
+Lowering reports a function of a module that has no body, because such a function would be an IR function that no module defines.
+
+Lowering gives an instruction an export decoration in two cases: for a declaration that its caller passes a record for, and for the key of a requirement of an interface.
+No other instruction has a linkage decoration, so the IR does not yet say which of its other instructions another module can reach.
+
 The caller of `lowerModule` passes an `EntryPointDecorations` record for each entry point that the rest of the compiler has to find in the IR, and lowering gives the function of that entry point the decorations that the record describes:
 
 - An export decoration with the record's `exportedName`, by which IR linking finds the function
 - An entry-point decoration with the record's `profile`, `name` and `moduleName`
 - A decoration with the record's `threadGroupSize`, when the record's `hasThreadGroupSize` is true
 
-The caller also passes an `ExportOfDeclaration` record for each program parameter and for each field whose layout a program states, and lowering gives the global parameter, or the key of the field, an export decoration with the record's `exportedName`.
-IR linking joins the instruction with the layout of the declaration by that name.
+The caller also passes an `ExportOfDeclaration` record for each program parameter and for each field that another IR module refers to, and lowering gives the global parameter, or the key of the field, an export decoration with the record's `exportedName`.
+The IR module that holds the layout of a program refers in that way to the parameters and the fields that the layout names, and IR linking joins the two instructions of one name.
 
-The key of a requirement of an interface has an export decoration with a _link name_ that lowering makes itself, because IR linking finds the entries of a witness table that a program uses by the linkage names of their keys.
-A link name tells a declaration from every other declaration of its module, and from the declarations of a module with another name.
-After the prefix `_SR`, it has one part for each declaration from the module down to the declaration itself: the length of the name of the declaration, and then the name.
+The key of a requirement of an interface has an export decoration with a _link name_, which is a name that lowering makes itself.
+IR linking finds the entries of a witness table that a program uses by the names that their keys are exported under.
+A link name tells a declaration from every other declaration of its module, and from the declarations of an IR module with another name, so the IR modules that a program links together must have different names.
+After the prefix `_SR`, it has one part for each declaration from the module down to the declaration itself: the length of a name, and then the name.
+The name of the first part is the name of the IR module that `lowerModule` fills, and the name of every other part is the name of its declaration.
 Where the scope of the declaration holds earlier declarations of the same name, as it can for functions with one name, the number of those declarations follows between two `_`.
-
-Every other declaration has no linkage decoration, so the IR does not yet say which of its other instructions another module can reach.
-Lowering reports a function of a module that has no body, because such a function would be an IR function that no module defines.
 
 ## Generics
 
@@ -149,6 +152,7 @@ A _generic_ of the IR is an instruction that holds a block with parameters and w
 A `specialize` instruction names a generic and an argument for each of its parameters, and stands for the value of the generic at those arguments.
 
 A struct, an enum, an interface, a function or a constructor that is generic, or that lies in a generic declaration, gets generics of its own: one for each generic declaration that the declaration is or lies in, with the generic of an outer declaration around that of an inner one.
+A compile-time constant that lies in a generic declaration gets such generics as well.
 A stated conformance whose stating declaration is generic, or lies in a generic declaration, gets such generics around its witness table as well, and so does a member of a generic extension: a generic extension contributes an IR generic around its members and its conformances, as a generic nominal type declaration does.
 The instructions inside the generic of an interface name the interface _at its own generic parameters_: a `specialize` of the generic at the parameters of that generic.
 For an interface without generic parameters, the interface at its own generic parameters is the interface type itself.
@@ -195,9 +199,11 @@ Lowering also reports an entry point that can name a generic parameter, and a gl
 
 A function of [the core module](../front-end/checker/checker.md#checking-a-module) has no body, because it stands for an operation that the IR has an instruction for.
 Lowering does not lower the core module.
-It finds the types that a module uses from it as [core types](../front-end/hir/hir.md#core-types), and the functions in the table below by their names and their fixities.
+A module uses types and functions of the core module.
+Lowering recognizes such a type with `tryGetCoreTypeOfType`, which says which [core type](../front-end/hir/hir.md#core-types) a type is, and such a function by its name and its fixity, which the table below lists.
 A call of such a function becomes the instruction of its operation on the values of the arguments, and a call of a compound assignment, of an increment or of a decrement also reads and writes the place of its first operand.
-The table holds for the operands of each type that the core module declares the function for.
+Each row of the table applies to the function at every operand type that the core module declares the function for.
+A call of a constructor of a scalar core type becomes a cast of its argument to that type.
 
 | Function                                | Instruction                                          |
 | --------------------------------------- | ---------------------------------------------------- |
@@ -214,8 +220,8 @@ The table holds for the operands of each type that the core module declares the 
 A call of a compound assignment of the core module, such as `+=`, becomes three instructions: a `load` of the place of its first operand, the instruction of its operation on the loaded value and on the second operand, and a `store` of the result to the place.
 Lowering computes the second operand before the `load`, so the `load` reads what the computation of the second operand left in the place.
 A call of an increment or of a decrement becomes the same three instructions, with the number one of the type of the place as the second operand.
-The value of an operator before its operand is the result that the `store` writes, and the value of an operator after its operand is the value that the `load` reads.
-The value of a compile-time constant has no block that could hold the `load` and the `store`, so lowering reports each of these operators there.
+The value of an increment or of a decrement before its operand is the result that the `store` writes, and the value of one after its operand is the value that the `load` reads.
+The value of a compile-time constant stands where no code runs, in the module or in the block of a generic, so lowering reports each of these operators there.
 
 An instruction of the IR that works on the elements of vectors takes two vectors, where an operator of the core module can take a vector and a value of the type of its elements.
 For such a call, a `MakeVectorFromScalar` instruction first makes a vector of that value, with the type of the other operand.
@@ -340,7 +346,7 @@ A witness can go through a chain of such witnesses, as the witness of a base of 
 A `Conditional` is an expression that branches as [an `If`](#statements) does: it ends its block with a conditional branch, has a block for each of its two values, and continues in a block after them.
 Each of the two blocks computes one of the values and writes it to a variable of the function, which the block after them reads.
 A `Conditional` of the type `()` has no variable, because neither value holds anything to read.
-The value of a compile-time constant has no block that could branch, so lowering reports a `Conditional` there.
+The value of a compile-time constant stands where no code runs, so lowering reports a `Conditional` there.
 
 ## Tests and Tools
 

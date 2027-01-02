@@ -270,8 +270,9 @@ bool isWitnessParamOfWhereClause(const DeclBinding* binding)
 OperatorFixity getFixityOfFunction(const DeclBinding* function)
 {
     // The node of a function is its declaration, which holds the fixity modifier among
-    // its modifiers. The validation of declarations has reported a function that states
-    // a fixity and takes none, so the first fixity modifier is the one to read.
+    // its modifiers. Two fixity modifiers exclude each other, and the validation of
+    // declarations has reported the later of two, so the first fixity modifier is the
+    // one to read.
     //
     auto declaration = as<CSTDeclaration>(function->syntaxNode);
     SLANG_ASSERT(declaration);
@@ -285,8 +286,11 @@ OperatorFixity getFixityOfFunction(const DeclBinding* function)
         const UnownedStringSlice keyword = getSpellingOrEmpty(tree, fixityModifier->keyword);
         if (keyword == UnownedStringSlice("prefix"))
             return OperatorFixity::Prefix;
-        if (keyword == UnownedStringSlice("postfix"))
-            return OperatorFixity::Postfix;
+
+        // The syntax has two fixity modifiers, `prefix` and `postfix`.
+        //
+        SLANG_ASSERT(keyword == UnownedStringSlice("postfix"));
+        return OperatorFixity::Postfix;
     }
     return OperatorFixity::Infix;
 }

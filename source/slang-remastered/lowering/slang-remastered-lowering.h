@@ -65,13 +65,15 @@ struct EntryPointDecorations
     int32_t threadGroupSize[kThreadGroupAxisCount] = {0, 0, 0};
 };
 
-/// The name under which a module exports the IR instruction of a declaration whose
-/// layout a program states: the IR global parameter of a program parameter, or the IR
-/// key of a field of a struct.
+/// The name under which a module exports the IR instruction of a program parameter or
+/// of a field of a struct: the IR global parameter of the program parameter, or the IR
+/// key of the field.
 ///
-/// IR linking joins the instruction with the layout of the declaration by that name.
 /// Lowering gives the instruction an export decoration when its caller passes such a
-/// record for the declaration.
+/// record for the declaration. A caller passes one for a declaration that another IR
+/// module refers to by that name, as the IR module that holds the layout of a program
+/// refers to the parameters and the fields that the layout names. IR linking joins the
+/// two instructions of one name.
 ///
 struct ExportOfDeclaration
 {
@@ -88,10 +90,11 @@ struct ExportOfDeclaration
 /// Lower the module `module` to IR.
 ///
 /// The function adds to `irModule` the instructions of each declaration of the module
-/// that it can lower: a struct with its fields, an enum, a function or a constructor
-/// with its body, a global variable with its initial value, and a compile-time constant.
-/// It reports each declaration, and each construct of a body, that it cannot lower yet
-/// to `sink`, as an error. The IR of a module with such an error is incomplete.
+/// that it can lower: a struct with its fields, an enum, an interface, a function or a
+/// constructor with its body, a global variable with its initial value, a program
+/// parameter, and a compile-time constant. It reports each declaration, and each
+/// construct of a body, that it cannot lower yet to `sink`, as an error. The IR of a
+/// module with such an error is incomplete.
 ///
 /// For each record of `decorationsOfEntryPoints`, the function gives the IR function of
 /// the entry point of the record's `binding` the decorations that the record describes:
@@ -104,6 +107,11 @@ struct ExportOfDeclaration
 /// the declaration of the record's `binding` an export decoration with the record's
 /// `exportedName`. A program parameter or a field without a record is lowered as an
 /// instruction that the module does not export.
+///
+/// The function also exports the key of each requirement of an interface, under a name
+/// that it makes from the name of `irModule` and from the names of the declarations
+/// that hold the requirement. IR linking finds the entries of a witness table by those
+/// names, so the IR modules that a program links together must have different names.
 ///
 /// `module` must be a module that `checkModule` checked in `compileScope`, and neither
 /// that check nor the check of the core module may have reported an error. `irModule`

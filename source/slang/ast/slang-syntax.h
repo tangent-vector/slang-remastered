@@ -655,6 +655,14 @@ bool doesTypeHaveNoDiffModifier(Type* type);
 /// object.
 bool isClassHandleType(Type* type);
 
+/// True if `containerDecl` is `moduleDecl` itself or one of its own `__include`d
+/// `FileDecl` children — i.e. a scope that belongs on `moduleDecl`'s imported surface.
+/// Used by both the `import` re-export filter (`importModuleIntoScope`) and the
+/// legacy/API name-lookup scope (`_getOrCreateScopeForLegacyLookup`) to drop
+/// `using`-spliced namespace siblings and other modules' transitively-imported files.
+/// See shader-slang/slang#11443.
+bool isOwnModuleOrIncludedFileScope(ContainerDecl* containerDecl, ModuleDecl* moduleDecl);
+
 inline Type* getTagType(ASTBuilder* astBuilder, DeclRef<EnumDecl> declRef)
 {
     return declRef.substitute(astBuilder, declRef.getDecl()->tagType);

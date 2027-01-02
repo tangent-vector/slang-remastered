@@ -762,13 +762,17 @@ BodyNode* Checker::checkAssignment(
 /// function of the operator. A value of any other expression would be lost without the
 /// code saying so.
 ///
+/// The answer is also true for an expression whose type has an error, so that such an
+/// expression gets no second report.
+///
 bool Checker::canStatementDropValueOf(const BodyNode* expr)
 {
+    if (expr->type == m_values.getUnitType())
+        return true;
+
     // A diagnostic has reported an expression whose type has an error, and the
     // statement gets no report of its own.
     //
-    if (expr->type == m_values.getUnitType())
-        return true;
     if (doesTypeHaveError(expr->type))
         return true;
 
@@ -779,7 +783,12 @@ bool Checker::canStatementDropValueOf(const BodyNode* expr)
         call = call->children[0];
     if (call->nodeClass != BodyNodeClass::Call)
         return false;
+
+    // The callee of every `Call` that the checker makes holds the path to a function,
+    // because the checker does not handle a call of a value of a function type yet.
+    //
     const BodyNode* callee = call->children[0];
+    SLANG_ASSERT(callee->value && isValueOfClass(callee->value, ValueClass::Path));
     return doesFunctionStateDiscardableResult(getBindingOfPath(callee->value));
 }
 
@@ -802,9 +811,8 @@ BodyNode* Checker::checkExpressionAsStatement(
     if (auto throwTerm = as<CSTThrowTerm>(term))
         return checkThrow(context, throwTerm, syntaxNode);
 
-    // A statement runs an expression for what the expression does. A value that the
-    // expression computes would be lost, so only an expression whose value a statement
-    // can drop can be a statement.
+    // A statement runs an expression for what the expression does, and we report an
+    // expression whose value the statement would lose without the code saying so.
     //
     BodyNode* expr = settleTermAsValue(context, prepareTerm(context, term));
     if (!canStatementDropValueOf(expr))
@@ -929,7 +937,8 @@ BodyNode* Checker::checkSwitch(const CheckContext& context, const CSTSwitchState
     //
     BodyNode* subject = settleTermAsValue(context, prepareTerm(context, statement->subject));
     const Value* typeOfSubject = subject->type;
-    const bool canSwitchOnType = typeOfSubject == getCoreType("Int") || isEnumType(typeOfSubject);
+    const bool canSwitchOnType =
+        typeOfSubject == getCoreType(CoreType::Int) || isEnumType(typeOfSubject);
     if (!canSwitchOnType && !doesTypeHaveError(typeOfSubject))
     {
         StringBuilder typeText;

@@ -15891,6 +15891,8 @@ static void lowerFrontEndEntryPointToIR(
 
     // This definition is shared by every specialization. Only declaration-wide requirements
     // belong here; the selected program's layout IR adds requirements from generic arguments.
+    // We record the requirement on the source module's function as well, so that serialized
+    // entry points retain requirements known before specialization.
     // With capability checking disabled the declaration's set is null, which denotes no
     // inferred requirements.
     auto inferredCaps = entryPointFuncDecl->inferredCapabilityRequirements;
@@ -16496,24 +16498,17 @@ bool isUnspecializedGenericFuncDeclRef(DeclRef<Decl> declRef)
     return false;
 }
 
-/// Specialized IR generation context for when generating IR for layouts.
-struct IRLayoutGenContext : IRGenContext
-{
-    IRLayoutGenContext(SharedIRGenContext* shared, ASTBuilder* astBuilder)
-        : IRGenContext(shared, astBuilder)
-    {
-    }
-};
-
 /// The legacy front end's part in lowering the layout of a program to IR.
 ///
-/// Each instruction that it gives is the one that the legacy lowering emits for a
-/// declaration of another module: a declaration that imports the mangled name of the
-/// declaration that it stands for.
+/// For a declaration that the layout names, it gives the instruction that the legacy
+/// lowering emits for a use of a declaration of another module: an instruction that
+/// imports the mangled name of the declaration. The function of an entry point keeps a
+/// linkage decoration that it already has. A field without a declaration gets a
+/// placeholder key, which imports no name.
 ///
 struct LegacyLayoutLoweringFrontEnd final : LayoutLoweringFrontEnd
 {
-    explicit LegacyLayoutLoweringFrontEnd(IRLayoutGenContext* context)
+    explicit LegacyLayoutLoweringFrontEnd(IRGenContext* context)
         : context(context)
     {
     }
@@ -16538,15 +16533,16 @@ struct LegacyLayoutLoweringFrontEnd final : LayoutLoweringFrontEnd
     IRInst* getKeyOfFieldWithoutDecl(Type* type, Index fieldIndex) override
     {
         // We will use a `IndexFieldKey(type, memberIndex)` inst as a placeholder
-        // for the field key.
+        // for the field key, which can be replaced with the actual field key when
+        // the tuple type is materialized into a struct type.
         auto irType = lowerType(context, type);
         return context->irBuilder->getIndexedFieldKey(irType, UInt(fieldIndex));
     }
 
     IRInst* getFuncOfEntryPoint(DeclRef<FuncDecl> funcDeclRef) override
     {
-        // Skip unspecialized functions because we cannot produce IR layouts to
-        // them yet.
+        // We have no instruction for an unspecialized generic function, because we
+        // cannot produce IR layouts for such functions yet.
         if (isUnspecializedGenericFuncDeclRef(funcDeclRef))
             return nullptr;
 
@@ -16565,7 +16561,7 @@ struct LegacyLayoutLoweringFrontEnd final : LayoutLoweringFrontEnd
 
     /// The context of the IR generation for the module of the layout.
     ///
-    IRLayoutGenContext* context;
+    IRGenContext* context;
 };
 
 RefPtr<IRModule> TargetProgram::createIRModuleForLayout(DiagnosticSink* sink)
@@ -16592,7 +16588,7 @@ RefPtr<IRModule> TargetProgram::createIRModuleForLayout(DiagnosticSink* sink)
 
     ASTBuilder* astBuilder = linkage->getASTBuilder();
 
-    IRLayoutGenContext contextStorage(sharedContext, astBuilder);
+    IRGenContext contextStorage(sharedContext, astBuilder);
     auto context = &contextStorage;
 
     RefPtr<IRModule> irModule = IRModule::create(session);
@@ -16604,9 +16600,8 @@ RefPtr<IRModule> TargetProgram::createIRModuleForLayout(DiagnosticSink* sink)
 
     context->irBuilder = builder;
 
-    // The legacy front end gives the instructions that stand for the declarations that
-    // the layout names: a declaration of this module that imports the mangled name of
-    // the declaration.
+    // The legacy front end gives the instruction that stands for each declaration that
+    // the layout names, as `LegacyLayoutLoweringFrontEnd` describes.
     //
     LegacyLayoutLoweringFrontEnd frontEnd(context);
     lowerProgramLayoutToIR(programLayout, builder, frontEnd, sink);

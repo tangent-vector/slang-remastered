@@ -100,9 +100,15 @@ struct LoweredFile : LoadedSourceFile
             return SLANG_OK;
 
         // The tool shows the IR of a module by itself, which is part of no program, so
-        // it has lowering give no function the decorations of an entry point.
+        // it has lowering give no function the decorations of an entry point, and
+        // export no program parameter and no field.
         //
         irModule = Slang::IRModule::create(session);
+
+        // Lowering makes the link names of a module from the name of its IR module, and
+        // we give the IR module the name that the module states.
+        //
+        irModule->setName(session->getNamePool()->getName(String(module.binding->name)));
         lowerModule(
             compileScope,
             module,

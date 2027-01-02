@@ -596,6 +596,18 @@ AnalysisResult Checker::computeConformanceTarget(AnalysisRun& run)
     return result;
 }
 
+bool Checker::doesLanguageAllowTagType(const Value* type)
+{
+    // The language allows an integer type or `Bool` as a tag type, and the integer
+    // types of the core module are `Int` and `UInt`.
+    //
+    if (type == getCoreType(CoreType::Int))
+        return true;
+    if (type == getCoreType(CoreType::UInt))
+        return true;
+    return type == getCoreType(CoreType::Bool);
+}
+
 /// Report the base of a nominal type declaration or of an extension that names no
 /// interface.
 ///
@@ -654,10 +666,7 @@ void Checker::reportBaseThatNamesNoInterface(
             return;
         }
 
-        // The language allows an integer type or `Bool` as a tag type. Of the integer
-        // types, the core module declares `Int` alone.
-        //
-        if (base != getCoreType("Int") && base != getCoreType("Bool"))
+        if (!doesLanguageAllowTagType(base))
         {
             diagnose(
                 context,

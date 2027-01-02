@@ -409,9 +409,8 @@ bool doesTypeHaveError(const Value* type);
 /// module, so code that knows the core module tests in addition that the generic
 /// declaration is that struct.
 ///
-/// A vector type is the struct `Vector` of the core module at an element type and an
-/// element count as well, so it has the form of an array type, and the functions below
-/// give its element type and its element count.
+/// A vector type has the same form, and `hasFormOfVectorType` and the two functions
+/// after it read a vector type under its own name.
 ///
 bool hasFormOfArrayType(const Value* type);
 
@@ -425,10 +424,30 @@ const Value* getElementTypeOfArrayType(const Value* arrayType);
 ///
 const Value* getElementCountOfArrayType(const Value* arrayType);
 
+/// Does `type` have the *form of a vector type*: the form of an array type?
 ///
-/// A buffer type is a generic struct of the core module at an *element type*, as
-/// `RWStructuredBuffer<Int>` is. As for an array type, a value does not say which
-/// module is the core module.
+/// A vector type is the struct `Vector` of the core module at an element type and an
+/// element count, in that order, as an array type is the struct `Array` at the same two
+/// generic arguments. The three functions for a vector type therefore give what the
+/// three functions for an array type give. They let code that reads a vector type say
+/// so.
+///
+bool hasFormOfVectorType(const Value* type);
+
+/// Get the element type of `vectorType`, which must have the form of a vector type: its
+/// first generic argument.
+///
+const Value* getElementTypeOfVectorType(const Value* vectorType);
+
+/// Get the element count of `vectorType`, which must have the form of a vector type:
+/// its second generic argument.
+///
+const Value* getElementCountOfVectorType(const Value* vectorType);
+
+///
+/// A buffer type is the struct `RWStructuredBuffer` or the struct `StructuredBuffer` of
+/// the core module at an *element type*, as `RWStructuredBuffer<Int>` is. As for an
+/// array type, a value does not say which module is the core module.
 ///
 
 /// Does `type` have the form of a buffer type: a generic declaration at one generic

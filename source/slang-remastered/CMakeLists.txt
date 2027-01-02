@@ -6,7 +6,7 @@
 # - The remastered library, which holds the remastered front end
 # - The `slangc` that links that library
 # - The `slang-test` that links that library
-# - The copies of the downstream libraries that those two programs load
+# - The copies of the libraries that those two programs load at run time
 # - The executable that runs the unit tests of the front end
 # - The dump tool `slang-remastered-dump`, which shows what the front end makes of a
 #   source file
@@ -356,99 +356,105 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANG_RHI)
 endif()
 
 #
-# The downstream libraries of the remastered library
+# The libraries that the programs of the remastered library load at run time
 #
 # A compiler library loads two libraries of the build by name when it first needs them:
 # `slang-glslang`, which validates and disassembles SPIR-V, and `slang-llvm`, which holds
-# the LLVM back end and FileCheck. The legacy library finds them in its own directory. A
-# program in the `remastered` directory would instead load whichever library of that name
-# the system finds elsewhere, such as one that an installed SDK put on the search path, or
-# none at all.
+# the LLVM back end and FileCheck. These are its downstream libraries. The legacy library
+# finds them in its own directory. A program in the `remastered` directory would instead
+# load whichever library of that name the system finds elsewhere, such as one that an
+# installed SDK put on the search path, or none at all.
 #
 # `slang-test` loads two more libraries of the build by name, in order to run a test that
 # renders or computes with a graphics API: the library of the `render-test` target, which
 # holds the program that runs such a test, and `platform`, which that library uses. The
 # library of `render-test` loads the compiler library by its file name, so a copy of it
-# in the `remastered` directory compiles with the remastered library.
+# in the `remastered` directory loads the remastered library, and a test that it runs
+# compiles its shaders with that library.
 #
-# The `slang-remastered-downstream-libraries` target therefore copies those libraries of
-# the build into the `remastered` directory, and each program there that links the
-# remastered library depends on it. The two dump tools link no compiler library, so they
-# load none of the libraries. The target copies a library only when the build has it as
-# a library that a program loads at run time: a build can make `platform` a static
-# library, which `render-test` then holds.
+# We therefore copy those libraries of the build into the `remastered` directory, with a
+# target for each of the two groups:
 #
-set(slang_remastered_downstream_libraries)
-foreach(downstream_library slang-glslang slang-llvm render-test platform)
-    if(NOT TARGET ${downstream_library})
-        continue()
-    endif()
-    get_target_property(downstream_library_type ${downstream_library} TYPE)
-    if(downstream_library_type STREQUAL "STATIC_LIBRARY")
-        continue()
-    endif()
-    list(APPEND slang_remastered_downstream_libraries ${downstream_library})
-endforeach()
+# - `slang-remastered-downstream-libraries` copies the downstream libraries, and each
+#   program in the directory that links the remastered library depends on it. The two
+#   dump tools link no compiler library, so they load none of the libraries.
+# - `slang-remastered-test-libraries` copies the two libraries that only `slang-test`
+#   loads, and only the `slang-test` of the remastered library depends on it. The
+#   `render-test` target links the legacy library, so a build of that `slang-test` builds
+#   the legacy library as well, and a build of the `slangc` of the remastered library
+#   does not.
+#
 
-set(slang_remastered_downstream_library_files)
-foreach(downstream_library ${slang_remastered_downstream_libraries})
-    # A `slang-llvm` that the build fetched is an imported target, whose location holds the
-    # `$<CONFIG>` generator expression. `$<TARGET_FILE:...>` gives such a location with
-    # the expression left as it is, which names no file. We read the location itself, so
-    # that CMake evaluates the expression as part of the command that copies the file.
-    get_target_property(
-        downstream_library_is_imported
-        ${downstream_library}
-        IMPORTED
+# `slang_remastered_copy_runtime_libraries(<copy_target> <library>...)` adds the target
+# `<copy_target>`, which copies the file of each `<library>` into the directory in which
+# a program in the `remastered` directory looks for the libraries that it loads at run
+# time. The target copies a library only when the build has it as a library that a
+# program loads at run time: a build can lack one of the libraries, and it can make
+# `platform` a static library, which `render-test` then holds.
+function(slang_remastered_copy_runtime_libraries copy_target)
+    # `module_subdir` is the subdirectory of an output directory in which a program looks
+    # for the libraries that it loads at run time.
+    set(runtime_library_dir
+        ${slang_BINARY_DIR}/remastered/$<CONFIG>/${module_subdir}
     )
-    if(downstream_library_is_imported)
-        get_target_property(
-            downstream_library_file
-            ${downstream_library}
-            IMPORTED_LOCATION
-        )
-    else()
-        set(downstream_library_file $<TARGET_FILE:${downstream_library}>)
-    endif()
-    list(
-        APPEND
-        slang_remastered_downstream_library_files
-        ${downstream_library_file}
-    )
-endforeach()
-
-# `module_subdir` is the subdirectory of an output directory in which a program looks for
-# the libraries that it loads at run time.
-set(slang_remastered_downstream_library_dir
-    ${slang_BINARY_DIR}/remastered/$<CONFIG>/${module_subdir}
-)
-add_custom_target(
-    slang-remastered-downstream-libraries
-    COMMAND
-        ${CMAKE_COMMAND} -E make_directory
-        ${slang_remastered_downstream_library_dir}
-    VERBATIM
-)
-set_target_properties(
-    slang-remastered-downstream-libraries
-    PROPERTIES FOLDER remastered
-)
-foreach(downstream_library_file ${slang_remastered_downstream_library_files})
-    add_custom_command(
-        TARGET slang-remastered-downstream-libraries
-        POST_BUILD
-        COMMAND
-            ${CMAKE_COMMAND} -E copy_if_different ${downstream_library_file}
-            ${slang_remastered_downstream_library_dir}
+    add_custom_target(
+        ${copy_target}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${runtime_library_dir}
         VERBATIM
     )
-endforeach()
-foreach(downstream_library ${slang_remastered_downstream_libraries})
-    add_dependencies(
-        slang-remastered-downstream-libraries
-        ${downstream_library}
-    )
-endforeach()
+    set_target_properties(${copy_target} PROPERTIES FOLDER remastered)
+
+    foreach(runtime_library ${ARGN})
+        if(NOT TARGET ${runtime_library})
+            continue()
+        endif()
+        get_target_property(runtime_library_type ${runtime_library} TYPE)
+        if(runtime_library_type STREQUAL "STATIC_LIBRARY")
+            continue()
+        endif()
+
+        # A `slang-llvm` that the build fetched is an imported target, whose location
+        # holds the `$<CONFIG>` generator expression. `$<TARGET_FILE:...>` gives such a
+        # location with the expression left as it is, which names no file. We read the
+        # location itself, so that CMake evaluates the expression as part of the command
+        # that copies the file.
+        get_target_property(
+            runtime_library_is_imported
+            ${runtime_library}
+            IMPORTED
+        )
+        if(runtime_library_is_imported)
+            get_target_property(
+                runtime_library_file
+                ${runtime_library}
+                IMPORTED_LOCATION
+            )
+        else()
+            set(runtime_library_file $<TARGET_FILE:${runtime_library}>)
+        endif()
+
+        add_custom_command(
+            TARGET ${copy_target}
+            POST_BUILD
+            COMMAND
+                ${CMAKE_COMMAND} -E copy_if_different ${runtime_library_file}
+                ${runtime_library_dir}
+            VERBATIM
+        )
+        add_dependencies(${copy_target} ${runtime_library})
+    endforeach()
+endfunction()
+
+slang_remastered_copy_runtime_libraries(
+    slang-remastered-downstream-libraries
+    slang-glslang
+    slang-llvm
+)
+slang_remastered_copy_runtime_libraries(
+    slang-remastered-test-libraries
+    render-test
+    platform
+)
 foreach(remastered_program slangc-remastered slang-test-remastered)
     if(TARGET ${remastered_program})
         add_dependencies(
@@ -457,6 +463,9 @@ foreach(remastered_program slangc-remastered slang-test-remastered)
         )
     endif()
 endforeach()
+if(TARGET slang-test-remastered)
+    add_dependencies(slang-test-remastered slang-remastered-test-libraries)
+endif()
 
 #
 # The unit tests of the remastered front end
@@ -946,7 +955,7 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANGC)
         NAME slangc-remastered-reports-unsupported-entry-points
         COMMAND
             ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2
-            "-DEXPECTED_OUTPUT_REGEX=an entry point without a 'shader' attribute.*an entry point of the 'geometry' stage or of the 'mesh' stage.*a parameter of an entry point with another passing mode than 'in'.*a parameter of an entry point whose type has a part that is not.*a parameter of a compute entry point that has neither the rate 'Uniform' nor a 'SystemValue' attribute.*an entry point with generic parameters"
+            "-DEXPECTED_OUTPUT_REGEX=an entry point without a 'shader' attribute.*an entry point of the 'geometry' stage or of the 'mesh' stage.*a parameter of an entry point with another passing mode than 'in'.*a type other than a scalar, a vector, an array, a structured buffer or a struct in the type of a parameter of an entry point.*a parameter of a compute entry point that has neither the rate 'Uniform' nor a 'SystemValue' attribute.*a parameter of a compute entry point that has neither the rate 'Uniform' nor a 'SystemValue' attribute.*a parameter of an entry point whose type holds a buffer, without the rate 'Uniform'.*a parameter of an entry point that has both the rate 'Uniform' and a 'SystemValue' attribute.*an entry point with generic parameters"
             -P ${slang_SOURCE_DIR}/cmake/CheckCommandResult.cmake --
             $<TARGET_FILE:slangc-remastered>
             ${slang_SOURCE_DIR}/source/slang-remastered/tests/shim/unsupported-entry-points.slang
@@ -954,13 +963,14 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANGC)
     )
 
     # The test `slangc-remastered-reports-unsupported-program-parameter` checks that the
-    # same `slangc` reports a program parameter whose type the shim cannot describe to
-    # the rest of the compiler, and exits with code 2.
+    # same `slangc` reports each program parameter of a source file whose type the shim
+    # cannot describe to the rest of the compiler, with the part of the type that it
+    # cannot describe, in the order of the program parameters, and exits with code 2.
     add_test(
         NAME slangc-remastered-reports-unsupported-program-parameter
         COMMAND
             ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2
-            "-DEXPECTED_OUTPUT_REGEX=a program parameter whose type has a part that is not"
+            "-DEXPECTED_OUTPUT_REGEX=a struct with generic parameters in the type of a program parameter.*a struct with a field whose type leads back to the struct in the type of a program parameter.*a type other than a scalar, a vector, an array, a structured buffer or a struct in the type of a program parameter.*a vector whose elements are no scalars in the type of a program parameter"
             -P ${slang_SOURCE_DIR}/cmake/CheckCommandResult.cmake --
             $<TARGET_FILE:slangc-remastered>
             ${slang_SOURCE_DIR}/source/slang-remastered/tests/shim/unsupported-program-parameter.slang
@@ -995,6 +1005,21 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANGC)
                 $<TARGET_FILE:slangc-remastered>
                 ${slang_SOURCE_DIR}/tests/remastered/compute-entry-point.slang
                 -target spirv-asm -entry computeMain -stage compute
+        )
+
+        # The test `slangc-remastered-compiles-program-parameter` checks that the same
+        # `slangc` compiles a source file with a program parameter to SPIR-V without a
+        # warning: the option makes an error of every warning, the command exits with
+        # code 0, and the disassembly that it prints declares the entry point of the file.
+        add_test(
+            NAME slangc-remastered-compiles-program-parameter
+            COMMAND
+                ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=0
+                "-DEXPECTED_OUTPUT_REGEX=OpEntryPoint GLCompute %computeMain" -P
+                ${slang_SOURCE_DIR}/cmake/CheckCommandResult.cmake --
+                $<TARGET_FILE:slangc-remastered>
+                ${slang_SOURCE_DIR}/source/slang-remastered/tests/shim/program-parameter.slang
+                -target spirv-asm -warnings-as-errors all
         )
     endif()
 endif()

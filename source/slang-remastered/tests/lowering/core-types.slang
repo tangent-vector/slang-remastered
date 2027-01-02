@@ -2,9 +2,10 @@
 
 //
 // The core module declares types that the IR has a type of its own for: the scalar
-// types, and the generic structs `Vector`, `RWStructuredBuffer` and `StructuredBuffer`.
-// This test lowers those types, the terms that denote the elements of a vector and of
-// a buffer, and the conversions between scalar types.
+// types, and the generic structs `Array`, `Vector`, `RWStructuredBuffer` and
+// `StructuredBuffer`. This test lowers the scalar types, vectors and buffers, the terms
+// that denote the elements of a vector and of a buffer, and the conversions between
+// scalar types. The test `arrays.slang` lowers arrays.
 //
 
 //
@@ -57,8 +58,8 @@ func addToElement(index: Int, amount: Float)
 
 //
 // A constructor of a scalar type that takes a value of another scalar type is a cast
-// in the IR, and the operators of `UInt` are the operations of the IR that the
-// operators of `Int` are.
+// in the IR, and the operators of `UInt` lower to the same operations of the IR as the
+// operators of `Int`.
 //
 
 func convert(i: UInt, k: Int, x: Float) -> Float

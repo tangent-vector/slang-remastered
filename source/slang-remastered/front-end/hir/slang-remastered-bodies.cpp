@@ -862,9 +862,15 @@ private:
     /// Verify the parts of `node`, a `BufferElement`: a buffer and an index, each a
     /// value.
     ///
-    /// As `verifyElement` does, the function checks the form of the type of the buffer,
-    /// and not which struct of the core module it refers to, so it does not check
-    /// either that the node is a place exactly when the program can write the buffer.
+    /// The function does not check three things that `hir.md` asks of the node, because
+    /// a body node does not say which module is the core module:
+    ///
+    /// - That the struct of the buffer type is the struct `RWStructuredBuffer` or the
+    ///   struct `StructuredBuffer` of that module
+    /// - That the node is a place exactly when the program can write the buffer
+    /// - That the index has the type `Int` or the type `UInt` of that module
+    ///
+    /// It checks that the type of the buffer has the form of a buffer type.
     ///
     bool verifyBufferElement(const BodyNode* node)
     {
@@ -883,36 +889,50 @@ private:
         return true;
     }
 
-    /// Verify the parts of `node`, a `Swizzle`: a vector, which is a value, and then a
-    /// constant for each element of the vector that the node names.
+    /// Verify the parts of `node`, a `Swizzle`: a vector, which is a value, and then
+    /// two to four constants, each of which states the position of an element of the
+    /// vector.
     ///
-    /// As `verifyElement` does, the function checks the forms of the two vector types,
-    /// and not which struct of the core module they refer to.
+    /// The function does not check two things that `hir.md` asks of the node, because a
+    /// body node does not say which module is the core module: that the struct of the
+    /// two vector types is the struct `Vector` of that module, and that each constant
+    /// has the type `Int` of that module. It checks that both types have the form of a
+    /// vector type, and that each constant is an integer.
     ///
     bool verifySwizzle(const BodyNode* node)
     {
-        if (!verifyChildren(
-                node,
-                {.minCount = 3, .maxCount = kNoMaxCount, .exprCount = kEveryChildIsExpr}))
+        // The node holds its vector, and then two to four constants.
+        //
+        if (!verifyChildren(node, {.minCount = 3, .maxCount = 5, .exprCount = kEveryChildIsExpr}))
             return false;
         if (node->isPlace)
             return fail(node, "is a place");
         const BodyNode* vector = node->children[0];
         if (vector->isPlace)
             return fail(node, "has a place where it needs the value of a vector");
-        if (!hasFormOfArrayType(vector->type) || !hasFormOfArrayType(node->type))
-            return fail(node, "has a vector, or a type, whose type is no vector type");
-        if (getElementTypeOfArrayType(node->type) != getElementTypeOfArrayType(vector->type))
+        if (!hasFormOfVectorType(vector->type))
+            return fail(node, "has a vector whose type is no vector type");
+        if (!hasFormOfVectorType(node->type))
+            return fail(node, "has a type that is no vector type");
+        if (getElementTypeOfVectorType(node->type) != getElementTypeOfVectorType(vector->type))
             return fail(node, "has a type with another element type than its vector");
 
         // The node names one element of its vector for each element of its own type.
         //
         const Index countOfNamedElements = node->children.getCount() - 1;
-        const Value* elementCount = getElementCountOfArrayType(node->type);
+        const Value* elementCount = getElementCountOfVectorType(node->type);
         if (!isValueOfClass(elementCount, ValueClass::IntValue))
             return fail(node, "has a type whose element count is no constant");
         if (getIntegerOfIntValue(elementCount) != countOfNamedElements)
             return fail(node, "names another number of elements than its type has");
+
+        // Each constant states the position of an element that the vector has, so the
+        // element count of the vector is a constant as well: the checker makes no
+        // `Swizzle` of a vector whose element count is no constant.
+        //
+        const Value* elementCountOfVector = getElementCountOfVectorType(vector->type);
+        if (!isValueOfClass(elementCountOfVector, ValueClass::IntValue))
+            return fail(node, "has a vector whose element count is no constant");
         for (Index i = 1; i < node->children.getCount(); i++)
         {
             const BodyNode* position = node->children[i];
@@ -920,6 +940,9 @@ private:
                 isConstantExpr(position) && isValueOfClass(position->value, ValueClass::IntValue);
             if (!isIntegerConstant)
                 return fail(node, "names an element by something other than a constant integer");
+            const int64_t integer = getIntegerOfIntValue(position->value);
+            if (integer < 0 || integer >= getIntegerOfIntValue(elementCountOfVector))
+                return fail(node, "names an element at a position that its vector does not have");
         }
         return true;
     }
@@ -974,10 +997,10 @@ private:
             return false;
         if (node->isPlace)
             return fail(node, "is a place");
-        if (!hasFormOfArrayType(node->type))
+        if (!hasFormOfVectorType(node->type))
             return fail(node, "has a type that is no vector type");
-        const Value* elementType = getElementTypeOfArrayType(node->type);
-        const Value* elementCount = getElementCountOfArrayType(node->type);
+        const Value* elementType = getElementTypeOfVectorType(node->type);
+        const Value* elementCount = getElementCountOfVectorType(node->type);
         if (!isValueOfClass(elementCount, ValueClass::IntValue))
             return fail(node, "has a type whose element count is no constant");
 
@@ -991,11 +1014,11 @@ private:
                 statedElementCount++;
                 continue;
             }
-            if (!hasFormOfArrayType(part->type))
+            if (!hasFormOfVectorType(part->type))
                 return fail(node, "has a part that is neither an element nor a vector");
-            if (getElementTypeOfArrayType(part->type) != elementType)
+            if (getElementTypeOfVectorType(part->type) != elementType)
                 return fail(node, "has a part that is a vector with another element type");
-            const Value* elementCountOfPart = getElementCountOfArrayType(part->type);
+            const Value* elementCountOfPart = getElementCountOfVectorType(part->type);
             if (!isValueOfClass(elementCountOfPart, ValueClass::IntValue))
                 return fail(node, "has a part that is a vector whose element count is no constant");
             statedElementCount += getIntegerOfIntValue(elementCountOfPart);
@@ -1017,12 +1040,12 @@ private:
             return false;
         if (node->isPlace)
             return fail(node, "is a place");
-        if (!hasFormOfArrayType(node->type))
+        if (!hasFormOfVectorType(node->type))
             return fail(node, "has a type that is no vector type");
         const BodyNode* scalar = node->children[0];
         if (scalar->isPlace)
             return fail(node, "has a place where it needs the value of its elements");
-        if (!doesTypeFit(scalar->type, getElementTypeOfArrayType(node->type)))
+        if (!doesTypeFit(scalar->type, getElementTypeOfVectorType(node->type)))
             return fail(node, "has a value whose type is not the element type of its type");
         return true;
     }

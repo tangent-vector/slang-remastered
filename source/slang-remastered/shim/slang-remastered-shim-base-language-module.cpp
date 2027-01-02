@@ -20,6 +20,15 @@
 namespace Slang
 {
 
+/// Whether a generic struct of the base-language module declares a parameter for an
+/// element count.
+///
+enum class ElementCountParam
+{
+    NotDeclared,
+    Declared,
+};
+
 /// Add to `moduleDecl` the declaration of a generic struct with the name `name`, and
 /// register it with the AST builder under the magic name `magicName`.
 ///
@@ -28,8 +37,8 @@ namespace Slang
 /// name is also the name of the class of the AST that such a type is an object of, so
 /// `magicName` must name a class of types of the AST.
 ///
-/// The generic declaration has a type parameter, which takes the element type. When
-/// `hasElementCountParam` is true, it has a value parameter of the type `int` after it,
+/// The generic declaration has a type parameter, which takes the element type. For
+/// `ElementCountParam::Declared`, it has a value parameter of the type `int` after it,
 /// which takes the element count.
 ///
 static void addMagicGenericStruct(
@@ -37,7 +46,7 @@ static void addMagicGenericStruct(
     ModuleDecl* moduleDecl,
     const char* name,
     const char* magicName,
-    bool hasElementCountParam)
+    ElementCountParam elementCountParam)
 {
     auto namePool = astBuilder->getNamePool();
     auto genericDecl = astBuilder->create<GenericDecl>();
@@ -47,7 +56,7 @@ static void addMagicGenericStruct(
     elementTypeParamDecl->parameterIndex = 0;
     genericDecl->addMember(elementTypeParamDecl);
 
-    if (hasElementCountParam)
+    if (elementCountParam == ElementCountParam::Declared)
     {
         auto elementCountParamDecl = astBuilder->create<GenericValueParamDecl>();
         elementCountParamDecl->nameAndLoc.name = namePool->getName("N");
@@ -102,28 +111,38 @@ ModuleDecl* createBaseLanguageModuleInScope(ASTBuilder* astBuilder, Scope* scope
     }
 
     // The shim describes to the program layer the type of each parameter of a program
-    // of the remastered front end, as a type of the AST. Besides the base types, such a
-    // type can be an array, a vector or a structured buffer, and the AST builder hands
-    // out each of those only once a generic declaration is registered under the magic
-    // name of its class. We declare each under the name that the legacy language gives
-    // it, which the compiler prints when it describes such a type to a user. The
-    // element count parameter has the type `int`, so these declarations follow the base
-    // types.
+    // of the remastered front end, as a type of the AST. Besides a base type and a
+    // struct of the program, such a type can be an array, a vector or a structured
+    // buffer, and the AST builder hands out each of those three only once a generic
+    // declaration is registered under the magic name of its class. We declare each
+    // under the name that the legacy language gives it, which the compiler prints when
+    // it describes such a type to a user. The element count parameter has the type
+    // `int`, so these declarations follow the base types.
     //
-    addMagicGenericStruct(astBuilder, moduleDecl, "Array", "ArrayExpressionType", true);
-    addMagicGenericStruct(astBuilder, moduleDecl, "vector", "VectorExpressionType", true);
+    addMagicGenericStruct(
+        astBuilder,
+        moduleDecl,
+        "Array",
+        "ArrayExpressionType",
+        ElementCountParam::Declared);
+    addMagicGenericStruct(
+        astBuilder,
+        moduleDecl,
+        "vector",
+        "VectorExpressionType",
+        ElementCountParam::Declared);
     addMagicGenericStruct(
         astBuilder,
         moduleDecl,
         "StructuredBuffer",
         "HLSLSizedStructuredBufferType",
-        false);
+        ElementCountParam::NotDeclared);
     addMagicGenericStruct(
         astBuilder,
         moduleDecl,
         "RWStructuredBuffer",
         "HLSLSizedRWStructuredBufferType",
-        false);
+        ElementCountParam::NotDeclared);
 
     // We make the module the container declaration of `scope`, as the declaration of this
     // function requires of every definition.

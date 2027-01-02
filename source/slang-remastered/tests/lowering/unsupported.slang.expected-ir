@@ -88,3 +88,13 @@ block %17:
 	let  %23	: %Tally	= load(%this)
 	return_val(%23)
 }
+[nameHint("scale")]
+let  %scale	: Float	= global_param
+[nameHint("scaleGroup")]
+func %scaleGroup	: Func(Void, UInt)
+{
+block %24(
+		[nameHint("index")]
+		param %index	: UInt):
+	return_val(void_constant)
+}

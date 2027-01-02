@@ -6,9 +6,9 @@
 // written in the language that the front end implements, and `checkModule` checks it
 // like the text of any other module.
 //
-// The text is written as several string literals, which the compiler joins into one,
-// because a compiler can limit the size of a single string literal. A literal ends and
-// the next begins between two declarations.
+// The text is written as several string literals, which the C++ compiler joins into
+// one, because a C++ compiler can limit the size of a single string literal. A literal
+// ends and the next begins between two sections of the text.
 //
 
 namespace SlangRemastered
@@ -24,8 +24,10 @@ module core;
 //
 // The scalar types
 //
-// A constructor of a scalar type converts a value of another scalar type. It has no
-// body, because it stands for a conversion that the compiler knows.
+// `Int`, `UInt` and `Float` each declare a constructor from a value of each of those
+// three types. Such a constructor has no body, because it stands for a conversion that
+// the compiler knows. `Bool` declares no constructor, and no constructor takes a
+// `Bool`: the compiler does not support a conversion to or from `Bool` yet.
 //
 
 /// The type of the truth values `true` and `false`.
@@ -64,7 +66,8 @@ public struct Float
 //
 // A subscript term names an element of a value of each of these types, and a member
 // term names elements of a vector by the letters of their positions, as `v.xy` does.
-// The compiler knows both, so the structs declare neither.
+// The compiler gives both kinds of term their meaning, so the structs declare no
+// subscript and no member for them.
 //
 
 /// The type of the arrays of `N` elements of the type `T`, which is also written
@@ -159,22 +162,22 @@ public prefix func -(value: Float) -> Float;
 //
 // The bitwise operators
 //
-// A shift takes the number of bits as a value of the type that it shifts. A `<` that no
-// space follows is an angle bracket to the lexer, so we write a space between the
-// operator `<<` and the `(` of its parameters.
+// A shift takes the number of bits as a value of the type that it shifts. The front end
+// evaluates no call of a bitwise operator yet, so none of them states the attribute
+// `[KnownSemantics(...)]`.
 //
 
 public func &(left: Int, right: Int) -> Int;
 public func |(left: Int, right: Int) -> Int;
 public func ^(left: Int, right: Int) -> Int;
-public func << (left: Int, right: Int) -> Int;
+public func <<(left: Int, right: Int) -> Int;
 public func >>(left: Int, right: Int) -> Int;
 public prefix func ~(value: Int) -> Int;
 
 public func &(left: UInt, right: UInt) -> UInt;
 public func |(left: UInt, right: UInt) -> UInt;
 public func ^(left: UInt, right: UInt) -> UInt;
-public func << (left: UInt, right: UInt) -> UInt;
+public func <<(left: UInt, right: UInt) -> UInt;
 public func >>(left: UInt, right: UInt) -> UInt;
 public prefix func ~(value: UInt) -> UInt;
 
@@ -280,21 +283,39 @@ public postfix func ++(value: inout Float) -> Float;
 [DiscardableResult]
 public postfix func --(value: inout Float) -> Float;
 
+)slang"
+    R"slang(
 //
 // The operators of vectors
 //
-// An operator works on the elements of its operands, position by position, and its
-// value is the vector of the results. Where one operand is a vector and the other has
-// the type of its elements, the operator works on each element of the vector and that
-// other operand. A comparison of two vectors gives the vector of the truth values of
-// the comparisons of their elements.
+// An operator works on the elements of its operands, position by position. Where one
+// operand is a vector and the other has the type of its elements, the operator works on
+// each element of the vector and that other operand. The value of an arithmetic
+// operator is the vector of the results, and a comparison of two vectors gives the
+// vector of the truth values of the comparisons of their elements. A compound
+// assignment changes the vector that the place of its first operand holds, and has no
+// value.
 //
-// A `<` that no space follows is an angle bracket to the lexer, so we write a space
-// between an operator that ends with `<` and the `<` of its generic parameters.
+// The core module declares no interface yet for the types that have arithmetic, which a
+// function that is generic in the element type would need as its constraint. Each
+// operator is therefore declared for each of the element types `Int`, `UInt` and
+// `Float`, and is generic in the element count alone.
+//
+// The module declares the following operators of vectors, and no other one yet:
+//
+// - The arithmetic operators that the element type has, for two vectors, and for a
+//   vector and a value of the element type in either order
+// - The unary `-`, for the element types `Int` and `Float`
+// - The comparisons of two vectors
+// - The arithmetic compound assignments, whose second operand is a vector or a value of
+//   the element type
+//
+// Without a space between the operator `<` and the `<` of its generic parameters, the
+// lexer would read the two characters as the operator `<<`, so we write a space between
+// them.
 //
 
-)slang"
-    R"slang(public func +<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Int, N>;
+public func +<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Int, N>;
 public func +<let N : Int>(left: Vector<Int, N>, right: Int) -> Vector<Int, N>;
 public func +<let N : Int>(left: Int, right: Vector<Int, N>) -> Vector<Int, N>;
 public func -<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Int, N>;
@@ -392,6 +413,7 @@ public func *=<let N : Int>(left: inout Vector<Float, N>, right: Vector<Float, N
 public func *=<let N : Int>(left: inout Vector<Float, N>, right: Float);
 public func /=<let N : Int>(left: inout Vector<Float, N>, right: Vector<Float, N>);
 public func /=<let N : Int>(left: inout Vector<Float, N>, right: Float);
+
 //
 // The logical operators
 //

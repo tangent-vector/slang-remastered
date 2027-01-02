@@ -1,8 +1,9 @@
 // unit-test-checker.cpp
 //
 // This file tests the check of a module of the remastered front end, through
-// `checkModule`, and the reading of what the declaration of an entry point of a checked
-// module says about its stage, through `readStageAttributes`,
+// `checkModule`. It also tests the reading of what the declaration of an entry point of
+// a checked module says about its stage, through `readStageAttributes`, and of what the
+// declaration of a parameter of such an entry point says, through
 // `readSystemValueAttribute` and `hasUniformRate`. The tests of the check cover these
 // parts:
 //
@@ -217,6 +218,28 @@ String renderConformancesOfS(UnownedStringSlice text)
     return builder.produceString();
 }
 
+/// Find the fact of the analysis `Body` about the function with the name `f` of the
+/// module of `checked`: the node of the body of the function.
+///
+/// Returns null when the module does not have exactly one declaration with that name,
+/// and when the declaration has no such fact.
+///
+const BodyNode* findBodyOfF(const CheckedText& checked)
+{
+    const ConstArrayView<const DeclBinding*> bindings = findBindingsWithName(
+        *checked.module.binding->content->memberScope,
+        UnownedStringSlice("f"));
+    if (bindings.getCount() != 1)
+        return nullptr;
+    AnalysisKey key;
+    key.analysis = Analysis::Body;
+    key.binding = bindings[0];
+    const AnalysisResult* result = checked.compileScope.analyses.findResult(key);
+    if (!result)
+        return nullptr;
+    return result->node;
+}
+
 /// Render the fact of the analysis `Body` about the function with the name `f` of the
 /// module whose one source unit has the text `text`, as `appendBodyNode` writes it.
 ///
@@ -227,20 +250,28 @@ String renderBodyOfF(UnownedStringSlice text)
     if (problem.getLength() != 0)
         return problem;
 
-    const ConstArrayView<const DeclBinding*> bindings = findBindingsWithName(
-        *checked.module.binding->content->memberScope,
-        UnownedStringSlice("f"));
-    if (bindings.getCount() != 1)
-        return "NO FUNCTION f";
-    AnalysisKey key;
-    key.analysis = Analysis::Body;
-    key.binding = bindings[0];
-    const AnalysisResult* result = checked.compileScope.analyses.findResult(key);
-    if (!result || !result->node)
-        return "NO BODY";
+    const BodyNode* body = findBodyOfF(checked);
+    if (!body)
+        return "NO BODY OF FUNCTION f";
     StringBuilder builder;
-    appendBodyNode(builder, result->node);
+    appendBodyNode(builder, body);
     return builder.produceString();
+}
+
+/// Find the first node of the class `nodeClass` at or beneath `node`, in the order of a
+/// walk that visits a node before the nodes beneath it. Returns null when there is no
+/// such node.
+///
+const BodyNode* findNodeOfClass(const BodyNode* node, BodyNodeClass nodeClass)
+{
+    if (node->nodeClass == nodeClass)
+        return node;
+    for (const BodyNode* child : node->children)
+    {
+        if (const BodyNode* found = findNodeOfClass(child, nodeClass))
+            return found;
+    }
+    return nullptr;
 }
 
 /// Get the diagnostic IDs of the diagnostics that every step reports for the module
@@ -809,10 +840,23 @@ SLANG_UNIT_TEST(vectorsAndBuffersHaveElements, NoRenderApi)
         getDiagnosticIDsOfModule,
         "param rw : RWStructuredBuffer<float>; func f() { let a = rw[true]; }",
         "30019");
+
+    // A vector and a buffer take one index, and the checker reports several indices
+    // after either as not supported.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(v: float3) { let a = v[0, 1]; }",
+        "31431");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "param rw : RWStructuredBuffer<float>; func f() { let a = rw[0, 1]; }",
+        "31431");
 }
 
 // The test `scalarTypesConvertThroughConstructors` checks the type `UInt`, and the
-// constructors of the scalar types that convert a value of another scalar type.
+// constructors of `Int`, `UInt` and `Float`, each of which converts a value of one of
+// those three types.
 //
 SLANG_UNIT_TEST(scalarTypesConvertThroughConstructors, NoRenderApi)
 {
@@ -834,6 +878,16 @@ SLANG_UNIT_TEST(scalarTypesConvertThroughConstructors, NoRenderApi)
         "(BlockStmt (LocalLet n:Int (Call Int.<Constructor> (Read i))) "
         "(LocalLet m:Float (Call Float.<Constructor> (Read k))) "
         "(LocalLet p:UInt (Call UInt.<Constructor> 2.5)))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(i: uint, k: int, x: float) { let a = int(k); let b = int(x); let c = uint(i); "
+        "let d = uint(k); let e = float(i); let g = float(x); }",
+        "(BlockStmt (LocalLet a:Int (Call Int.<Constructor> (Read k))) "
+        "(LocalLet b:Int (Call Int.<Constructor> (Read x))) "
+        "(LocalLet c:UInt (Call UInt.<Constructor> (Read i))) "
+        "(LocalLet d:UInt (Call UInt.<Constructor> (Read k))) "
+        "(LocalLet e:Float (Call Float.<Constructor> (Read i))) "
+        "(LocalLet g:Float (Call Float.<Constructor> (Read x))))");
 
     // The checker converts no value without such a call.
     //
@@ -843,10 +897,10 @@ SLANG_UNIT_TEST(scalarTypesConvertThroughConstructors, NoRenderApi)
         "30019");
 }
 
-// The test `operatorsChangePlacesAndBits` checks the increment and decrement operators,
-// the bitwise operators, and the rule for the value that a statement drops.
+// The test `incrementsAndDecrementsChangePlaces` checks the increment and decrement
+// operators.
 //
-SLANG_UNIT_TEST(operatorsChangePlacesAndBits, NoRenderApi)
+SLANG_UNIT_TEST(incrementsAndDecrementsChangePlaces, NoRenderApi)
 {
     // An increment or a decrement is a call of a function of the core module on a
     // place, before its operand or after it, for each of the types `Int`, `UInt` and
@@ -868,7 +922,13 @@ SLANG_UNIT_TEST(operatorsChangePlacesAndBits, NoRenderApi)
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Int) { a++; }", "39999");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Bool) { var x = a; x++; }", "39999");
+}
 
+// The test `statementsDropOnlyDiscardableResults` checks which results of calls a
+// statement can drop.
+//
+SLANG_UNIT_TEST(statementsDropOnlyDiscardableResults, NoRenderApi)
+{
     // A statement can drop the result of a call of a function that states the attribute
     // `[DiscardableResult]`, and of no other function.
     //
@@ -880,7 +940,13 @@ SLANG_UNIT_TEST(operatorsChangePlacesAndBits, NoRenderApi)
         getDiagnosticIDsOfModule,
         "func g() -> Int { return 1; } func f() { g(); }",
         "31436");
+}
 
+// The test `bitwiseOperatorsTakeIntegers` checks the bitwise operators and their
+// compound assignments.
+//
+SLANG_UNIT_TEST(bitwiseOperatorsTakeIntegers, NoRenderApi)
+{
     // The bitwise operators and their compound assignments work on two values of the
     // type `Int` or on two values of the type `UInt`.
     //
@@ -971,6 +1037,20 @@ SLANG_UNIT_TEST(vectorsAreCreatedAndCombined, NoRenderApi)
         "func f(v: float4) { let a = float3(v); }",
         "39999");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = float3(); }", "39999");
+
+    // A vector of one element is a vector like any other: it keeps its type, it states
+    // its one element in order, and it does not state the value of every element.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "typealias float1 = Vector<Float, 1>; "
+        "func f(v: float1) { let a = float3(v, 1.0, 2.0); let b = float1(v); }",
+        "(BlockStmt (LocalLet a:Vector<Float, 3> (MakeVector (Read v) 1 2)) "
+        "(LocalLet b:Vector<Float, 1> (MakeVector (Read v))))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "typealias float1 = Vector<Float, 1>; func f(v: float1) { let a = float3(v); }",
+        "39999");
 
     // An argument that is no vector of the element type has to have the element type.
     //
@@ -2827,6 +2907,9 @@ SLANG_UNIT_TEST(genericValueParametersAcceptCompileTimeValues, NoRenderApi)
     // yet.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct V<let B: Bool> {}", "30624");
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "struct V<let N: UInt> {}",
+        "a generic value parameter of the type 'UInt'"));
     SLANG_CHECK_RENDERING(
         renderFacts,
         "enum E { a, b } struct V<let N: E> {} @Global var g: V<E.b>;",
@@ -3535,9 +3618,9 @@ SLANG_UNIT_TEST(callsInferGenericArgumentsThatCalleeLeavesOut, NoRenderApi)
     // A constraint counts the same whether a function states it after the name of a
     // generic parameter or in a `where` clause, so neither of two functions that state
     // one constraint in those two ways is less general than the other, whichever of
-    // them stands first. A `where` clause with a constraint that implies the other
-    // constraint, or beside a function without a constraint, still makes its function
-    // less general.
+    // them stands first. A `where` clause still makes its function less general in two
+    // cases: its constraint implies the constraint that the other function states, or
+    // the other function states no constraint.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -5127,6 +5210,7 @@ SLANG_UNIT_TEST(enumsAreNominalTypes, NoRenderApi)
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "enum E : Int { a }", "31431");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "enum E : Bool { a }", "31431");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "enum E : UInt { a }", "31431");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I {} enum E : Int, I { a } func g<T: I>(a: T) {} func f(e: E) { g(e); }",
@@ -6549,6 +6633,76 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
     SLANG_CHECK(verifyBodyNode(&discard, problem));
     discard.children = makeConstArrayView(&returnOfDefer, 1);
     SLANG_CHECK(!verifyBodyNode(&discard, problem));
+}
+
+// The test `bodyVerifierChecksSwizzlesAndBufferElements` checks what `verifyBodyNode`
+// asks of a `Swizzle` and of a `BufferElement`. A vector type and a buffer type refer
+// to structs of the core module, so the test takes well-formed nodes from the body of a
+// checked function, and changes copies of them.
+//
+SLANG_UNIT_TEST(bodyVerifierChecksSwizzlesAndBufferElements, NoRenderApi)
+{
+    CheckedText checked(
+        UnownedStringSlice("param rw : RWStructuredBuffer<Float>; "
+                           "func f(v: float3, k: Int) { let a = v.xy; let b = rw[k]; }"));
+    SLANG_CHECK_ABORT(checked.findProblem().getLength() == 0);
+    const BodyNode* const body = findBodyOfF(checked);
+    SLANG_CHECK_ABORT(body != nullptr);
+    const BodyNode* const swizzle = findNodeOfClass(body, BodyNodeClass::Swizzle);
+    SLANG_CHECK_ABORT(swizzle != nullptr);
+    const BodyNode* const bufferElement = findNodeOfClass(body, BodyNodeClass::BufferElement);
+    SLANG_CHECK_ABORT(bufferElement != nullptr);
+    ValueTable& values = checked.compileScope.values;
+    StringBuilder problem;
+
+    // A `Swizzle` holds its vector, and then two to four constants.
+    //
+    const BodyNode* const vector = swizzle->children[0];
+    const BodyNode* const position = swizzle->children[1];
+    const BodyNode* const partsWithOnePosition[] = {vector, position};
+    const BodyNode* const partsWithFivePositions[] =
+        {vector, position, position, position, position, position};
+    BodyNode changedSwizzle = *swizzle;
+    SLANG_CHECK(verifyBodyNode(swizzle, problem));
+    changedSwizzle.children = makeConstArrayView(partsWithOnePosition, 2);
+    SLANG_CHECK(!verifyBodyNode(&changedSwizzle, problem));
+    changedSwizzle.children = makeConstArrayView(partsWithFivePositions, 6);
+    SLANG_CHECK(!verifyBodyNode(&changedSwizzle, problem));
+
+    // Each constant is an integer that is the position of an element of the vector,
+    // which has three elements here.
+    //
+    BodyNode changedPosition = *position;
+    const BodyNode* const partsWithChangedPosition[] = {vector, position, &changedPosition};
+    const BodyNode* const partsWithVectorAsPosition[] = {vector, position, vector};
+    changedSwizzle.children = makeConstArrayView(partsWithChangedPosition, 3);
+    changedPosition.value = values.getIntValue(position->type, 2);
+    SLANG_CHECK(verifyBodyNode(&changedSwizzle, problem));
+    changedPosition.value = values.getIntValue(position->type, 3);
+    SLANG_CHECK(!verifyBodyNode(&changedSwizzle, problem));
+    changedPosition.value = values.getIntValue(position->type, -1);
+    SLANG_CHECK(!verifyBodyNode(&changedSwizzle, problem));
+    changedSwizzle.children = makeConstArrayView(partsWithVectorAsPosition, 3);
+    SLANG_CHECK(!verifyBodyNode(&changedSwizzle, problem));
+
+    // A `BufferElement` holds a buffer and an index, each a value, and it has the
+    // element type of the buffer. The index of this one is a `Read` of the place of the
+    // parameter `k`.
+    //
+    const BodyNode* const buffer = bufferElement->children[0];
+    const BodyNode* const index = bufferElement->children[1];
+    SLANG_CHECK_ABORT(index->nodeClass == BodyNodeClass::Read);
+    const BodyNode* const partsWithVectorAsBuffer[] = {vector, index};
+    const BodyNode* const partsWithPlaceAsIndex[] = {buffer, index->children[0]};
+    BodyNode changedBufferElement = *bufferElement;
+    SLANG_CHECK(verifyBodyNode(bufferElement, problem));
+    changedBufferElement.type = index->type;
+    SLANG_CHECK(!verifyBodyNode(&changedBufferElement, problem));
+    changedBufferElement.type = bufferElement->type;
+    changedBufferElement.children = makeConstArrayView(partsWithVectorAsBuffer, 2);
+    SLANG_CHECK(!verifyBodyNode(&changedBufferElement, problem));
+    changedBufferElement.children = makeConstArrayView(partsWithPlaceAsIndex, 2);
+    SLANG_CHECK(!verifyBodyNode(&changedBufferElement, problem));
 }
 
 // The test `bodyVerifierChecksErrorHandling` checks that `verifyBodyNode` rejects a
