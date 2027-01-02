@@ -41,6 +41,16 @@ func bits(a : Int, b : Int, u : UInt) -> Int
     return r;
 }
 
+// A shift takes the number of bits as a value of any integer type, and its instruction
+// has the type of the number that it shifts.
+
+func shifts(a : Int, u : UInt, b : UInt8) -> Int
+{
+    var r = a << u;
+    r >>= b;
+    return r;
+}
+
 // A literal with the suffix `u` is a constant of the type `UInt`, and a literal with
 // the suffix `f` is a constant of the type `Float`.
 

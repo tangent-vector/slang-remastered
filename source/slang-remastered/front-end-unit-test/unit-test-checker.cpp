@@ -1150,8 +1150,8 @@ SLANG_UNIT_TEST(statementsDropOnlyDiscardableResults, NoRenderApi)
 //
 SLANG_UNIT_TEST(bitwiseOperatorsTakeIntegers, NoRenderApi)
 {
-    // The bitwise operators and their compound assignments work on two values of one
-    // integer type. These checks use `Int` and `UInt`.
+    // The bitwise operators other than the shifts, and their compound assignments, work
+    // on two values of one integer type. These checks use `Int` and `UInt`.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -1162,15 +1162,24 @@ SLANG_UNIT_TEST(bitwiseOperatorsTakeIntegers, NoRenderApi)
         renderBodyOfF,
         "func f(a: Int, u: UInt) -> UInt { var r = a; r = ~(r << 2) >> 1; r &= a; r |= a; "
         "r ^= a; r <<= 1; r >>= 1; return (u & 255u) << 3u; }",
-        "(BlockStmt (LocalVar r:Int (Read a)) (Write r (Call >><Int> (Call ~<Int> "
-        "(Call <<<Int> (Read r) 2)) 1)) (ExprStmt (Call &=<Int> r (Read a))) "
+        "(BlockStmt (LocalVar r:Int (Read a)) (Write r (Call >><Int, Int> (Call ~<Int> "
+        "(Call <<<Int, Int> (Read r) 2)) 1)) (ExprStmt (Call &=<Int> r (Read a))) "
         "(ExprStmt (Call |=<Int> r (Read a))) (ExprStmt (Call ^=<Int> r (Read a))) "
-        "(ExprStmt (Call <<=<Int> r 1)) (ExprStmt (Call >>=<Int> r 1)) (Return (Call "
-        "<<<UInt> (Call &<UInt> (Read u) 255) 3)))");
+        "(ExprStmt (Call <<=<Int, Int> r 1)) (ExprStmt (Call >>=<Int, Int> r 1)) "
+        "(Return (Call <<<UInt, UInt> (Call &<UInt> (Read u) 255) 3)))");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
-        "func f(a: Int, u: UInt) -> Int { return a << u; }",
+        "func f(a: Int, u: UInt) -> Int { return a & u; }",
         "39999");
+
+    // A shift and its compound assignment take the number of bits as a value of any
+    // integer type, and the value of a shift has the type of its first operand.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(a: Int, u: UInt, b: UInt8) -> Int { var r = a << u; r >>= b; return r; }",
+        "(BlockStmt (LocalVar r:Int (Call <<<Int, UInt> (Read a) (Read u))) "
+        "(ExprStmt (Call >>=<Int, UInt8> r (Read b))) (Return (Read r)))");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f(a: Float) -> Float { return a & a; }",
@@ -1192,7 +1201,7 @@ SLANG_UNIT_TEST(operatorsAreGenericInScalarTypes, NoRenderApi)
         "func f(a: Int8, b: UInt64, h: Half, d: Double) { let x = a * a; let y = b >> b; "
         "let z = h / h; let w = d < d; let v = -d; }",
         "(BlockStmt (LocalLet x:Int8 (Call *<Int8> (Read a) (Read a))) "
-        "(LocalLet y:UInt64 (Call >><UInt64> (Read b) (Read b))) "
+        "(LocalLet y:UInt64 (Call >><UInt64, UInt64> (Read b) (Read b))) "
         "(LocalLet z:Float16 (Call /<Float16> (Read h) (Read h))) "
         "(LocalLet w:Bool (Call <<Float64> (Read d) (Read d))) "
         "(LocalLet v:Float64 (Call -<Float64> (Read d))))");

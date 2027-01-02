@@ -434,16 +434,16 @@ public prefix func -<T : __BuiltinArithmeticType>(value: T) -> T;
 //
 // The bitwise operators
 //
-// A shift takes the number of bits as a value of the type that it shifts. The front end
-// evaluates no call of a bitwise operator yet, so none of them states the attribute
-// `[KnownSemantics(...)]`.
+// A shift takes the number of bits as a value of any integer type, and its value has
+// the type of the number that it shifts. The front end evaluates no call of a bitwise
+// operator yet, so none of them states the attribute `[KnownSemantics(...)]`.
 //
 
 public func &<T : __BuiltinIntegerType>(left: T, right: T) -> T;
 public func |<T : __BuiltinIntegerType>(left: T, right: T) -> T;
 public func ^<T : __BuiltinIntegerType>(left: T, right: T) -> T;
-public func << <T : __BuiltinIntegerType>(left: T, right: T) -> T;
-public func >><T : __BuiltinIntegerType>(left: T, right: T) -> T;
+public func << <L : __BuiltinIntegerType, R : __BuiltinIntegerType>(left: L, right: R) -> L;
+public func >><L : __BuiltinIntegerType, R : __BuiltinIntegerType>(left: L, right: R) -> L;
 public prefix func ~<T : __BuiltinIntegerType>(value: T) -> T;
 
 //
@@ -478,8 +478,8 @@ public func %=<T : __BuiltinIntegerType>(left: inout T, right: T);
 public func &=<T : __BuiltinIntegerType>(left: inout T, right: T);
 public func |=<T : __BuiltinIntegerType>(left: inout T, right: T);
 public func ^=<T : __BuiltinIntegerType>(left: inout T, right: T);
-public func <<=<T : __BuiltinIntegerType>(left: inout T, right: T);
-public func >>=<T : __BuiltinIntegerType>(left: inout T, right: T);
+public func <<=<L : __BuiltinIntegerType, R : __BuiltinIntegerType>(left: inout L, right: R);
+public func >>=<L : __BuiltinIntegerType, R : __BuiltinIntegerType>(left: inout L, right: R);
 
 //
 // The increment and decrement operators

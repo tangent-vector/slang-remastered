@@ -85,17 +85,37 @@ block %15(
 	let  %36	: Int	= load(%r)
 	return_val(%36)
 }
+[nameHint("shifts")]
+func %shifts	: Func(Int, Int, UInt, UInt8)
+{
+block %37(
+		[nameHint("a")]
+		param %a2	: Int,
+		[nameHint("u")]
+		param %u2	: UInt,
+		[nameHint("b")]
+		param %b1	: UInt8):
+	[nameHint("r")]
+	let  %r1	: Ptr(Int)	= var
+	let  %38	: Int	= shl(%a2, %u2)
+	store(%r1, %38)
+	let  %39	: Int	= load(%r1)
+	let  %40	: Int	= shr(%39, %b1)
+	store(%r1, %40)
+	let  %41	: Int	= load(%r1)
+	return_val(%41)
+}
 [nameHint("literals")]
 func %literals	: Func(Float, UInt, Float)
 {
-block %37(
+block %42(
 		[nameHint("u")]
-		param %u2	: UInt,
+		param %u3	: UInt,
 		[nameHint("x")]
 		param %x1	: Float):
-	let  %38	: UInt	= and(%u2, 16 : UInt)
-	let  %39	: Float	= add(%x1, 1.5 : Float)
-	let  %40	: Float	= castIntToFloat(%38)
-	let  %41	: Float	= add(%39, %40)
-	return_val(%41)
+	let  %43	: UInt	= and(%u3, 16 : UInt)
+	let  %44	: Float	= add(%x1, 1.5 : Float)
+	let  %45	: Float	= castIntToFloat(%43)
+	let  %46	: Float	= add(%44, %45)
+	return_val(%46)
 }
