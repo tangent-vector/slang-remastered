@@ -50,7 +50,11 @@ It is written in the language, and `slang-remastered-core-module.cpp` holds its 
 A declaration of a module that is not overloadable therefore hides a declaration of the core module with the same name, and a function of a module adds to the functions of the core module with its name, as [lookup](#lookup) says for any imported module.
 This core module is not the builtin module of the same name that the global session of the legacy library holds, and no global session knows of it.
 A function of the core module has no body: what it computes is for the later stages of the compiler to know.
-A function that carries the attribute `[KnownSemantics(...)]`, as each arithmetic operator of `Int` does, is the exception: the attribute names the operation of the function for the checker, which [evaluates](#generic-arguments) a call of such a function whose arguments are constants.
+A function that carries the attribute `[KnownSemantics(...)]`, as each arithmetic operator of the scalar types does, is the exception: the attribute names the operation of the function for the checker, which [evaluates](#generic-arguments) a call of such a function at the type `Int` whose arguments are constants.
+Each operator of the scalar types is one generic function, whose type parameter takes each scalar type that has the operator.
+The constraint of that parameter is one of two interfaces without requirements: `__BuiltinArithmeticType`, to which each scalar type of numbers conforms, and `__BuiltinIntegerType`, to which each integer type conforms.
+Both state the attribute `[sealed]`: only a declaration of the module of such an interface states a conformance to it, and the checker reports any other one.
+An operator of vectors is generic in the element type, with the same constraint, and in the element count.
 Each scalar type of numbers declares a constructor without a body for a value of each such type, and a call of such a constructor, as in `Float(count)`, converts the value.
 
 The front end cannot find the module that an `import` declaration names yet, and `checkModule` reports each such declaration as not supported.
@@ -482,7 +486,7 @@ The value of an argument that checks against a type is a _compile-time value_: a
 
 - A literal is its constant, and a reference to an enum case or to a generic value parameter is that reference.
 - A reference to a constant that a `@Compile let` declares is the value of the initial value of the constant, at the generic arguments that the reference states for the declarations around the constant.
-- A call has a value when its callee is a function of the core module that states a _known operation_ with the attribute `[KnownSemantics(...)]`: an arithmetic operator of the type `Int`.
+- A call has a value when its callee is a function of the core module that states a _known operation_ with the attribute `[KnownSemantics(...)]`, at the type `Int`: an arithmetic operator whose operands are values of that type.
   Its value is what `ValueTable::getCallValue` gives for the values of its arguments: the constant that the operation computes from constants, and a stuck call when an argument is not known yet, as `N + 1` is inside a declaration with the value parameter `N`.
 
 A call that divides by a constant that is zero has no value, whatever it divides, and the checker reports it where the expression of a generic argument states such a call.
@@ -804,6 +808,7 @@ It checks the term of the base in the scope around the members of the stating de
 A base of a struct or of an extension states a conformance and nothing else, so the checker checks its term against the kind of interfaces, as it checks the term of a constraint: the term names an interface, or a generic interface with its generic arguments.
 The checker reports a base that names anything else, such as a struct, a function, or a generic interface without generic arguments, as "expected an interface", and the fact about the conformance of such a base is the error value.
 A base whose term has a diagnostic of its own, such as a name that no declaration has, gets no second one.
+An interface whose declaration states the attribute `[sealed]` takes a conformance only from a declaration of its own module, and the checker reports a conformance that a declaration of another module states to it.
 
 A base of an enum that names a type which is no interface names the _tag type_ of the enum: the type whose values stand for the cases.
 The syntax of a base does not say which of the two a base names, so collection gives such a base the binding of a conformance as well, and `ConformanceTarget` tells the two apart.
@@ -934,7 +939,7 @@ A prepared term has one of the following kinds:
 | Overload set | The functions that a name finds, among which only a call can choose                                                                                                                                                                                                                 | Reports it: with what the name denotes where a type or an interface is expected, and as not supported where a value is expected, because the checker does not handle a function as a value                                                                 |
 | Literal      | A numeric literal whose suffix does not state its type                                                                                                                                                                                                                              | Gives it its expected type when it can have that type, or its default type                                                                                                                                                                                 |
 | Tuple        | A tuple of prepared terms                                                                                                                                                                                                                                                           | Makes the tuple of the values of its elements: each element is checked against the corresponding element type of an expected tuple type with as many elements, and settled otherwise. Where a type is expected, the term is the tuple type of its elements |
-| Pending call | A call whose arguments leave several [candidates](#calls) to choose among                                                                                                                                                                                                           | Chooses the callee, as [the section on calls](#calls) describes                                                                                                                                                                                            |
+| Pending call | A call whose arguments leave several [candidates](#calls) to choose among, or leave a generic argument of its one candidate to their default types                                                                                                                                  | Chooses the callee, as [the section on calls](#calls) describes                                                                                                                                                                                            |
 
 The default type of an integer literal without a suffix is `Int` when that type holds its integer on every target, and otherwise the first of `Int64` and `UInt64` that holds it.
 A literal that is not decimal can have the default type `UInt` before it has a type of 64 bits.
@@ -1128,7 +1133,9 @@ The number of applicable candidates decides what the call is:
   Such a constraint holds for some generic arguments of the second parameter and not for others, so the function as the callee term names it has no witness for it, and the checker reports a call with several applicable candidates of which one is such a function as not supported.
   The specification states no rule for this choice yet, so the preference for a less general candidate is the checker's own.
 - With several candidates left, the call is a pending call, and what finishes it chooses among the callees of those candidates.
-  A check against a type keeps the callees with that result type, and when exactly one is kept, the call calls it.
+  With one candidate left, the call is a pending call as well when only the default types of its arguments decide a generic argument of that candidate, as they decide the `T` of `func identity<T>(a: T) -> T` for the call `identity(1)`.
+  A check against a type first gives each such candidate the callee that it has when that type is expected of the call: `getCalleeOfCandidateAtExpectedClassifier` judges the candidate again with the expected type, which [the inference](#inference-of-generic-arguments) uses, and the candidate keeps the callee of its defaults when it is not applicable then.
+  The check keeps the callees with the expected result type, and when exactly one is kept, the call calls it.
   Settling takes the one callee whose parameter types are the default types of the arguments, and so does a check that keeps several callees, among those that it keeps.
   The default type of a pending call is the result type of the callee that settling takes.
   The checker reports a call that this leaves without one callee as ambiguous.
@@ -1160,9 +1167,8 @@ When the candidates that are left declare the same types for those parameters, o
 The types of the parameters and of the result of a candidate, and of its callee, are those of [the type of the reference](#generic-arguments).
 For a generic function with generic arguments, and for a function of a generic type, they are the types that the declaration states, with each generic parameter replaced by its generic argument.
 
-`1 + 2` is therefore a call of the `+` of `Int` where no type is expected of it, and a call of the `+` of `Float` where a `Float` is expected.
-The rule about default types stands in for two things that are missing. The checker does not rank the applicable candidates by the conversions that their arguments need, because it converts no value from one type to another yet. The core module declares an operator once for each scalar type, and not once as a generic function, for which [inference](#inference-of-generic-arguments) would give a literal its type.
-An operator of vectors is declared for each element type as well, once for each combination of vector and scalar operands that it takes, as a generic function whose one generic parameter is the element count.
+`1 + 2` is therefore a call of `+` at the type `Int` where no type is expected of it, and a call of `+` at `Float` where a `Float` is expected.
+The rule about default types stands in for something that is missing: the checker does not rank the applicable candidates by the conversions that their arguments need, because it converts no value from one type to another yet.
 
 A call whose callee is an array type creates an array, and states the value of each element as an argument: `Int[3](1, 2, 3)` is a `MakeArray` of the three values.
 The element type is expected of each argument.
@@ -1229,8 +1235,11 @@ The checker infers by the following rules:
   `pair(1, 2.5)` therefore gives the `T` of `func pair<T>(a: T, b: T)` the generic argument `Float`.
   The default type of a tuple is the tuple type of the default types of its elements, so `identity((1, 2.5))` gives the `T` of `func identity<T>(a: T) -> T` the generic argument `(Int, Float)`.
   A value parameter is the type of no parameter, so a value parameter gets its generic argument from a match alone.
-- A candidate with a declared parameter that the arguments leave without a generic argument is not applicable, with the two exceptions that the end of this section states.
-  The type that is expected of the call does not help: `let x: Float = identity(1)` is a mismatch of types, because the argument gives `T` the generic argument `Int`.
+- The type that is expected of the call, when the check of a pending call knows it, comes before the default types: the result type of the function is that type.
+  A match of the expected type with the declared result type gives generic arguments to the declared parameters that the types of the arguments leave without one, so `let x: Float = identity(1)` calls `identity<Float>`.
+  The match gives its generic arguments together or not at all. It gives none when the result type cannot be the expected type, and when a part that waits cannot have the type that the match gives its declared parameter, as the literal of `let x: Int = identity(1.5)` cannot be an `Int`.
+  The expected type decides nothing more: a candidate is applicable whatever its result type is, and the [subsumption rule](#type-terms) says whether the built call stands where the type is expected.
+- A candidate with a declared parameter that all of this leaves without a generic argument is not applicable, with the two exceptions that the end of this section states.
 
 The inference alone does not make a candidate applicable: its callee must still meet what [the section on calls](#calls) requires.
 In the code of a generic function, the generic type parameters of that function are types like any other, so for a function that calls itself with its own parameters as arguments, the checker infers its own type parameters as the generic arguments.

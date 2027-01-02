@@ -108,20 +108,20 @@ const RateInfo kInfoOfDeclarationsWithoutRate = $(getRateInitializer(schema.with
 static_assert(SLANG_COUNT_OF(kContentClassInfos) == size_t(DeclContentClass::Count));
 static_assert(SLANG_COUNT_OF(kAnalysisNames) == size_t(Analysis::Count));
 
-/// Does the declaration of `function`, a function, state an attribute whose name is the
-/// single part `name`?
+/// Does the declaration of `binding`, a function or an interface, state an attribute
+/// whose name is the single part `name`?
 ///
-bool doesFunctionStateAttributeWithName(const DeclBinding* function, const char* name)
+bool doesDeclarationStateAttributeWithName(const DeclBinding* binding, const char* name)
 {
-    // The node of a function is its declaration, which holds its attributes among its
-    // modifiers.
+    // The node of a function or of an interface is its declaration, which holds its
+    // attributes among its modifiers.
     //
-    auto declaration = as<CSTDeclaration>(function->syntaxNode);
+    auto declaration = as<CSTDeclaration>(binding->syntaxNode);
     SLANG_ASSERT(declaration);
     const CSTList<CSTModifier> modifiers = declaration->modifiers;
     for (Index i = 0; i < modifiers.getCount(); i++)
     {
-        if (asAttributeWithName(*function->tree, modifiers[i], name))
+        if (asAttributeWithName(*binding->tree, modifiers[i], name))
             return true;
     }
     return false;
@@ -297,12 +297,28 @@ OperatorFixity getFixityOfFunction(const DeclBinding* function)
 
 bool doesFunctionStateDiscardableResult(const DeclBinding* function)
 {
-    return doesFunctionStateAttributeWithName(function, "DiscardableResult");
+    return doesDeclarationStateAttributeWithName(function, "DiscardableResult");
 }
 
 bool doesFunctionStateMutating(const DeclBinding* function)
 {
-    return doesFunctionStateAttributeWithName(function, "mutating");
+    return doesDeclarationStateAttributeWithName(function, "mutating");
+}
+
+bool doesInterfaceStateSealed(const DeclBinding* interfaceDeclaration)
+{
+    return doesDeclarationStateAttributeWithName(interfaceDeclaration, "sealed");
+}
+
+const DeclBinding* getBindingOfModuleOfDeclaration(const DeclBinding* binding)
+{
+    // The binding of a module is the one binding that no scope holds, and the owner of
+    // each scope leads to it.
+    //
+    const DeclBinding* module = binding;
+    while (module->scope)
+        module = module->scope->owner->binding;
+    return module;
 }
 
 KnownOperation findKnownOperationOfFunction(const DeclBinding* function)

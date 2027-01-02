@@ -22,6 +22,30 @@ const char kTextOfCoreModule[] =
 module core;
 
 //
+// The interfaces of the scalar types
+//
+// Each operator of the scalar types is one generic function, whose type parameter takes
+// each scalar type that has the operator. An interface below names those types, as the
+// constraint of such a parameter. It states no requirement, because the compiler knows
+// what each operator does for each of the types.
+//
+// The attribute `[sealed]` says that only a declaration of this module states a
+// conformance to the interface.
+//
+
+/// The interface of the scalar types of numbers, which have the arithmetic operators
+/// and the comparisons.
+///
+[sealed]
+public interface __BuiltinArithmeticType {}
+
+/// The interface of the scalar types of integers, which also have the remainder, the
+/// bitwise operators and the shifts.
+///
+[sealed]
+public interface __BuiltinIntegerType {}
+
+//
 // The scalar types
 //
 // Each scalar type but `Bool` declares a constructor from a value of each of those
@@ -37,7 +61,7 @@ public struct Bool {}
 
 /// The type of the signed integers of 8 bits.
 ///
-public struct Int8
+public struct Int8 : __BuiltinArithmeticType, __BuiltinIntegerType
 {
     init(value: Int8);
     init(value: Int16);
@@ -58,7 +82,7 @@ public struct Int8
 
 /// The type of the signed integers of 16 bits.
 ///
-public struct Int16
+public struct Int16 : __BuiltinArithmeticType, __BuiltinIntegerType
 {
     init(value: Int8);
     init(value: Int16);
@@ -79,7 +103,7 @@ public struct Int16
 
 /// The type of the signed integers of 32 bits.
 ///
-public struct Int32
+public struct Int32 : __BuiltinArithmeticType, __BuiltinIntegerType
 {
     init(value: Int8);
     init(value: Int16);
@@ -101,7 +125,7 @@ public struct Int32
 /// The type of the signed integers of the width with which a target computes by
 /// default. The width is at least that of `Int32` and at most that of `IntPtr`.
 ///
-public struct Int
+public struct Int : __BuiltinArithmeticType, __BuiltinIntegerType
 {
     init(value: Int8);
     init(value: Int16);
@@ -122,7 +146,7 @@ public struct Int
 
 /// The type of the signed integers of the width of a pointer of the target.
 ///
-public struct IntPtr
+public struct IntPtr : __BuiltinArithmeticType, __BuiltinIntegerType
 {
     init(value: Int8);
     init(value: Int16);
@@ -143,7 +167,7 @@ public struct IntPtr
 
 /// The type of the signed integers of 64 bits.
 ///
-public struct Int64
+public struct Int64 : __BuiltinArithmeticType, __BuiltinIntegerType
 {
     init(value: Int8);
     init(value: Int16);
@@ -164,7 +188,7 @@ public struct Int64
 
 /// The type of the unsigned integers of 8 bits.
 ///
-public struct UInt8
+public struct UInt8 : __BuiltinArithmeticType, __BuiltinIntegerType
 {
     init(value: Int8);
     init(value: Int16);
@@ -185,7 +209,7 @@ public struct UInt8
 
 /// The type of the unsigned integers of 16 bits.
 ///
-public struct UInt16
+public struct UInt16 : __BuiltinArithmeticType, __BuiltinIntegerType
 {
     init(value: Int8);
     init(value: Int16);
@@ -206,7 +230,7 @@ public struct UInt16
 
 /// The type of the unsigned integers of 32 bits.
 ///
-public struct UInt32
+public struct UInt32 : __BuiltinArithmeticType, __BuiltinIntegerType
 {
     init(value: Int8);
     init(value: Int16);
@@ -227,7 +251,7 @@ public struct UInt32
 
 /// The type of the unsigned integers of the width of `Int`.
 ///
-public struct UInt
+public struct UInt : __BuiltinArithmeticType, __BuiltinIntegerType
 {
     init(value: Int8);
     init(value: Int16);
@@ -248,7 +272,7 @@ public struct UInt
 
 /// The type of the unsigned integers of the width of a pointer of the target.
 ///
-public struct UIntPtr
+public struct UIntPtr : __BuiltinArithmeticType, __BuiltinIntegerType
 {
     init(value: Int8);
     init(value: Int16);
@@ -269,7 +293,7 @@ public struct UIntPtr
 
 /// The type of the unsigned integers of 64 bits.
 ///
-public struct UInt64
+public struct UInt64 : __BuiltinArithmeticType, __BuiltinIntegerType
 {
     init(value: Int8);
     init(value: Int16);
@@ -290,7 +314,7 @@ public struct UInt64
 
 /// The type of the floating-point numbers of 16 bits.
 ///
-public struct Float16
+public struct Float16 : __BuiltinArithmeticType
 {
     init(value: Int8);
     init(value: Int16);
@@ -311,7 +335,7 @@ public struct Float16
 
 /// The type of the floating-point numbers of 32 bits.
 ///
-public struct Float32
+public struct Float32 : __BuiltinArithmeticType
 {
     init(value: Int8);
     init(value: Int16);
@@ -332,7 +356,7 @@ public struct Float32
 
 /// The type of the floating-point numbers of 64 bits.
 ///
-public struct Float64
+public struct Float64 : __BuiltinArithmeticType
 {
     init(value: Int8);
     init(value: Int16);
@@ -443,41 +467,33 @@ public typealias float4 = Vector<Float, 4>;
 //
 // - The function is a function of this module. The attribute means nothing on a
 //   function of another module.
-// - The parameters and the result of the function have the type `Int`, and the function
-//   has as many parameters as its operation has operands.
+// - The function has one type parameter, which is the type of each of its parameters
+//   and of its result, and it has as many parameters as its operation has operands.
 // - The function is called on no instance.
 // - The argument of the attribute is the name of a known operation, which
 //   `findKnownOperationOfFunction` lists. The front end evaluates no call of a function
 //   whose attribute states another name.
 //
-// The operators of `UInt` and of `Float` have no attribute: no generic parameter takes
-// a value of either type yet, so the front end evaluates no call of one.
+// The front end evaluates a call of such a function only at the generic argument `Int`:
+// no generic parameter takes a value of another scalar type yet.
+//
+// Without a space between an operator that ends with `<` and the `<` of its generic
+// parameters, the lexer would read the two characters as one operator, so we write a
+// space between them. We write one after each shift operator as well.
 //
 
 [KnownSemantics("add")]
-public func +(left: Int, right: Int) -> Int;
+public func +<T : __BuiltinArithmeticType>(left: T, right: T) -> T;
 [KnownSemantics("subtract")]
-public func -(left: Int, right: Int) -> Int;
+public func -<T : __BuiltinArithmeticType>(left: T, right: T) -> T;
 [KnownSemantics("multiply")]
-public func *(left: Int, right: Int) -> Int;
+public func *<T : __BuiltinArithmeticType>(left: T, right: T) -> T;
 [KnownSemantics("divide")]
-public func /(left: Int, right: Int) -> Int;
+public func /<T : __BuiltinArithmeticType>(left: T, right: T) -> T;
 [KnownSemantics("remainder")]
-public func %(left: Int, right: Int) -> Int;
+public func %<T : __BuiltinIntegerType>(left: T, right: T) -> T;
 [KnownSemantics("negate")]
-public prefix func -(value: Int) -> Int;
-
-public func +(left: UInt, right: UInt) -> UInt;
-public func -(left: UInt, right: UInt) -> UInt;
-public func *(left: UInt, right: UInt) -> UInt;
-public func /(left: UInt, right: UInt) -> UInt;
-public func %(left: UInt, right: UInt) -> UInt;
-
-public func +(left: Float, right: Float) -> Float;
-public func -(left: Float, right: Float) -> Float;
-public func *(left: Float, right: Float) -> Float;
-public func /(left: Float, right: Float) -> Float;
-public prefix func -(value: Float) -> Float;
+public prefix func -<T : __BuiltinArithmeticType>(value: T) -> T;
 
 //
 // The bitwise operators
@@ -487,47 +503,23 @@ public prefix func -(value: Float) -> Float;
 // `[KnownSemantics(...)]`.
 //
 
-public func &(left: Int, right: Int) -> Int;
-public func |(left: Int, right: Int) -> Int;
-public func ^(left: Int, right: Int) -> Int;
-public func <<(left: Int, right: Int) -> Int;
-public func >>(left: Int, right: Int) -> Int;
-public prefix func ~(value: Int) -> Int;
-
-public func &(left: UInt, right: UInt) -> UInt;
-public func |(left: UInt, right: UInt) -> UInt;
-public func ^(left: UInt, right: UInt) -> UInt;
-public func <<(left: UInt, right: UInt) -> UInt;
-public func >>(left: UInt, right: UInt) -> UInt;
-public prefix func ~(value: UInt) -> UInt;
+public func &<T : __BuiltinIntegerType>(left: T, right: T) -> T;
+public func |<T : __BuiltinIntegerType>(left: T, right: T) -> T;
+public func ^<T : __BuiltinIntegerType>(left: T, right: T) -> T;
+public func << <T : __BuiltinIntegerType>(left: T, right: T) -> T;
+public func >> <T : __BuiltinIntegerType>(left: T, right: T) -> T;
+public prefix func ~<T : __BuiltinIntegerType>(value: T) -> T;
 
 //
 // The comparison operators
 //
-// A `<` that no space follows is an angle bracket to the lexer, so we write a space
-// between the operator `<` and the `(` of its parameters.
-//
 
-public func ==(left: Int, right: Int) -> Bool;
-public func !=(left: Int, right: Int) -> Bool;
-public func < (left: Int, right: Int) -> Bool;
-public func <=(left: Int, right: Int) -> Bool;
-public func >(left: Int, right: Int) -> Bool;
-public func >=(left: Int, right: Int) -> Bool;
-
-public func ==(left: UInt, right: UInt) -> Bool;
-public func !=(left: UInt, right: UInt) -> Bool;
-public func < (left: UInt, right: UInt) -> Bool;
-public func <=(left: UInt, right: UInt) -> Bool;
-public func >(left: UInt, right: UInt) -> Bool;
-public func >=(left: UInt, right: UInt) -> Bool;
-
-public func ==(left: Float, right: Float) -> Bool;
-public func !=(left: Float, right: Float) -> Bool;
-public func < (left: Float, right: Float) -> Bool;
-public func <=(left: Float, right: Float) -> Bool;
-public func >(left: Float, right: Float) -> Bool;
-public func >=(left: Float, right: Float) -> Bool;
+public func ==<T : __BuiltinArithmeticType>(left: T, right: T) -> Bool;
+public func !=<T : __BuiltinArithmeticType>(left: T, right: T) -> Bool;
+public func < <T : __BuiltinArithmeticType>(left: T, right: T) -> Bool;
+public func <=<T : __BuiltinArithmeticType>(left: T, right: T) -> Bool;
+public func ><T : __BuiltinArithmeticType>(left: T, right: T) -> Bool;
+public func >=<T : __BuiltinArithmeticType>(left: T, right: T) -> Bool;
 
 public func ==(left: Bool, right: Bool) -> Bool;
 public func !=(left: Bool, right: Bool) -> Bool;
@@ -538,34 +530,16 @@ public func !=(left: Bool, right: Bool) -> Bool;
 // Each of them changes the value that the place of its first operand holds.
 //
 
-public func +=(left: inout Int, right: Int);
-public func -=(left: inout Int, right: Int);
-public func *=(left: inout Int, right: Int);
-public func /=(left: inout Int, right: Int);
-public func %=(left: inout Int, right: Int);
-
-public func +=(left: inout UInt, right: UInt);
-public func -=(left: inout UInt, right: UInt);
-public func *=(left: inout UInt, right: UInt);
-public func /=(left: inout UInt, right: UInt);
-public func %=(left: inout UInt, right: UInt);
-
-public func +=(left: inout Float, right: Float);
-public func -=(left: inout Float, right: Float);
-public func *=(left: inout Float, right: Float);
-public func /=(left: inout Float, right: Float);
-
-public func &=(left: inout Int, right: Int);
-public func |=(left: inout Int, right: Int);
-public func ^=(left: inout Int, right: Int);
-public func <<=(left: inout Int, right: Int);
-public func >>=(left: inout Int, right: Int);
-
-public func &=(left: inout UInt, right: UInt);
-public func |=(left: inout UInt, right: UInt);
-public func ^=(left: inout UInt, right: UInt);
-public func <<=(left: inout UInt, right: UInt);
-public func >>=(left: inout UInt, right: UInt);
+public func +=<T : __BuiltinArithmeticType>(left: inout T, right: T);
+public func -=<T : __BuiltinArithmeticType>(left: inout T, right: T);
+public func *=<T : __BuiltinArithmeticType>(left: inout T, right: T);
+public func /=<T : __BuiltinArithmeticType>(left: inout T, right: T);
+public func %=<T : __BuiltinIntegerType>(left: inout T, right: T);
+public func &=<T : __BuiltinIntegerType>(left: inout T, right: T);
+public func |=<T : __BuiltinIntegerType>(left: inout T, right: T);
+public func ^=<T : __BuiltinIntegerType>(left: inout T, right: T);
+public func <<=<T : __BuiltinIntegerType>(left: inout T, right: T);
+public func >>=<T : __BuiltinIntegerType>(left: inout T, right: T);
 
 //
 // The increment and decrement operators
@@ -577,31 +551,13 @@ public func >>=(left: inout UInt, right: UInt);
 //
 
 [DiscardableResult]
-public prefix func ++(value: inout Int) -> Int;
+public prefix func ++<T : __BuiltinArithmeticType>(value: inout T) -> T;
 [DiscardableResult]
-public prefix func --(value: inout Int) -> Int;
+public prefix func --<T : __BuiltinArithmeticType>(value: inout T) -> T;
 [DiscardableResult]
-public postfix func ++(value: inout Int) -> Int;
+public postfix func ++<T : __BuiltinArithmeticType>(value: inout T) -> T;
 [DiscardableResult]
-public postfix func --(value: inout Int) -> Int;
-
-[DiscardableResult]
-public prefix func ++(value: inout UInt) -> UInt;
-[DiscardableResult]
-public prefix func --(value: inout UInt) -> UInt;
-[DiscardableResult]
-public postfix func ++(value: inout UInt) -> UInt;
-[DiscardableResult]
-public postfix func --(value: inout UInt) -> UInt;
-
-[DiscardableResult]
-public prefix func ++(value: inout Float) -> Float;
-[DiscardableResult]
-public prefix func --(value: inout Float) -> Float;
-[DiscardableResult]
-public postfix func ++(value: inout Float) -> Float;
-[DiscardableResult]
-public postfix func --(value: inout Float) -> Float;
+public postfix func --<T : __BuiltinArithmeticType>(value: inout T) -> T;
 
 )slang"
     R"slang(
@@ -616,123 +572,53 @@ public postfix func --(value: inout Float) -> Float;
 // assignment changes the vector that the place of its first operand holds, and has no
 // value.
 //
-// The core module declares no interface yet for the types that have arithmetic, which a
-// function that is generic in the element type would need as its constraint. Each
-// operator is therefore declared for each of the element types `Int`, `UInt` and
-// `Float`, and is generic in the element count alone.
+// Each operator is generic in the type of the elements, which is a scalar type that has
+// the operator, and in the element count.
 //
 // The module declares the following operators of vectors, and no other one yet:
 //
-// - The arithmetic operators that the element type has, for two vectors, and for a
-//   vector and a value of the element type in either order
-// - The unary `-`, for the element types `Int` and `Float`
+// - The arithmetic operators, for two vectors, and for a vector and a value of the
+//   element type in either order
+// - The unary `-`
 // - The comparisons of two vectors
 // - The arithmetic compound assignments, whose second operand is a vector or a value of
 //   the element type
 //
-// Without a space between the operator `<` and the `<` of its generic parameters, the
-// lexer would read the two characters as the operator `<<`, so we write a space between
-// them.
-//
 
-public func +<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Int, N>;
-public func +<let N : Int>(left: Vector<Int, N>, right: Int) -> Vector<Int, N>;
-public func +<let N : Int>(left: Int, right: Vector<Int, N>) -> Vector<Int, N>;
-public func -<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Int, N>;
-public func -<let N : Int>(left: Vector<Int, N>, right: Int) -> Vector<Int, N>;
-public func -<let N : Int>(left: Int, right: Vector<Int, N>) -> Vector<Int, N>;
-public func *<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Int, N>;
-public func *<let N : Int>(left: Vector<Int, N>, right: Int) -> Vector<Int, N>;
-public func *<let N : Int>(left: Int, right: Vector<Int, N>) -> Vector<Int, N>;
-public func /<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Int, N>;
-public func /<let N : Int>(left: Vector<Int, N>, right: Int) -> Vector<Int, N>;
-public func /<let N : Int>(left: Int, right: Vector<Int, N>) -> Vector<Int, N>;
-public func %<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Int, N>;
-public func %<let N : Int>(left: Vector<Int, N>, right: Int) -> Vector<Int, N>;
-public func %<let N : Int>(left: Int, right: Vector<Int, N>) -> Vector<Int, N>;
-public prefix func -<let N : Int>(value: Vector<Int, N>) -> Vector<Int, N>;
+public func +<T : __BuiltinArithmeticType, let N : Int>(left: Vector<T, N>, right: Vector<T, N>) -> Vector<T, N>;
+public func +<T : __BuiltinArithmeticType, let N : Int>(left: Vector<T, N>, right: T) -> Vector<T, N>;
+public func +<T : __BuiltinArithmeticType, let N : Int>(left: T, right: Vector<T, N>) -> Vector<T, N>;
+public func -<T : __BuiltinArithmeticType, let N : Int>(left: Vector<T, N>, right: Vector<T, N>) -> Vector<T, N>;
+public func -<T : __BuiltinArithmeticType, let N : Int>(left: Vector<T, N>, right: T) -> Vector<T, N>;
+public func -<T : __BuiltinArithmeticType, let N : Int>(left: T, right: Vector<T, N>) -> Vector<T, N>;
+public func *<T : __BuiltinArithmeticType, let N : Int>(left: Vector<T, N>, right: Vector<T, N>) -> Vector<T, N>;
+public func *<T : __BuiltinArithmeticType, let N : Int>(left: Vector<T, N>, right: T) -> Vector<T, N>;
+public func *<T : __BuiltinArithmeticType, let N : Int>(left: T, right: Vector<T, N>) -> Vector<T, N>;
+public func /<T : __BuiltinArithmeticType, let N : Int>(left: Vector<T, N>, right: Vector<T, N>) -> Vector<T, N>;
+public func /<T : __BuiltinArithmeticType, let N : Int>(left: Vector<T, N>, right: T) -> Vector<T, N>;
+public func /<T : __BuiltinArithmeticType, let N : Int>(left: T, right: Vector<T, N>) -> Vector<T, N>;
+public func %<T : __BuiltinIntegerType, let N : Int>(left: Vector<T, N>, right: Vector<T, N>) -> Vector<T, N>;
+public func %<T : __BuiltinIntegerType, let N : Int>(left: Vector<T, N>, right: T) -> Vector<T, N>;
+public func %<T : __BuiltinIntegerType, let N : Int>(left: T, right: Vector<T, N>) -> Vector<T, N>;
+public prefix func -<T : __BuiltinArithmeticType, let N : Int>(value: Vector<T, N>) -> Vector<T, N>;
 
-public func ==<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Bool, N>;
-public func !=<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Bool, N>;
-public func < <let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Bool, N>;
-public func <=<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Bool, N>;
-public func ><let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Bool, N>;
-public func >=<let N : Int>(left: Vector<Int, N>, right: Vector<Int, N>) -> Vector<Bool, N>;
+public func ==<T : __BuiltinArithmeticType, let N : Int>(left: Vector<T, N>, right: Vector<T, N>) -> Vector<Bool, N>;
+public func !=<T : __BuiltinArithmeticType, let N : Int>(left: Vector<T, N>, right: Vector<T, N>) -> Vector<Bool, N>;
+public func < <T : __BuiltinArithmeticType, let N : Int>(left: Vector<T, N>, right: Vector<T, N>) -> Vector<Bool, N>;
+public func <=<T : __BuiltinArithmeticType, let N : Int>(left: Vector<T, N>, right: Vector<T, N>) -> Vector<Bool, N>;
+public func ><T : __BuiltinArithmeticType, let N : Int>(left: Vector<T, N>, right: Vector<T, N>) -> Vector<Bool, N>;
+public func >=<T : __BuiltinArithmeticType, let N : Int>(left: Vector<T, N>, right: Vector<T, N>) -> Vector<Bool, N>;
 
-public func +=<let N : Int>(left: inout Vector<Int, N>, right: Vector<Int, N>);
-public func +=<let N : Int>(left: inout Vector<Int, N>, right: Int);
-public func -=<let N : Int>(left: inout Vector<Int, N>, right: Vector<Int, N>);
-public func -=<let N : Int>(left: inout Vector<Int, N>, right: Int);
-public func *=<let N : Int>(left: inout Vector<Int, N>, right: Vector<Int, N>);
-public func *=<let N : Int>(left: inout Vector<Int, N>, right: Int);
-public func /=<let N : Int>(left: inout Vector<Int, N>, right: Vector<Int, N>);
-public func /=<let N : Int>(left: inout Vector<Int, N>, right: Int);
-public func %=<let N : Int>(left: inout Vector<Int, N>, right: Vector<Int, N>);
-public func %=<let N : Int>(left: inout Vector<Int, N>, right: Int);
-
-public func +<let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<UInt, N>;
-public func +<let N : Int>(left: Vector<UInt, N>, right: UInt) -> Vector<UInt, N>;
-public func +<let N : Int>(left: UInt, right: Vector<UInt, N>) -> Vector<UInt, N>;
-public func -<let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<UInt, N>;
-public func -<let N : Int>(left: Vector<UInt, N>, right: UInt) -> Vector<UInt, N>;
-public func -<let N : Int>(left: UInt, right: Vector<UInt, N>) -> Vector<UInt, N>;
-public func *<let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<UInt, N>;
-public func *<let N : Int>(left: Vector<UInt, N>, right: UInt) -> Vector<UInt, N>;
-public func *<let N : Int>(left: UInt, right: Vector<UInt, N>) -> Vector<UInt, N>;
-public func /<let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<UInt, N>;
-public func /<let N : Int>(left: Vector<UInt, N>, right: UInt) -> Vector<UInt, N>;
-public func /<let N : Int>(left: UInt, right: Vector<UInt, N>) -> Vector<UInt, N>;
-public func %<let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<UInt, N>;
-public func %<let N : Int>(left: Vector<UInt, N>, right: UInt) -> Vector<UInt, N>;
-public func %<let N : Int>(left: UInt, right: Vector<UInt, N>) -> Vector<UInt, N>;
-
-public func ==<let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<Bool, N>;
-public func !=<let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<Bool, N>;
-public func < <let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<Bool, N>;
-public func <=<let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<Bool, N>;
-public func ><let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<Bool, N>;
-public func >=<let N : Int>(left: Vector<UInt, N>, right: Vector<UInt, N>) -> Vector<Bool, N>;
-
-public func +=<let N : Int>(left: inout Vector<UInt, N>, right: Vector<UInt, N>);
-public func +=<let N : Int>(left: inout Vector<UInt, N>, right: UInt);
-public func -=<let N : Int>(left: inout Vector<UInt, N>, right: Vector<UInt, N>);
-public func -=<let N : Int>(left: inout Vector<UInt, N>, right: UInt);
-public func *=<let N : Int>(left: inout Vector<UInt, N>, right: Vector<UInt, N>);
-public func *=<let N : Int>(left: inout Vector<UInt, N>, right: UInt);
-public func /=<let N : Int>(left: inout Vector<UInt, N>, right: Vector<UInt, N>);
-public func /=<let N : Int>(left: inout Vector<UInt, N>, right: UInt);
-public func %=<let N : Int>(left: inout Vector<UInt, N>, right: Vector<UInt, N>);
-public func %=<let N : Int>(left: inout Vector<UInt, N>, right: UInt);
-
-public func +<let N : Int>(left: Vector<Float, N>, right: Vector<Float, N>) -> Vector<Float, N>;
-public func +<let N : Int>(left: Vector<Float, N>, right: Float) -> Vector<Float, N>;
-public func +<let N : Int>(left: Float, right: Vector<Float, N>) -> Vector<Float, N>;
-public func -<let N : Int>(left: Vector<Float, N>, right: Vector<Float, N>) -> Vector<Float, N>;
-public func -<let N : Int>(left: Vector<Float, N>, right: Float) -> Vector<Float, N>;
-public func -<let N : Int>(left: Float, right: Vector<Float, N>) -> Vector<Float, N>;
-public func *<let N : Int>(left: Vector<Float, N>, right: Vector<Float, N>) -> Vector<Float, N>;
-public func *<let N : Int>(left: Vector<Float, N>, right: Float) -> Vector<Float, N>;
-public func *<let N : Int>(left: Float, right: Vector<Float, N>) -> Vector<Float, N>;
-public func /<let N : Int>(left: Vector<Float, N>, right: Vector<Float, N>) -> Vector<Float, N>;
-public func /<let N : Int>(left: Vector<Float, N>, right: Float) -> Vector<Float, N>;
-public func /<let N : Int>(left: Float, right: Vector<Float, N>) -> Vector<Float, N>;
-public prefix func -<let N : Int>(value: Vector<Float, N>) -> Vector<Float, N>;
-
-public func ==<let N : Int>(left: Vector<Float, N>, right: Vector<Float, N>) -> Vector<Bool, N>;
-public func !=<let N : Int>(left: Vector<Float, N>, right: Vector<Float, N>) -> Vector<Bool, N>;
-public func < <let N : Int>(left: Vector<Float, N>, right: Vector<Float, N>) -> Vector<Bool, N>;
-public func <=<let N : Int>(left: Vector<Float, N>, right: Vector<Float, N>) -> Vector<Bool, N>;
-public func ><let N : Int>(left: Vector<Float, N>, right: Vector<Float, N>) -> Vector<Bool, N>;
-public func >=<let N : Int>(left: Vector<Float, N>, right: Vector<Float, N>) -> Vector<Bool, N>;
-
-public func +=<let N : Int>(left: inout Vector<Float, N>, right: Vector<Float, N>);
-public func +=<let N : Int>(left: inout Vector<Float, N>, right: Float);
-public func -=<let N : Int>(left: inout Vector<Float, N>, right: Vector<Float, N>);
-public func -=<let N : Int>(left: inout Vector<Float, N>, right: Float);
-public func *=<let N : Int>(left: inout Vector<Float, N>, right: Vector<Float, N>);
-public func *=<let N : Int>(left: inout Vector<Float, N>, right: Float);
-public func /=<let N : Int>(left: inout Vector<Float, N>, right: Vector<Float, N>);
-public func /=<let N : Int>(left: inout Vector<Float, N>, right: Float);
+public func +=<T : __BuiltinArithmeticType, let N : Int>(left: inout Vector<T, N>, right: Vector<T, N>);
+public func +=<T : __BuiltinArithmeticType, let N : Int>(left: inout Vector<T, N>, right: T);
+public func -=<T : __BuiltinArithmeticType, let N : Int>(left: inout Vector<T, N>, right: Vector<T, N>);
+public func -=<T : __BuiltinArithmeticType, let N : Int>(left: inout Vector<T, N>, right: T);
+public func *=<T : __BuiltinArithmeticType, let N : Int>(left: inout Vector<T, N>, right: Vector<T, N>);
+public func *=<T : __BuiltinArithmeticType, let N : Int>(left: inout Vector<T, N>, right: T);
+public func /=<T : __BuiltinArithmeticType, let N : Int>(left: inout Vector<T, N>, right: Vector<T, N>);
+public func /=<T : __BuiltinArithmeticType, let N : Int>(left: inout Vector<T, N>, right: T);
+public func %=<T : __BuiltinIntegerType, let N : Int>(left: inout Vector<T, N>, right: Vector<T, N>);
+public func %=<T : __BuiltinIntegerType, let N : Int>(left: inout Vector<T, N>, right: T);
 
 //
 // The logical operators

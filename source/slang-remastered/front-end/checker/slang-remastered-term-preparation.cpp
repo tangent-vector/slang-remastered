@@ -80,6 +80,10 @@
 // - Several candidates that are left make the call a pending call, and the type that
 //   is expected of the call chooses among them. Without such a type, the call calls
 //   the one candidate whose parameters have the default types of the arguments.
+// - One candidate that is left also makes the call a pending call when only the default
+//   types of the arguments decide one of its generic arguments, as they decide the `T`
+//   of `f<T>(a: T)` for the call `f(1)`. The type that is expected of the call then
+//   decides that generic argument in their place, when it can.
 //
 // A function that a type declares without `static` is called on an instance. The
 // callee term of a call can give the call such an *instance*: the base of a member
@@ -1103,15 +1107,7 @@ const Value* Checker::getCoreDeclaration(CoreType coreType)
 
 bool Checker::isDeclarationOfCoreModule(const DeclBinding* binding)
 {
-    const DeclBinding* coreModule = getBindingOfCoreModule();
-
-    // The binding of a module is the one binding that no scope holds, and the owner of
-    // each scope leads to it.
-    //
-    const DeclBinding* module = binding;
-    while (module->scope)
-        module = module->scope->owner->binding;
-    return module == coreModule;
+    return getBindingOfModuleOfDeclaration(binding) == getBindingOfCoreModule();
 }
 
 PreparedTerm Checker::makeCheckedTerm(const CSTTerm* term, BodyNode* expr)
@@ -3907,6 +3903,16 @@ bool Checker::canPass(
     return !universe.hasReported();
 }
 
+/// Get the callees of `candidates`, in their order.
+///
+static List<const Value*> getCalleesOfCandidates(const List<ApplicableCandidate>& candidates)
+{
+    List<const Value*> callees;
+    for (const ApplicableCandidate& candidate : candidates)
+        callees.add(candidate.callee);
+    return callees;
+}
+
 /// Note `judgment`, a judgment of the kind `NotApplicable` about a candidate of a call,
 /// in `ioClosest`, which holds the closest candidates among those that the checker has
 /// judged before. The function takes the reports of the judgment when the candidate is
@@ -3950,9 +3956,11 @@ static void noteInapplicableCandidate(
 ///
 /// - The built call, when exactly one candidate is applicable, or exactly one
 ///   applicable candidate is left once the function has dropped each that another is
-///   better than
-/// - A pending call that holds the callees of the candidates that are left, when
-///   several are
+///   better than, and the type that is expected of the call cannot change the callee of
+///   that candidate
+/// - A pending call that holds the candidates that are left, when several are, or when
+///   the one that is left has a generic argument that only the default types of the
+///   arguments decide
 /// - An error term, after a report, when no candidate is applicable, or when the
 ///   checker lacks what it needs in order to tell whether a candidate is applicable,
 ///   or which of several applicable candidates is better. When one candidate is closer
@@ -3983,12 +3991,21 @@ PreparedTerm Checker::resolveCall(
     const char* unsupportedConstruct = nullptr;
     for (const CandidateOfCall& candidate : candidates)
     {
-        JudgmentOfCandidate judgment = judgeCandidate(context, term, candidate, arguments);
+        // The type that is expected of the call is not known yet.
+        //
+        JudgmentOfCandidate judgment = judgeCandidate(context, term, candidate, arguments, nullptr);
         switch (judgment.kind)
         {
         case JudgmentOfCandidate::Kind::Applicable:
-            applicableCandidates.add(ApplicableCandidate{candidate, judgment.callee});
-            break;
+            {
+                ApplicableCandidate applicable;
+                applicable.candidate = candidate;
+                applicable.callee = judgment.callee;
+                applicable.doDefaultsDecideGenericArgument =
+                    judgment.doDefaultsDecideGenericArgument;
+                applicableCandidates.add(applicable);
+                break;
+            }
 
         case JudgmentOfCandidate::Kind::NotApplicable:
             noteInapplicableCandidate(judgment, closestInapplicableCandidates);
@@ -4051,8 +4068,14 @@ PreparedTerm Checker::resolveCall(
     }
     if (applicableCandidates.getCount() == 1)
     {
-        const Value* callee = applicableCandidates[0].callee;
-        return buildCall(context, term, callee, arguments, instance, tryTerm);
+        return makeTermOfCallWithCandidatesLeft(
+            context,
+            term,
+            name,
+            applicableCandidates,
+            arguments,
+            instance,
+            tryTerm);
     }
 
     // Several candidates are applicable. An argument with an error can be passed to
@@ -4069,22 +4092,27 @@ PreparedTerm Checker::resolveCall(
     }
 
     // We drop each candidate that another applicable candidate is better than. When
-    // exactly one candidate is left, the call calls it, and several that are left
-    // wait for the type that is expected of the call.
+    // exactly one candidate is left, nothing that we could not compare matters.
     //
-    List<const Value*> calleesOfBestCandidates;
+    List<ApplicableCandidate> bestCandidates;
     ObstacleToComparison obstacle;
-    appendCalleesOfBestCandidates(
+    appendBestCandidates(
         context,
         term,
         applicableCandidates,
         arguments.getCount(),
-        calleesOfBestCandidates,
+        bestCandidates,
         obstacle);
-    if (calleesOfBestCandidates.getCount() == 1)
+    if (bestCandidates.getCount() == 1)
     {
-        const Value* callee = calleesOfBestCandidates[0];
-        return buildCall(context, term, callee, arguments, instance, tryTerm);
+        return makeTermOfCallWithCandidatesLeft(
+            context,
+            term,
+            name,
+            bestCandidates,
+            arguments,
+            instance,
+            tryTerm);
     }
 
     // When we could not compare two of the candidates, one of the several that are
@@ -4100,17 +4128,81 @@ PreparedTerm Checker::resolveCall(
         return makeErrorTerm(term);
     }
 
+    // Several candidates that are left wait for the type that is expected of the call.
+    //
+    return makeTermOfCallWithCandidatesLeft(
+        context,
+        term,
+        name,
+        bestCandidates,
+        arguments,
+        instance,
+        tryTerm);
+}
+
+/// Make the prepared term of the call `term`, whose applicable candidates the checker
+/// has narrowed down to `candidatesLeft`, which holds at least one candidate. The other
+/// parameters are those of `resolveCall`.
+///
+/// Returns the built call when one candidate is left whose callee the type that is
+/// expected of the call cannot change, and a pending call that holds `candidatesLeft`
+/// otherwise.
+///
+PreparedTerm Checker::makeTermOfCallWithCandidatesLeft(
+    const CheckContext& context,
+    const CSTTerm* term,
+    UnownedStringSlice name,
+    const List<ApplicableCandidate>& candidatesLeft,
+    const List<PreparedTerm>& arguments,
+    const InstanceOfCall& instance,
+    const CSTTryTerm* tryTerm)
+{
+    SLANG_ASSERT(candidatesLeft.getCount() != 0);
+
+    // One candidate that is left is the callee of the call, unless the type that is
+    // expected of the call can still decide one of its generic arguments.
+    //
+    if (candidatesLeft.getCount() == 1)
+    {
+        const ApplicableCandidate& candidate = candidatesLeft[0];
+        if (!candidate.doDefaultsDecideGenericArgument)
+            return buildCall(context, term, candidate.callee, arguments, instance, tryTerm);
+    }
+
     PreparedTerm pending;
     pending.kind = PreparedTerm::Kind::PendingCall;
     pending.syntax = term;
     pending.name = name;
-    pending.calleesOfCandidates = calleesOfBestCandidates;
+    pending.applicableCandidates = candidatesLeft;
     pending.arguments = arguments;
     pending.instance = instance;
     pending.tryTerm = tryTerm;
-    pending.candidateOfDefaultTypes =
-        findCandidateOfDefaultTypes(context, calleesOfBestCandidates, arguments);
+    pending.calleeWithoutExpectedType =
+        findCalleeWithoutExpectedType(context, candidatesLeft, arguments);
     return pending;
+}
+
+/// Find the callee that a call with the arguments `arguments` calls when no type is
+/// expected of it, among the callees of `candidates`, the candidates that the call has
+/// left, of which there is at least one.
+///
+/// Returns null when the defaults choose none of several candidates.
+///
+const Value* Checker::findCalleeWithoutExpectedType(
+    const CheckContext& context,
+    const List<ApplicableCandidate>& candidates,
+    const List<PreparedTerm>& arguments)
+{
+    // The callee of an only candidate holds the generic arguments that the default
+    // types of the arguments give it.
+    //
+    if (candidates.getCount() == 1)
+        return candidates[0].callee;
+
+    // Among several candidates, the defaults decide: the call calls the one whose
+    // parameters have the default types of the arguments.
+    //
+    return findCandidateOfDefaultTypes(context, getCalleesOfCandidates(candidates), arguments);
 }
 
 /// Check that the call `term`, which has `argumentCount` arguments, passes a number of
@@ -4169,18 +4261,24 @@ bool Checker::checkArgumentCountOfCall(
 /// reported, which the caller can commit. The function itself reports only an error
 /// that keeps it from telling whether the candidate is applicable.
 ///
+/// `expectedType` is the type that is expected of the call, or null when none is known.
+/// It can decide a generic argument of the candidate, as `inferGenericArguments`
+/// describes, and it decides nothing else: a candidate can be applicable when its
+/// result has another type.
+///
 JudgmentOfCandidate Checker::judgeCandidate(
     const CheckContext& context,
     const CSTTerm* term,
     const CandidateOfCall& candidate,
-    const List<PreparedTerm>& arguments)
+    const List<PreparedTerm>& arguments,
+    const Value* expectedType)
 {
     // The universe holds what the check of the call reports, so that the call can go on
     // to its other candidates whatever this one reports.
     //
     Universe universe(context);
     JudgmentOfCandidate judgment =
-        judgeCandidateInUniverse(context, term, candidate, arguments, universe);
+        judgeCandidateInUniverse(context, term, candidate, arguments, expectedType, universe);
 
     // What the check has reported says why the candidate is not applicable, and the
     // judgment keeps it, because it is a mistake of the call only when the call means
@@ -4214,6 +4312,7 @@ JudgmentOfCandidate Checker::judgeCandidateInUniverse(
     const CSTTerm* term,
     const CandidateOfCall& candidate,
     const List<PreparedTerm>& arguments,
+    const Value* expectedType,
     const Universe& universe)
 {
     // A candidate is a function or a constructor. A subscript can share its name with
@@ -4260,7 +4359,9 @@ JudgmentOfCandidate Checker::judgeCandidateInUniverse(
                 candidate.statedGenericArguments.getBuffer(),
                 candidate.statedGenericArguments.getCount()),
             arguments,
-            declaredArguments);
+            expectedType,
+            declaredArguments,
+            judgment.doDefaultsDecideGenericArgument);
         switch (outcomeOfInference)
         {
         case OutcomeOfInference::Inferred:
@@ -4503,7 +4604,7 @@ JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
     const DeclContent* contentOfOther = getContentOfPath(other.reference);
     if (contentOfOther->contentClass == DeclContentClass::Generic)
         contextOfComparison.parameterScopeWhoseWhereClausesHold = contentOfOther->parameterScope;
-    return judgeCandidate(contextOfComparison, term, candidate, argumentsOfParameterTypes);
+    return judgeCandidate(contextOfComparison, term, candidate, argumentsOfParameterTypes, nullptr);
 }
 
 /// Is `first` a better candidate than `second` for the call `term`, which has
@@ -4557,21 +4658,20 @@ bool Checker::isBetterCandidate(
     return judgmentOfFirst.kind == JudgmentOfCandidate::Kind::NotApplicable;
 }
 
-/// Append to `outCallees` the callee of each candidate of `applicableCandidates` that
-/// no other of those candidates is better than, for the call `term`, which has
-/// `argumentCount` arguments. The function appends at least one callee when there is a
-/// candidate.
+/// Append to `outBestCandidates` each candidate of `applicableCandidates` that no other
+/// of those candidates is better than, for the call `term`, which has `argumentCount`
+/// arguments. The function appends at least one candidate when there is one.
 ///
 /// The function sets `outObstacle` to what has kept it from comparing two of the
-/// candidates, when something has. A candidate whose callee it then appends could be
-/// one that another candidate is better than, unless it appends one callee only.
+/// candidates, when something has. A candidate that it then appends could be one that
+/// another candidate is better than, unless it appends one candidate only.
 ///
-void Checker::appendCalleesOfBestCandidates(
+void Checker::appendBestCandidates(
     const CheckContext& context,
     const CSTTerm* term,
     const List<ApplicableCandidate>& applicableCandidates,
     Index argumentCount,
-    List<const Value*>& outCallees,
+    List<ApplicableCandidate>& outBestCandidates,
     ObstacleToComparison& outObstacle)
 {
     outObstacle = ObstacleToComparison();
@@ -4580,7 +4680,7 @@ void Checker::appendCalleesOfBestCandidates(
     // callees: the callee of `f<T>(a: T)` for the argument `1` is `f<Int>`, whose
     // parameter has the same type as that of `f(a: Int)`.
     //
-    const Index countBefore = outCallees.getCount();
+    const Index countBefore = outBestCandidates.getCount();
     for (const ApplicableCandidate& applicable : applicableCandidates)
     {
         bool isAnotherBetter = false;
@@ -4600,7 +4700,7 @@ void Checker::appendCalleesOfBestCandidates(
             }
         }
         if (!isAnotherBetter)
-            outCallees.add(applicable.callee);
+            outBestCandidates.add(applicable);
     }
 
     // Some candidate has no better one, because "better" has no cycle. A candidate is
@@ -4651,7 +4751,7 @@ void Checker::appendCalleesOfBestCandidates(
     // types.
     //
     if (applicableCandidates.getCount() != 0)
-        SLANG_ASSERT(outCallees.getCount() != countBefore);
+        SLANG_ASSERT(outBestCandidates.getCount() != countBefore);
 }
 
 /// Build the call `term` of the function of `callee` with the arguments `arguments`.
@@ -4989,14 +5089,58 @@ BodyNode* Checker::settlePendingCall(const CheckContext& context, const Prepared
 {
     SLANG_ASSERT(pending.kind == PreparedTerm::Kind::PendingCall);
 
-    // The defaults decide: the call takes the one candidate whose parameters have the
-    // default types of the arguments.
+    // The defaults decide: the call calls the callee that they give it.
     //
-    if (pending.candidateOfDefaultTypes)
-        return buildCallOfPendingCall(context, pending, pending.candidateOfDefaultTypes);
+    if (pending.calleeWithoutExpectedType)
+        return buildCallOfPendingCall(context, pending, pending.calleeWithoutExpectedType);
 
-    reportAmbiguousPendingCall(context, pending, pending.calleesOfCandidates);
+    reportAmbiguousPendingCall(
+        context,
+        pending,
+        getCalleesOfCandidates(pending.applicableCandidates));
     return createErrorExpr(pending.syntax);
+}
+
+/// Get the callee of `candidate`, a candidate of the pending call `pending`, when
+/// `expectedClassifier` is expected of the call.
+///
+/// The callee of a candidate whose generic arguments the arguments of the call decide
+/// without their default types does not depend on what is expected of the call. For any
+/// other candidate, the function judges the candidate again with the expected type,
+/// which can give it other generic arguments.
+///
+const Value* Checker::getCalleeOfCandidateAtExpectedClassifier(
+    const CheckContext& context,
+    const PreparedTerm& pending,
+    const ApplicableCandidate& candidate,
+    const Value* expectedClassifier)
+{
+    if (!candidate.doDefaultsDecideGenericArgument)
+        return candidate.callee;
+
+    // The result of a call is a proper value, so only a proper type can be the result
+    // type of the candidate. A classifier with an error, which a diagnostic has
+    // reported, says nothing about the call.
+    //
+    if (doesValueHaveError(expectedClassifier))
+        return candidate.callee;
+    if (!ProperType::contains(expectedClassifier))
+        return candidate.callee;
+
+    // The candidate need not be applicable at the generic arguments that the expected
+    // type gives it: the type `Bool` that is expected of `1 + 2` is no type of numbers.
+    // The expected type then decides nothing about the candidate, which keeps the
+    // callee that the defaults give it.
+    //
+    const JudgmentOfCandidate judgment = judgeCandidate(
+        context,
+        pending.syntax,
+        candidate.candidate,
+        pending.arguments,
+        expectedClassifier);
+    if (judgment.kind != JudgmentOfCandidate::Kind::Applicable)
+        return candidate.callee;
+    return judgment.callee;
 }
 
 BodyNode* Checker::checkPendingCall(
@@ -5007,14 +5151,20 @@ BodyNode* Checker::checkPendingCall(
     SLANG_ASSERT(pending.kind == PreparedTerm::Kind::PendingCall);
 
     // The expected classifier keeps the candidates whose result stands where it is
-    // expected. The pending call holds each candidate as its callee.
+    // expected, each as the callee that it has when that classifier is expected of the
+    // call.
     //
     List<const Value*> candidatesOfExpectedType;
-    for (const Value* candidate : pending.calleesOfCandidates)
+    for (const ApplicableCandidate& candidate : pending.applicableCandidates)
     {
-        const Value* resultType = getResultTypeOfFuncType(getTypeOfReference(context, candidate));
+        const Value* callee = getCalleeOfCandidateAtExpectedClassifier(
+            context,
+            pending,
+            candidate,
+            expectedClassifier);
+        const Value* resultType = getResultTypeOfFuncType(getTypeOfReference(context, callee));
         if (doesImplicitConversionExist(findImplicitConversion(resultType, expectedClassifier)))
-            candidatesOfExpectedType.add(candidate);
+            candidatesOfExpectedType.add(callee);
     }
 
     // Where the expected classifier keeps no candidate, it decides nothing about the

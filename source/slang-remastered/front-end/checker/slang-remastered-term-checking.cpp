@@ -1690,6 +1690,12 @@ EvaluationOfExpr Checker::evaluateCallExpr(
     KnownOperation operation = KnownOperation::None;
     if (isDeclarationOfCoreModule(function))
         operation = findKnownOperationOfFunction(function);
+
+    // A function with a known operation is generic in the type of its operands and of
+    // its result, and we evaluate a call of it only at the type `Int`.
+    //
+    if (expr->classifier != getCoreType(CoreType::Int))
+        operation = KnownOperation::None;
     if (operation == KnownOperation::None)
     {
         return getEvaluationOfUnsupportedExpr(

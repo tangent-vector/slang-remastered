@@ -876,8 +876,8 @@ SLANG_UNIT_TEST(scalarTypesConvertThroughConstructors, NoRenderApi)
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func f(i: uint) { let u : uint = 7; let q = i + 1; let r = i < 3; }",
-        "(BlockStmt (LocalLet u:UInt 7) (LocalLet q:UInt (Call + (Read i) 1)) "
-        "(LocalLet r:Bool (Call < (Read i) 3)))");
+        "(BlockStmt (LocalLet u:UInt 7) (LocalLet q:UInt (Call +<UInt> (Read i) 1)) "
+        "(LocalLet r:Bool (Call <<UInt> (Read i) 3)))");
 
     // Each of `Int`, `UInt` and `Float` has a constructor from a value of each of the
     // three types.
@@ -936,19 +936,19 @@ SLANG_UNIT_TEST(incrementsAndDecrementsChangePlaces, NoRenderApi)
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func f(a: Int) -> Int { var i = a; let b = i++; let c = --i; i++; return b + c; }",
-        "(BlockStmt (LocalVar i:Int (Read a)) (LocalLet b:Int (Call ++ i)) "
-        "(LocalLet c:Int (Call -- i)) (ExprStmt (Call ++ i)) "
-        "(Return (Call + (Read b) (Read c))))");
+        "(BlockStmt (LocalVar i:Int (Read a)) (LocalLet b:Int (Call ++<Int> i)) "
+        "(LocalLet c:Int (Call --<Int> i)) (ExprStmt (Call ++<Int> i)) (Return (Call "
+        "+<Int> (Read b) (Read c))))");
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func f(a: Float, u: UInt) { var x = a; var w = u; x--; ++w; }",
         "(BlockStmt (LocalVar x:Float32 (Read a)) (LocalVar w:UInt (Read u)) "
-        "(ExprStmt (Call -- x)) (ExprStmt (Call ++ w)))");
+        "(ExprStmt (Call --<Float32> x)) (ExprStmt (Call ++<UInt> w)))");
 
-    // The operand is a place that the code can change, of one of those types.
+    // The operand is a place that the code can change, of a scalar type of numbers.
     //
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Int) { a++; }", "39999");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Bool) { var x = a; x++; }", "39999");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Int) { a++; }", "30047");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Bool) { var x = a; x++; }", "38021");
 }
 
 // The test `statementsDropOnlyDiscardableResults` checks which results of calls a
@@ -980,16 +980,17 @@ SLANG_UNIT_TEST(bitwiseOperatorsTakeIntegers, NoRenderApi)
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func f(a: Int, b: Int) -> Int { return (a & b) | (a ^ b); }",
-        "(BlockStmt (Return (Call | (Call & (Read a) (Read b)) (Call ^ (Read a) (Read b)))))");
+        "(BlockStmt (Return (Call |<Int> (Call &<Int> (Read a) (Read b)) (Call ^<Int> "
+        "(Read a) (Read b)))))");
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func f(a: Int, u: UInt) -> UInt { var r = a; r = ~(r << 2) >> 1; r &= a; r |= a; "
         "r ^= a; r <<= 1; r >>= 1; return (u & 255u) << 3u; }",
-        "(BlockStmt (LocalVar r:Int (Read a)) "
-        "(Write r (Call >> (Call ~ (Call << (Read r) 2)) 1)) "
-        "(ExprStmt (Call &= r (Read a))) (ExprStmt (Call |= r (Read a))) "
-        "(ExprStmt (Call ^= r (Read a))) (ExprStmt (Call <<= r 1)) (ExprStmt (Call >>= r 1)) "
-        "(Return (Call << (Call & (Read u) 255) 3)))");
+        "(BlockStmt (LocalVar r:Int (Read a)) (Write r (Call >><Int> (Call ~<Int> "
+        "(Call <<<Int> (Read r) 2)) 1)) (ExprStmt (Call &=<Int> r (Read a))) "
+        "(ExprStmt (Call |=<Int> r (Read a))) (ExprStmt (Call ^=<Int> r (Read a))) "
+        "(ExprStmt (Call <<=<Int> r 1)) (ExprStmt (Call >>=<Int> r 1)) (Return (Call "
+        "<<<UInt> (Call &<UInt> (Read u) 255) 3)))");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f(a: Int, u: UInt) -> Int { return a << u; }",
@@ -997,7 +998,93 @@ SLANG_UNIT_TEST(bitwiseOperatorsTakeIntegers, NoRenderApi)
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f(a: Float) -> Float { return a & a; }",
+        "38021");
+}
+
+// The test `operatorsAreGenericInScalarTypes` checks that each operator of the scalar
+// types is one function that takes each scalar type that has the operator.
+//
+SLANG_UNIT_TEST(operatorsAreGenericInScalarTypes, NoRenderApi)
+{
+    // The arithmetic operators and the comparisons take each scalar type of numbers,
+    // and the bitwise operators take each integer type.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(a: Int8, b: UInt64, h: Half, d: Double) { let x = a * a; let y = b >> b; "
+        "let z = h / h; let w = d < d; let v = -d; }",
+        "(BlockStmt (LocalLet x:Int8 (Call *<Int8> (Read a) (Read a))) "
+        "(LocalLet y:UInt64 (Call >><UInt64> (Read b) (Read b))) "
+        "(LocalLet z:Float16 (Call /<Float16> (Read h) (Read h))) "
+        "(LocalLet w:Bool (Call <<Float64> (Read d) (Read d))) "
+        "(LocalLet v:Float64 (Call -<Float64> (Read d))))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(d: Double) -> Double { return d % d; }",
         "39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(b: Bool) -> Bool { return b + b; }",
+        "39999");
+
+    // A literal among the operands has the type of the other operand, when it can have
+    // that type.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(a: Int8, d: Double) { let x = a + 1; let y = 2 * d; let z = 1.5 - d; }",
+        "(BlockStmt (LocalLet x:Int8 (Call +<Int8> (Read a) 1)) "
+        "(LocalLet y:Float64 (Call *<Float64> 2 (Read d))) "
+        "(LocalLet z:Float64 (Call -<Float64> 1.5 (Read d))))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: Int8) { let x = a + 1000; }",
+        "30019");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Int) { let x = a + 1.5; }", "30019");
+
+    // The type that is expected of a call whose operands are literals decides the type
+    // at which the call applies the operator, through each operand that is such a call
+    // itself. Without an expected type, the default types of the literals decide.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f() { let a: Int64 = 1 + 2 * 3; let b: Half = -1; let c = 1 + 2 * 3; "
+        "let d = 1 + 2.5; let e: UInt8 = 200 + 55; }",
+        "(BlockStmt (LocalLet a:Int64 (Call +<Int64> 1 (Call *<Int64> 2 3))) "
+        "(LocalLet b:Float16 (Call -<Float16> 1)) "
+        "(LocalLet c:Int (Call +<Int> 1 (Call *<Int> 2 3))) "
+        "(LocalLet d:Float32 (Call +<Float32> 1 2.5)) "
+        "(LocalLet e:UInt8 (Call +<UInt8> 200 55)))");
+
+    // An expected type at which the operator does not apply, or that an operand cannot
+    // have, decides nothing, and the call has the type of its defaults.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a: Bool = 1 + 2; }", "30019");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a: Int = 1 + 2.5; }", "30019");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() { let a: Int8 = 100 + 200; }",
+        "30019");
+
+    // Operands of two types share no type at which the operator applies: the checker
+    // converts no operand yet.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(a: Int8, b: Int) { let x = a + b; }",
+        "39999");
+
+    // Only a declaration of the core module conforms to an interface of the scalar
+    // types.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S : __BuiltinArithmeticType {}",
+        "30830");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S {} extension S : __BuiltinIntegerType {}",
+        "30830");
 }
 
 // The test `literalsStateTypesWithSuffixes` checks the suffixes of numeric literals.
@@ -1152,20 +1239,20 @@ SLANG_UNIT_TEST(vectorsAreCreatedAndCombined, NoRenderApi)
         renderBodyOfF,
         "func f(a: float3, b: float3) { let c = a + b * a - a / 2.0; let d = 2.0 * c; "
         "let e = -c; var m = a; m += b; m *= 2.0; let lt = a < b; let eq = a == b; }",
-        "(BlockStmt (LocalLet c:Vector<Float32, 3> (Call -<3> (Call +<3> (Read a) "
-        "(Call *<3> (Read b) (Read a))) (Call /<3> (Read a) 2))) "
-        "(LocalLet d:Vector<Float32, 3> (Call *<3> 2 (Read c))) "
-        "(LocalLet e:Vector<Float32, 3> (Call -<3> (Read c))) "
-        "(LocalVar m:Vector<Float32, 3> (Read a)) (ExprStmt (Call +=<3> m (Read b))) "
-        "(ExprStmt (Call *=<3> m 2)) "
-        "(LocalLet lt:Vector<Bool, 3> (Call <<3> (Read a) (Read b))) "
-        "(LocalLet eq:Vector<Bool, 3> (Call ==<3> (Read a) (Read b))))");
+        "(BlockStmt (LocalLet c:Vector<Float32, 3> (Call -<Float32, 3> (Call "
+        "+<Float32, 3> (Read a) (Call *<Float32, 3> (Read b) (Read a))) (Call "
+        "/<Float32, 3> (Read a) 2))) (LocalLet d:Vector<Float32, 3> (Call *<Float32, "
+        "3> 2 (Read c))) (LocalLet e:Vector<Float32, 3> (Call -<Float32, 3> (Read "
+        "c))) (LocalVar m:Vector<Float32, 3> (Read a)) (ExprStmt (Call +=<Float32, 3> "
+        "m (Read b))) (ExprStmt (Call *=<Float32, 3> m 2)) (LocalLet lt:Vector<Bool, "
+        "3> (Call <<Float32, 3> (Read a) (Read b))) (LocalLet eq:Vector<Bool, 3> "
+        "(Call ==<Float32, 3> (Read a) (Read b))))");
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func f(i: int2, u: uint2) { let a = i % 2; let b = u + u; let c = i * int2(1, 2); }",
-        "(BlockStmt (LocalLet a:Vector<Int, 2> (Call %<2> (Read i) 2)) "
-        "(LocalLet b:Vector<UInt, 2> (Call +<2> (Read u) (Read u))) "
-        "(LocalLet c:Vector<Int, 2> (Call *<2> (Read i) (MakeVector 1 2))))");
+        "(BlockStmt (LocalLet a:Vector<Int, 2> (Call %<Int, 2> (Read i) 2)) (LocalLet "
+        "b:Vector<UInt, 2> (Call +<UInt, 2> (Read u) (Read u))) (LocalLet "
+        "c:Vector<Int, 2> (Call *<Int, 2> (Read i) (MakeVector 1 2))))");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f(a: float3, i: int2) { let c = a + i; }",
@@ -1485,8 +1572,8 @@ SLANG_UNIT_TEST(compoundAssignmentsCallFunctions, NoRenderApi)
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func f() { var x = 1; x += 2; var y = 1.5; y *= 2; }",
-        "(BlockStmt (LocalVar x:Int 1) (ExprStmt (Call += x 2)) (LocalVar y:Float32 1.5) "
-        "(ExprStmt (Call *= y 2)))");
+        "(BlockStmt (LocalVar x:Int 1) (ExprStmt (Call +=<Int> x 2)) (LocalVar "
+        "y:Float32 1.5) (ExprStmt (Call *=<Float32> y 2)))");
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "struct S { var v: Int; } func +=(a: inout S, b: Int) { a.v += b; } "
@@ -1496,7 +1583,7 @@ SLANG_UNIT_TEST(compoundAssignmentsCallFunctions, NoRenderApi)
     // The first operand of a compound assignment is a place that allows modifying,
     // which a `let` variable is not.
     //
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x = 1; x += 2; }", "39999");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x = 1; x += 2; }", "30047");
 }
 
 // The test `callsPassInstances` checks that a call of a function that is called on an
@@ -1533,11 +1620,11 @@ SLANG_UNIT_TEST(callsPassInstances, NoRenderApi)
         renderFacts,
         "struct S { var x: Int; [mutating] func bump() { x = x + 1; } "
         "[mutating] func twice() { bump(); this.bump(); } }",
-        "(Struct name:S members:[(Field name:x Signature:{Int}) "
-        "(Func name:bump Signature:{(inout S) -> ()} Body:{(BlockStmt (Write (Member "
-        "(ThisExpr) x) (Call + (Read (Member (ThisExpr) x)) 1)))}) "
-        "(Func name:twice Signature:{(inout S) -> ()} Body:{(BlockStmt (ExprStmt (Call "
-        "S.bump (ThisExpr))) (ExprStmt (Call S.bump (ThisExpr))))})])");
+        "(Struct name:S members:[(Field name:x Signature:{Int}) (Func name:bump "
+        "Signature:{(inout S) -> ()} Body:{(BlockStmt (Write (Member (ThisExpr) x) "
+        "(Call +<Int> (Read (Member (ThisExpr) x)) 1)))}) (Func name:twice "
+        "Signature:{(inout S) -> ()} Body:{(BlockStmt (ExprStmt (Call S.bump "
+        "(ThisExpr))) (ExprStmt (Call S.bump (ThisExpr))))})])");
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "struct S { var x: Int; [mutating] func bump() { x = x + 1; } } struct P { var s: S; } "
@@ -1609,16 +1696,18 @@ SLANG_UNIT_TEST(expressionsChooseAmongOverloads, NoRenderApi)
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func f(a: Int, b: Float) -> Float { let x = a + 1; return b * 2; }",
-        "(BlockStmt (LocalLet x:Int (Call + (Read a) 1)) (Return (Call * (Read b) 2)))");
+        "(BlockStmt (LocalLet x:Int (Call +<Int> (Read a) 1)) (Return (Call "
+        "*<Float32> (Read b) 2)))");
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func f() { let x = 1 + 2; let y: Float = 1 + 2; let z = 1 + 2.5; }",
-        "(BlockStmt (LocalLet x:Int (Call + 1 2)) (LocalLet y:Float32 (Call + 1 2)) "
-        "(LocalLet z:Float32 (Call + 1 2.5)))");
+        "(BlockStmt (LocalLet x:Int (Call +<Int> 1 2)) (LocalLet y:Float32 (Call "
+        "+<Float32> 1 2)) (LocalLet z:Float32 (Call +<Float32> 1 2.5)))");
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func f(a: Int) -> Bool { return -a < 1 + 2 * 3; }",
-        "(BlockStmt (Return (Call < (Call - (Read a)) (Call + 1 (Call * 2 3)))))");
+        "(BlockStmt (Return (Call <<Int> (Call -<Int> (Read a)) (Call +<Int> 1 (Call "
+        "*<Int> 2 3)))))");
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func g(a: Int) -> Int { return a; } func g(a: Bool) -> Bool { return a; } "
@@ -1903,8 +1992,8 @@ SLANG_UNIT_TEST(callsPassDefaultValues, NoRenderApi)
         renderBodyOfF,
         "func g(a: Int, b: Int = 2, c: Int = 3) -> Int { return a; } "
         "func f() -> Int { return g(1) + g(1, 5) + g(1, 5, 6); }",
-        "(BlockStmt (Return (Call + (Call + (Call g 1 (DefaultValue b:Int) (DefaultValue c:Int)) "
-        "(Call g 1 5 (DefaultValue c:Int))) (Call g 1 5 6))))");
+        "(BlockStmt (Return (Call +<Int> (Call +<Int> (Call g 1 (DefaultValue b:Int) "
+        "(DefaultValue c:Int)) (Call g 1 5 (DefaultValue c:Int))) (Call g 1 5 6))))");
 
     // A constructor and a function that is called on an instance take default values
     // as any function does.
@@ -2220,13 +2309,13 @@ SLANG_UNIT_TEST(statementsCheckErrorHandling, NoRenderApi)
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "enum E { case bad; } func f(a: Int) throws E -> Int { if (a < 0) throw E.bad; return a; }",
-        "(BlockStmt (If (Call < (Read a) 0) (Throw E.bad)) (Return (Read a)))");
+        "(BlockStmt (If (Call <<Int> (Read a) 0) (Throw E.bad)) (Return (Read a)))");
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "enum E { case bad; } func g(a: Int) throws E -> Int { return a; } "
         "func f() throws E -> Int { let b = try g(1); return b + (try g(2)); }",
-        "(BlockStmt (LocalLet b:Int (Try (Call g 1))) (Return (Call + (Read b) (Try (Call g "
-        "2)))))");
+        "(BlockStmt (LocalLet b:Int (Try (Call g 1))) (Return (Call +<Int> (Read b) "
+        "(Try (Call g 2)))))");
 
     // A `throw` is also a statement of its own where it is the initializer or the step
     // of a `for` statement.
@@ -2718,8 +2807,8 @@ SLANG_UNIT_TEST(statementsDeclareLocalsInOrder, NoRenderApi)
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func f(n: Int) { for (var i = 0; i < n; i += 1) { let x = i; } }",
-        "(BlockStmt (BlockStmt (LocalVar i:Int 0) (For (Call < (Read i) (Read n)) "
-        "(BlockStmt (LocalLet x:Int (Read i))) (ExprStmt (Call += i 1)))))");
+        "(BlockStmt (BlockStmt (LocalVar i:Int 0) (For (Call <<Int> (Read i) (Read "
+        "n)) (BlockStmt (LocalLet x:Int (Read i))) (ExprStmt (Call +=<Int> i 1)))))");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f() -> Int { for (var i = 0; i < 3; i += 1) {} return i; }",
@@ -2746,14 +2835,14 @@ SLANG_UNIT_TEST(statementsCheckForIn, NoRenderApi)
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func f(a: Int[3]) -> Int { var t = 0; for (x in a) { t += x; } return t; }",
-        "(BlockStmt (LocalVar t:Int 0) (ForIn x:Int (Read a) (BlockStmt (ExprStmt (Call += t "
-        "(Read x))))) (Return (Read t)))");
+        "(BlockStmt (LocalVar t:Int 0) (ForIn x:Int (Read a) (BlockStmt (ExprStmt "
+        "(Call +=<Int> t (Read x))))) (Return (Read t)))");
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func g() -> Float[2] { return Float[](1.5, 2.5); } "
         "func f() -> Float { var t = 0.0; for (x in g()) { t += x; } return t; }",
-        "(BlockStmt (LocalVar t:Float32 0) (ForIn x:Float32 (Call g) (BlockStmt (ExprStmt (Call += "
-        "t (Read x))))) (Return (Read t)))");
+        "(BlockStmt (LocalVar t:Float32 0) (ForIn x:Float32 (Call g) (BlockStmt "
+        "(ExprStmt (Call +=<Float32> t (Read x))))) (Return (Read t)))");
 
     // A `ForIn` is a loop, which a `break` leaves and a `continue` continues.
     //
@@ -2814,9 +2903,9 @@ SLANG_UNIT_TEST(statementsCheckControlFlow, NoRenderApi)
         renderBodyOfF,
         "func f(n: Int) -> Int { var i = 0; while (i < n) { i = i + 1; "
         "if (i > 9) { break; } else { continue; } } return i; }",
-        "(BlockStmt (LocalVar i:Int 0) (While (Call < (Read i) (Read n)) (BlockStmt "
-        "(Write i (Call + (Read i) 1)) (If (Call > (Read i) 9) (BlockStmt (Break)) "
-        "(BlockStmt (Continue))))) (Return (Read i)))");
+        "(BlockStmt (LocalVar i:Int 0) (While (Call <<Int> (Read i) (Read n)) "
+        "(BlockStmt (Write i (Call +<Int> (Read i) 1)) (If (Call ><Int> (Read i) 9) "
+        "(BlockStmt (Break)) (BlockStmt (Continue))))) (Return (Read i)))");
 
     // A `for` statement without an initializer is a `For` alone, one without a
     // condition has the constant `true` as its condition, and one without a step has
@@ -2826,17 +2915,18 @@ SLANG_UNIT_TEST(statementsCheckControlFlow, NoRenderApi)
         renderBodyOfF,
         "func f(n: Int) -> Int { var i: Int; for (i = 0; i < n; i = i + 1) continue; "
         "for (;;) { break; } return i; }",
-        "(BlockStmt (LocalVar i:Int) (BlockStmt (Write i 0) (For (Call < (Read i) (Read n)) "
-        "(Continue) (Write i (Call + (Read i) 1)))) (For true (BlockStmt (Break))) "
-        "(Return (Read i)))");
+        "(BlockStmt (LocalVar i:Int) (BlockStmt (Write i 0) (For (Call <<Int> (Read "
+        "i) (Read n)) (Continue) (Write i (Call +<Int> (Read i) 1)))) (For true "
+        "(BlockStmt (Break))) (Return (Read i)))");
 
     // A `DoWhile` holds its condition first, as every loop does.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func f(n: Int) { var i = n; do { i -= 1; if (i == 5) continue; } while (i > 0); }",
-        "(BlockStmt (LocalVar i:Int (Read n)) (DoWhile (Call > (Read i) 0) (BlockStmt "
-        "(ExprStmt (Call -= i 1)) (If (Call == (Read i) 5) (Continue)))))");
+        "(BlockStmt (LocalVar i:Int (Read n)) (DoWhile (Call ><Int> (Read i) 0) "
+        "(BlockStmt (ExprStmt (Call -=<Int> i 1)) (If (Call ==<Int> (Read i) 5) "
+        "(Continue)))))");
 
     // The condition of a `for` statement and of a `do`-`while` statement is a `Bool`.
     // The step of a `for` statement meets what its statement requires: an expression
@@ -3127,7 +3217,7 @@ SLANG_UNIT_TEST(genericValueParametersAcceptCompileTimeValues, NoRenderApi)
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func f<let N: Int>(a: Int) -> Int { return a + N; }",
-        "(BlockStmt (Return (Call + (Read a) N)))");
+        "(BlockStmt (Return (Call +<Int> (Read a) N)))");
 
     // A type parameter accepts a type, and a value parameter accepts a compile-time
     // value of its type.
@@ -3157,7 +3247,7 @@ SLANG_UNIT_TEST(genericValueParametersAcceptCompileTimeValues, NoRenderApi)
         "struct V<let N: Int> {} func g<T>(x: T) -> Int { return 1; } "
         "func g<let N: Int>(x: V<N>) -> Int { return N; } "
         "func f(v: V<3>) -> Int { return g<3>(v) + g<Int>(2); }",
-        "(BlockStmt (Return (Call + (Call g<3> (Read v)) (Call g<Int> 2))))");
+        "(BlockStmt (Return (Call +<Int> (Call g<3> (Read v)) (Call g<Int> 2))))");
 
     // The language allows a value parameter of an integer type or of an enum type, and
     // the type of the parameter is its classifier: an argument is an expression of that
@@ -3261,9 +3351,9 @@ SLANG_UNIT_TEST(genericValueParametersAcceptCompileTimeValues, NoRenderApi)
         "@Compile let c = 3; @Compile let d = c * 2; struct V<let N: Int> {} "
         "@Global var g: V<d + c>;",
         "(CompileTimeConstant name:c Signature:{Int} Initializer:{3}) "
-        "(CompileTimeConstant name:d Signature:{Int} Initializer:{(Call * (Read c) 2)}) "
-        "(Generic name:V parameters:[(GenericValueParam name:N Signature:{Int})] inner:(Struct)) "
-        "(GlobalVar name:g Signature:{V<9>})");
+        "(CompileTimeConstant name:d Signature:{Int} Initializer:{(Call *<Int> (Read "
+        "c) 2)}) (Generic name:V parameters:[(GenericValueParam name:N "
+        "Signature:{Int})] inner:(Struct)) (GlobalVar name:g Signature:{V<9>})");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "@Compile let c: Int = d; @Compile let d: Int = c; struct V<let N: Int> {} "
@@ -3469,7 +3559,7 @@ SLANG_UNIT_TEST(callsInferGenericArguments, NoRenderApi)
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func pair<T>(a: T, b: T) -> T { return a; } func f() -> Int { return pair(1 + 2, 3); }",
-        "(BlockStmt (Return (Call pair<Int> (Call + 1 2) 3)))");
+        "(BlockStmt (Return (Call pair<Int> (Call +<Int> 1 2) 3)))");
 
     // A reference to a generic function of a generic type states the generic
     // arguments of the type, and the checker infers those of the function alone.
@@ -3626,13 +3716,43 @@ SLANG_UNIT_TEST(callsReportFailedInference, NoRenderApi)
         "func pair<T>(a: T, b: T) -> T { return a; } func f(k: Bool) { let x = pair(1, k); }",
         "30019");
 
-    // The type that is expected of the call does not help: the arguments alone decide
-    // the generic arguments.
+    // The type that is expected of the call decides a generic argument that the
+    // arguments leave to their default types.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func id<T>(a: T) -> T { return a; } func f() -> Float { return id(1); }",
+        "(BlockStmt (Return (Call id<Float32> 1)))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func id<T>(a: T) -> T { return a; } func g(x: Int64) {} func f() { g(id(id(1))); }",
+        "(BlockStmt (ExprStmt (Call g (Call id<Int64> (Call id<Int64> 1)))))");
+
+    // The expected type decides no generic argument that the type of an argument
+    // decides, and none that an argument cannot have. The call then has the type that
+    // its arguments give it, which is not the expected one.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
-        "func id<T>(a: T) -> T { return a; } func f() -> Float { return id(1); }",
+        "func id<T>(a: T) -> T { return a; } func f(k: Int) -> Float { return id(k); }",
         "30019");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func id<T>(a: T) -> T { return a; } func f() -> Int { return id(1.5); }",
+        "30019");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func id<T>(a: T) -> T { return a; } func f() -> Bool { return id(1); }",
+        "30019");
+
+    // The expected type decides no generic argument for which a constraint of the
+    // function does not hold.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct S : I {} func make<T : I>(a: T) -> T { return a; } "
+        "func f(s: S) -> Int { return make(1); }",
+        "38021");
 
     // An argument with an error gives the one diagnostic for its mistake, whether or
     // not the other arguments imply the generic arguments.
@@ -3702,7 +3822,7 @@ SLANG_UNIT_TEST(callsInferArgumentsOfValueParameters, NoRenderApi)
         "struct V<let N: Int> {} func g<let N: Int>(x: V<N>) -> Int { return N; } "
         "func g(x: V<3>) -> Int { return 0; } "
         "func f(a: V<3>, b: V<4>) -> Int { return g(a) + g(b); }",
-        "(BlockStmt (Return (Call + (Call g (Read a)) (Call g<4> (Read b)))))");
+        "(BlockStmt (Return (Call +<Int> (Call g (Read a)) (Call g<4> (Read b)))))");
 
     // A value parameter that no parameter type mentions gets no generic argument from
     // any argument, so the function is not applicable.
@@ -3794,8 +3914,8 @@ SLANG_UNIT_TEST(callsInferGenericArgumentsThatCalleeLeavesOut, NoRenderApi)
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func f<T, U>(a: T, b: U) -> Int { return f<T>(a, b) + f<T, U>(a, b); }",
-        "(BlockStmt (Return (Call + (Call f<T, U> (Read a) (Read b)) "
-        "(Call f<T, U> (Read a) (Read b)))))");
+        "(BlockStmt (Return (Call +<Int> (Call f<T, U> (Read a) (Read b)) (Call f<T, "
+        "U> (Read a) (Read b)))))");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f<T, U>(a: T, b: U) -> Int { return f<T>(a, b) + f<T, U>(a, b); }",
@@ -4594,7 +4714,7 @@ SLANG_UNIT_TEST(genericArgumentsTakeWitnesses, NoRenderApi)
         "interface I { func m() -> Int; } struct S : I { func m() -> Int { return 1; } } "
         "func g<T: I>(a: T) -> Int { return a.m(); } "
         "func f(s: S) -> Int { return g<S>(s) + g(s); }",
-        "(BlockStmt (Return (Call + (Call g<S> (Read s)) (Call g<S> (Read s)))))");
+        "(BlockStmt (Return (Call +<Int> (Call g<S> (Read s)) (Call g<S> (Read s)))))");
 
     // A generic struct has the witness at each choice of its generic arguments.
     //
@@ -4633,7 +4753,7 @@ SLANG_UNIT_TEST(genericArgumentsTakeWitnesses, NoRenderApi)
         "struct S : I { typealias A = Int; func m() -> Int { return 1; } } "
         "func g<T: I>(a: T) -> T.A { return a.m(); } "
         "func f(s: S) -> Int { return g(s) + g<S>(s); }",
-        "(BlockStmt (Return (Call + (Call g<S> (Read s)) (Call g<S> (Read s)))))");
+        "(BlockStmt (Return (Call +<Int> (Call g<S> (Read s)) (Call g<S> (Read s)))))");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I { associatedtype A; func m() -> A; } "
@@ -4939,8 +5059,8 @@ SLANG_UNIT_TEST(basesOfInterfacesAreRequirements, NoRenderApi)
         "interface A { func a() -> Int; } interface B : A { func b() -> Int; } "
         "interface C : B { func c() -> Int; } "
         "func f<T : C>(x: T) -> Int { return x.a() + x.b() + x.c(); }",
-        "(BlockStmt (Return (Call + (Call + (Call T.a (Read x)) (Call T.b (Read x))) "
-        "(Call T.c (Read x)))))");
+        "(BlockStmt (Return (Call +<Int> (Call +<Int> (Call T.a (Read x)) (Call T.b "
+        "(Read x))) (Call T.c (Read x)))))");
 
     // The witness of a base is a witness like any other: a generic function whose
     // constraint names the base takes it, for stated and for inferred generic
@@ -4951,7 +5071,7 @@ SLANG_UNIT_TEST(basesOfInterfacesAreRequirements, NoRenderApi)
         "interface A { func a() -> Int; } interface B : A {} "
         "func g<U : A>(u: U) -> Int { return u.a(); } "
         "func f<T : B>(x: T) -> Int { return g<T>(x) + g(x); }",
-        "(BlockStmt (Return (Call + (Call g<T> (Read x)) (Call g<T> (Read x)))))");
+        "(BlockStmt (Return (Call +<Int> (Call g<T> (Read x)) (Call g<T> (Read x)))))");
 
     // Two witnesses of a type can lead to one base. The members that the type has
     // through the base are then the same by way of either, and the name of one is
@@ -5844,14 +5964,13 @@ SLANG_UNIT_TEST(extensionsStateConformances, NoRenderApi)
         renderFacts,
         "interface I {} struct S { var x : Int; func g() -> Int { return 1; } } "
         "extension S : I { func n() -> Int { return x + g(); } }",
-        "(Interface name:I parameters:[(ConformingTypeParam) "
-        "(WitnessParam Signature:{This : I})]) "
-        "(Struct name:S members:[(Field name:x Signature:{Int}) "
-        "(Func name:g Signature:{(S) -> Int} Body:{(BlockStmt (Return 1))})]) "
-        "(Extension ExtendedType:{S} members:[(Conformance ConformanceTarget:{S : I}) "
-        "(Func name:n Signature:{(S) -> Int} "
-        "Body:{(BlockStmt (Return (Call + (Read (Member (ThisExpr) x)) "
-        "(Call S.g (Read (ThisExpr))))))})])");
+        "(Interface name:I parameters:[(ConformingTypeParam) (WitnessParam "
+        "Signature:{This : I})]) (Struct name:S members:[(Field name:x "
+        "Signature:{Int}) (Func name:g Signature:{(S) -> Int} Body:{(BlockStmt "
+        "(Return 1))})]) (Extension ExtendedType:{S} members:[(Conformance "
+        "ConformanceTarget:{S : I}) (Func name:n Signature:{(S) -> Int} "
+        "Body:{(BlockStmt (Return (Call +<Int> (Read (Member (ThisExpr) x)) (Call S.g "
+        "(Read (ThisExpr))))))})])");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I {} struct S { var x : Int; static func h() -> Int { return 2; } "
@@ -6068,12 +6187,12 @@ SLANG_UNIT_TEST(whereClausesStateConstraints, NoRenderApi)
         renderBodyOfF,
         "interface I { func m() -> Int; static func s() -> Int; } "
         "func f<T>(a: T) -> Int where T : I { return a.m() + T.s(); }",
-        "(BlockStmt (Return (Call + (Call T.m (Read a)) (Call T.s))))");
+        "(BlockStmt (Return (Call +<Int> (Call T.m (Read a)) (Call T.s))))");
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "interface I { func m() -> Int; } interface J { func n() -> Int; } "
         "func f<T : I>(a: T) -> Int where T : J { return a.m() + a.n(); }",
-        "(BlockStmt (Return (Call + (Call T.m (Read a)) (Call T.n (Read a)))))");
+        "(BlockStmt (Return (Call +<Int> (Call T.m (Read a)) (Call T.n (Read a)))))");
 
     // The subject of a clause can name an associated type that another clause gives
     // its type, in whichever order the clauses stand. The dump names a requirement
@@ -6109,7 +6228,7 @@ SLANG_UNIT_TEST(whereClausesStateConstraints, NoRenderApi)
         "interface I { func m() -> Int; } struct S : I { func m() -> Int { return 1; } } "
         "func g<T>(a: T) -> Int where T : I { return a.m(); } "
         "func f(s: S) -> Int { return g<S>(s) + g(s); }",
-        "(BlockStmt (Return (Call + (Call g<S> (Read s)) (Call g<S> (Read s)))))");
+        "(BlockStmt (Return (Call +<Int> (Call g<S> (Read s)) (Call g<S> (Read s)))))");
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "interface I {} interface C { associatedtype E; } struct S : I {} "
@@ -6455,7 +6574,8 @@ SLANG_UNIT_TEST(basesOfAssociatedTypesAreRequirements, NoRenderApi)
         "interface J { func n() -> Int; static func q() -> Int; } "
         "interface I { associatedtype A : J; func m() -> A; } "
         "func f<T : I>(t: T) -> Int { return t.m().n() + T.A.q(); }",
-        "(BlockStmt (Return (Call + (Call T.A.n (Call T.m (Read t))) (Call T.A.q))))");
+        "(BlockStmt (Return (Call +<Int> (Call T.A.n (Call T.m (Read t))) (Call "
+        "T.A.q))))");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface J { func n() -> Int; } interface I { associatedtype A : J; func m() -> A; } "
@@ -6550,8 +6670,8 @@ SLANG_UNIT_TEST(basesOfAssociatedTypesAreRequirements, NoRenderApi)
         "interface J {} interface I { associatedtype A : J; func m() -> A; } "
         "func k<U : J>(u: U) -> Int { return 1; } "
         "func f<T : I>(t: T) -> Int { return k(t.m()) + k<T.A>(t.m()); }",
-        "(BlockStmt (Return (Call + (Call k<T.A> (Call T.m (Read t))) "
-        "(Call k<T.A> (Call T.m (Read t))))))");
+        "(BlockStmt (Return (Call +<Int> (Call k<T.A> (Call T.m (Read t))) (Call "
+        "k<T.A> (Call T.m (Read t))))))");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface J {} interface I { associatedtype A : J; } "
@@ -6614,7 +6734,7 @@ SLANG_UNIT_TEST(initializerGivesVariablesTheirTypes, NoRenderApi)
     SLANG_CHECK_RENDERING(
         renderFacts,
         "@Global var g = 3 * 4; @Global let h: Float = 10;",
-        "(GlobalVar name:g Signature:{Int} Initializer:{(Call * 3 4)}) "
+        "(GlobalVar name:g Signature:{Int} Initializer:{(Call *<Int> 3 4)}) "
         "(GlobalVar name:h Signature:{Float32} Initializer:{10})");
     SLANG_CHECK_RENDERING(
         renderFacts,

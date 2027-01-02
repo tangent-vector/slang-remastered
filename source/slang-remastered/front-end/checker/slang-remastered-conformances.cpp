@@ -556,6 +556,28 @@ AnalysisResult Checker::computeConformanceTarget(AnalysisRun& run)
     if (isErrorValue(interfaceOfBase))
         return result;
 
+    // An interface that states the attribute `[sealed]` takes a conformance only from a
+    // declaration of its own module.
+    //
+    const DeclBinding* interfaceDeclaration = getBindingOfPath(interfaceOfBase);
+    if (doesInterfaceStateSealed(interfaceDeclaration))
+    {
+        const DeclBinding* moduleOfInterface =
+            getBindingOfModuleOfDeclaration(interfaceDeclaration);
+        if (getBindingOfModuleOfDeclaration(binding) != moduleOfInterface)
+        {
+            StringBuilder textOfInterface;
+            appendValue(textOfInterface, interfaceOfBase);
+            diagnose(
+                context,
+                Diagnostics::CannotInheritFromExplicitlySealedDeclarationInAnotherModule{
+                    .baseType = textOfInterface.produceString(),
+                    .moduleName = moduleOfInterface->name,
+                    .inheritanceDecl = getRangeOfNode(*context.tree, binding->syntaxNode)});
+            return result;
+        }
+    }
+
     // The conforming type of a conformance that an extension states is the extended
     // type of the extension. A diagnostic has reported an extended type that is the
     // error value.

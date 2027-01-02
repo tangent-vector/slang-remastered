@@ -377,6 +377,35 @@ struct InstanceOfCall
     BodyNode* expr = nullptr;
 };
 
+/// A candidate of a call that is applicable to the arguments of the call, with its
+/// callee.
+///
+/// The two differ for a generic function that the callee term leaves partially
+/// specialized, and each has a use of its own. The call is built with the callee, which
+/// holds the inferred generic arguments. Two applicable candidates are compared for
+/// which is better by their fields `candidate`, and not by their callees, because the
+/// parameters of the callee of `f<T>(a: T)` no longer show that the function takes an
+/// argument of any type.
+///
+struct ApplicableCandidate
+{
+    CandidateOfCall candidate;
+
+    /// The callee of the candidate, which is the reference that the call calls when it
+    /// chooses the candidate: the reference of the candidate itself, or, for a function
+    /// that the callee term leaves partially specialized, the function at the generic
+    /// arguments that the callee term states and that the checker infers.
+    ///
+    const Value* callee = nullptr;
+
+    /// Does `callee` hold a generic argument that only the default types of the
+    /// arguments of the call decide, as the callee of `f<T>(a: T)` does for the
+    /// argument `1`? The type that is expected of the call can give such a candidate
+    /// another callee, which `Checker::getCalleeOfCandidateAtExpectedClassifier` finds.
+    ///
+    bool doDefaultsDecideGenericArgument = false;
+};
+
 /// A prepared term: what the checker makes of a term before it knows which classifier,
 /// if any, is expected of the term where it stands. `checker.md` describes the kinds.
 ///
@@ -415,12 +444,13 @@ struct PreparedTerm
         Tuple,
 
         /// The term is a call with the arguments `arguments` that has not chosen its
-        /// callee yet. Several functions with the name `name` are applicable to the
-        /// call, and several of them are left once the checker has dropped each that
-        /// another is better than: `calleesOfCandidates` holds the callees of those.
-        /// `instance` is the instance of the call, when the call has one. The type that
-        /// is expected of the call can choose among them, and without such a type the
-        /// call calls `candidateOfDefaultTypes`. `tryTerm` is the `try` term whose
+        /// callee yet, because the type that is expected of the call can still decide
+        /// it. `applicableCandidates` holds the applicable functions with the name
+        /// `name` that are left once the checker has dropped each that another is
+        /// better than: several of them, or one whose callee holds a generic argument
+        /// that only the default types of the arguments decide. `instance` is the
+        /// instance of the call, when the call has one. Without an expected type, the
+        /// call calls `calleeWithoutExpectedType`. `tryTerm` is the `try` term whose
         /// operand the call is, when the call is the operand of one.
         ///
         PendingCall,
@@ -458,12 +488,12 @@ struct PreparedTerm
     ///
     List<CandidateOfCall> candidates;
 
-    /// The functions among which a term of the kind `PendingCall` still has to choose:
-    /// the callees of the applicable candidates that no other applicable candidate is
-    /// better than. Each is the reference to the function at the generic arguments at
-    /// which the call would call it, stated or inferred.
+    /// The candidates among which a term of the kind `PendingCall` still has to choose:
+    /// the applicable candidates that no other applicable candidate is better than. The
+    /// callee of each is the reference to the function at the generic arguments at
+    /// which the call calls it when no type is expected of the call.
     ///
-    List<const Value*> calleesOfCandidates;
+    List<ApplicableCandidate> applicableCandidates;
 
     /// The arguments of a term of the kind `PendingCall`, each of which is prepared and
     /// not finished.
@@ -481,11 +511,13 @@ struct PreparedTerm
     ///
     InstanceOfCall instance;
 
-    /// For a term of the kind `PendingCall`, the one candidate whose parameters have
-    /// the default types of the arguments, or null when no candidate or more than one
+    /// For a term of the kind `PendingCall`, the callee that the call calls when no
+    /// type is expected of it: the callee of its only candidate, or, among several
+    /// candidates, the callee of the one whose parameters have the default types of the
+    /// arguments. Null when, among several candidates, no candidate or more than one
     /// has them.
     ///
-    const Value* candidateOfDefaultTypes = nullptr;
+    const Value* calleeWithoutExpectedType = nullptr;
 
     /// For a term of the kind `PendingCall`, the `try` term whose operand the call is,
     /// or null when the call is the operand of no `try` term.
@@ -1196,28 +1228,6 @@ ParamOfCallee getParamOfCallee(
     ConstArrayView<const Value*> params,
     Index index);
 
-/// A candidate of a call that is applicable to the arguments of the call, with its
-/// callee.
-///
-/// The two differ for a generic function that the callee term leaves partially
-/// specialized, and each has a use of its own. The call is built with the callee, which
-/// holds the inferred generic arguments. Two applicable candidates are compared for
-/// which is better by their fields `candidate`, and not by their callees, because the
-/// parameters of the callee of `f<T>(a: T)` no longer show that the function takes an
-/// argument of any type.
-///
-struct ApplicableCandidate
-{
-    CandidateOfCall candidate;
-
-    /// The callee of the candidate, which is the reference that the call calls when it
-    /// chooses the candidate: the reference of the candidate itself, or, for a function
-    /// that the callee term leaves partially specialized, the function at the generic
-    /// arguments that the callee term states and that the checker infers.
-    ///
-    const Value* callee = nullptr;
-};
-
 /// A step in which the checker judges whether a candidate of a call is applicable. The
 /// enumerators are in the order of the steps.
 ///
@@ -1278,6 +1288,12 @@ struct JudgmentOfCandidate
     /// for any other.
     ///
     const Value* callee = nullptr;
+
+    /// Does `callee` hold a generic argument that only the default types of the
+    /// arguments of the call decide, for a judgment of the kind `Applicable`? The field
+    /// means nothing for a judgment of any other kind.
+    ///
+    bool doDefaultsDecideGenericArgument = false;
 
     /// The noun phrase with which a report names what the checker does not support
     /// yet, for a judgment of the kind `NotSupported`, and null for any other.
@@ -3264,13 +3280,32 @@ private:
         const CheckContext& context,
         const CSTTerm* term,
         const CandidateOfCall& candidate,
-        const List<PreparedTerm>& arguments);
+        const List<PreparedTerm>& arguments,
+        const Value* expectedType);
     JudgmentOfCandidate judgeCandidateInUniverse(
         const CheckContext& context,
         const CSTTerm* term,
         const CandidateOfCall& candidate,
         const List<PreparedTerm>& arguments,
+        const Value* expectedType,
         const Universe& universe);
+    PreparedTerm makeTermOfCallWithCandidatesLeft(
+        const CheckContext& context,
+        const CSTTerm* term,
+        UnownedStringSlice name,
+        const List<ApplicableCandidate>& candidatesLeft,
+        const List<PreparedTerm>& arguments,
+        const InstanceOfCall& instance,
+        const CSTTryTerm* tryTerm);
+    const Value* findCalleeWithoutExpectedType(
+        const CheckContext& context,
+        const List<ApplicableCandidate>& candidates,
+        const List<PreparedTerm>& arguments);
+    const Value* getCalleeOfCandidateAtExpectedClassifier(
+        const CheckContext& context,
+        const PreparedTerm& pending,
+        const ApplicableCandidate& candidate,
+        const Value* expectedClassifier);
     bool checkArgumentCountOfCall(
         const CheckContext& context,
         const CSTTerm* term,
@@ -3292,12 +3327,12 @@ private:
         const CandidateOfCall& second,
         Index argumentCount,
         ObstacleToComparison& ioObstacle);
-    void appendCalleesOfBestCandidates(
+    void appendBestCandidates(
         const CheckContext& context,
         const CSTTerm* term,
         const List<ApplicableCandidate>& applicableCandidates,
         Index argumentCount,
-        List<const Value*>& outCallees,
+        List<ApplicableCandidate>& outBestCandidates,
         ObstacleToComparison& outObstacle);
     PreparedTerm buildCall(
         const CheckContext& context,
@@ -3319,11 +3354,10 @@ private:
         const CSTTryTerm* tryTerm);
 
     /// Settle `pending`, a term of the kind `PendingCall`, of which no type is
-    /// expected: the call calls the one candidate whose parameters have the default
-    /// types of the arguments.
+    /// expected: the call calls its `calleeWithoutExpectedType`.
     ///
     /// Returns the checked term of the call, or an error term, after a report that the
-    /// call is ambiguous, when there is no such candidate.
+    /// call is ambiguous, when the call has no such callee.
     ///
     BodyNode* settlePendingCall(const CheckContext& context, const PreparedTerm& pending);
     BodyNode* buildCallOfPendingCall(
@@ -3336,7 +3370,9 @@ private:
         const List<const Value*>& candidates);
 
     /// Check `pending`, a term of the kind `PendingCall`, against `expectedClassifier`:
-    /// the expected type chooses among the candidates that the call has left.
+    /// the expected classifier chooses among the candidates that the call has left, and
+    /// decides the generic arguments of a candidate that the arguments of the call
+    /// leave to their default types.
     ///
     /// Returns the checked term of the call, as `checkPreparedTerm` does.
     ///
@@ -3401,6 +3437,20 @@ private:
     /// be one that its parameter does not take, as it can for a function that is not
     /// generic. The caller tests both.
     ///
+    /// A declared parameter takes its generic argument from the first of the following
+    /// that gives it one:
+    ///
+    /// - The callee term of the call
+    /// - The types of the arguments of the call that have a type of their own
+    /// - `expectedResultType`, the type that is expected of the call, or null when none
+    ///   is: the result type of the function is that type. The expected type gives
+    ///   generic arguments only when the result type can be that type, and each
+    ///   argument that waits for a type can have the type that its parameter then has.
+    /// - The default types of the arguments that wait for a type
+    ///
+    /// The function sets `outDoDefaultsDecide` to whether the last of those gives a
+    /// declared parameter its generic argument, when the result is `Inferred`.
+    ///
     /// The function reports nothing.
     ///
     OutcomeOfInference inferGenericArguments(
@@ -3408,7 +3458,9 @@ private:
         const Value* candidate,
         ConstArrayView<const Value*> statedArguments,
         const List<PreparedTerm>& arguments,
-        List<const Value*>& outDeclaredArguments);
+        const Value* expectedResultType,
+        List<const Value*>& outDeclaredArguments,
+        bool& outDoDefaultsDecide);
 
     /// Match the type `type` with `extendedType`, the fact of `ExtendedType` about the
     /// generic extension of `extension`, in which the declared parameters of the
@@ -3438,6 +3490,12 @@ private:
         PassingMode passingMode,
         UnownedStringSlice nameOfParam,
         List<PartOfArgument>& outParts);
+    bool canWaitingPartsHaveNewGenericArguments(
+        const CheckContext& context,
+        const List<PartOfArgument>& parts,
+        const List<List<Index>>& waitingPartsOfDeclaredParameters,
+        const List<const Value*>& oldArguments,
+        const List<const Value*>& newArguments);
     const Value* findDefaultTypeThatPartsShare(
         const CheckContext& context,
         const List<PartOfArgument>& parts,

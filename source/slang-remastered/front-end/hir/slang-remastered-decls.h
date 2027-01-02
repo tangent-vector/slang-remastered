@@ -430,6 +430,18 @@ bool doesFunctionStateDiscardableResult(const DeclBinding* function);
 ///
 bool doesFunctionStateMutating(const DeclBinding* function);
 
+/// Does the declaration of `interfaceDeclaration`, an interface, state the attribute
+/// `[sealed]`?
+///
+/// Only a declaration of the module of such an interface can state a conformance to it.
+///
+bool doesInterfaceStateSealed(const DeclBinding* interfaceDeclaration);
+
+/// Get the binding of the module that holds the declaration of `binding`, which is
+/// `binding` itself for the binding of a module.
+///
+const DeclBinding* getBindingOfModuleOfDeclaration(const DeclBinding* binding);
+
 /// Get the known operation that the declaration of `function`, a function, states with
 /// an attribute `[KnownSemantics(...)]`, or `KnownOperation::None` when it states none.
 ///

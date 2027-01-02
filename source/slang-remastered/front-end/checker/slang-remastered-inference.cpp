@@ -99,9 +99,14 @@
 //   the declared parameters, only a type parameter can be the whole declared type that
 //   takes a part, so a value parameter gets its generic argument from a match alone.
 //
-// We infer from the arguments alone: a declared parameter that no argument of the
-// call gives a generic argument has no inferred one, and the type that is expected of
-// the call does not help.
+// The type that is expected of the call, when the caller knows it, comes between the
+// two: the result type of the function is that type. We match the expected type with
+// the declared result type, which gives a generic argument to each declared parameter
+// of the result type that no part with a type of its own has given one. The call `f(1)`
+// of `func f<T>(a: T) -> T`, of which a `Float` is expected, therefore calls the
+// function at `Float`, and the defaults of the literal decide nothing. The expected
+// type decides no more than that: the code that resolves the call tests whether the
+// result of the call stands where the type is expected.
 //
 // ## The Extended Type of an Extension
 //
@@ -357,12 +362,48 @@ OutcomeOfInference getOutcomeOfInference(const Inference& inference, bool hasMet
 
 } // namespace
 
+/// Can each part that waits for a type have the generic argument of its declared
+/// parameter in `newArguments`, for each declared parameter that has a generic argument
+/// there and none in `oldArguments`?
+///
+/// `parts` are parts of the arguments of a call. Each of the other lists holds one
+/// entry for each declared parameter of the function that the call calls:
+/// `waitingPartsOfDeclaredParameters` holds the indices into `parts` of the parts that
+/// wait for a type and that the declared parameter takes, and `oldArguments` and
+/// `newArguments` hold the generic argument of the declared parameter, or null.
+///
+bool Checker::canWaitingPartsHaveNewGenericArguments(
+    const CheckContext& context,
+    const List<PartOfArgument>& parts,
+    const List<List<Index>>& waitingPartsOfDeclaredParameters,
+    const List<const Value*>& oldArguments,
+    const List<const Value*>& newArguments)
+{
+    for (Index i = 0; i < newArguments.getCount(); i++)
+    {
+        if (oldArguments[i])
+            continue;
+        if (!newArguments[i])
+            continue;
+        const bool canPartsHaveArgument = canEachPartHaveType(
+            context,
+            parts,
+            waitingPartsOfDeclaredParameters[i],
+            newArguments[i]);
+        if (!canPartsHaveArgument)
+            return false;
+    }
+    return true;
+}
+
 OutcomeOfInference Checker::inferGenericArguments(
     const CheckContext& context,
     const Value* candidate,
     ConstArrayView<const Value*> statedArguments,
     const List<PreparedTerm>& arguments,
-    List<const Value*>& outDeclaredArguments)
+    const Value* expectedResultType,
+    List<const Value*>& outDeclaredArguments,
+    bool& outDoDefaultsDecide)
 {
     // We infer nothing for a function for which the checker would not take stated
     // generic arguments. A `where` clause whose proposition is no conformance
@@ -487,9 +528,42 @@ OutcomeOfInference Checker::inferGenericArguments(
         }
     }
 
+    // Then, the type that is expected of the call says what the result type of the
+    // function is, which can give a generic argument to a declared parameter that the
+    // arguments of the call leave without one: the result type `T` of `f<T>(a: T)` is
+    // the type that is expected of the call `f(1)`.
+    //
+    // The match gives its generic arguments together or not at all. It gives none when
+    // the result type cannot be the expected type, and when an argument that waits for
+    // a type cannot have the type that the match gives its parameter, as the literal
+    // `1.5` cannot be an `Int`. The expected type then decides nothing about the call,
+    // and the subsumption rule says, once the call is built, whether its result stands
+    // where that type is expected.
+    //
+    if (expectedResultType)
+    {
+        const List<const Value*> argumentsBeforeMatch = inference.declaredArguments;
+        bool doesExpectedTypeDecide = matchPartOfTypeWithPartOfDeclaredType(
+            inference,
+            expectedResultType,
+            getResultTypeOfFuncType(funcType));
+        if (doesExpectedTypeDecide)
+        {
+            doesExpectedTypeDecide = canWaitingPartsHaveNewGenericArguments(
+                context,
+                parts,
+                waitingPartsOfDeclaredParameters,
+                argumentsBeforeMatch,
+                inference.declaredArguments);
+        }
+        if (!doesExpectedTypeDecide)
+            inference.declaredArguments = argumentsBeforeMatch;
+    }
+
     // Last, each declared parameter that is still without a generic argument gets a
     // type from the parts that wait for it, when they agree on one.
     //
+    bool doDefaultsDecide = false;
     for (Index i = 0; i < declaredParameterCount; i++)
     {
         if (inference.declaredArguments[i])
@@ -499,12 +573,15 @@ OutcomeOfInference Checker::inferGenericArguments(
             parts,
             waitingPartsOfDeclaredParameters[i],
             hasMetError);
+        if (inference.declaredArguments[i])
+            doDefaultsDecide = true;
     }
 
     const OutcomeOfInference outcome = getOutcomeOfInference(inference, hasMetError);
     if (outcome != OutcomeOfInference::Inferred)
         return outcome;
     outDeclaredArguments.addRange(inference.declaredArguments);
+    outDoDefaultsDecide = doDefaultsDecide;
     return OutcomeOfInference::Inferred;
 }
 
