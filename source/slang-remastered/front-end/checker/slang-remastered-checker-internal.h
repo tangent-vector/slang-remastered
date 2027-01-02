@@ -428,8 +428,9 @@ struct PreparedTerm
 
     Kind kind = Kind::Checked;
 
-    /// The term of the syntax tree, or null for a term that stands for no term of the
-    /// source text, which only `Checker::judgeCandidateAtParameterTypesOf` makes.
+    /// The term of the syntax tree for which the term stands. A term that stands for no
+    /// term of the source text, which only `Checker::judgeCandidateAtParameterTypesOf`
+    /// makes, has the term of the call whose argument it is.
     ///
     const CSTTerm* syntax = nullptr;
 
@@ -534,17 +535,6 @@ inline bool isProperValue(const PreparedTerm& prepared)
     return isProperValue(prepared.expr);
 }
 
-/// Has preparing `prepared` settled it as a term that denotes a place?
-///
-inline bool doesTermDenotePlace(const PreparedTerm& prepared)
-{
-    // A term of any other kind has no checked term yet.
-    //
-    if (prepared.kind != PreparedTerm::Kind::Checked)
-        return false;
-    return prepared.expr->isPlace;
-}
-
 /// An *implicit conversion* is a way in which the language lets a value of one
 /// classifier stand where a value of another classifier is expected, without a term
 /// that asks for it. An `ImplicitConversion` says whether there is one from a
@@ -631,6 +621,11 @@ struct PartOfArgument
     /// whole argument, and `in` for an element of a tuple.
     ///
     PassingMode passingMode = PassingMode::In;
+
+    /// The name of the parameter of the argument, with which a report names the
+    /// parameter.
+    ///
+    UnownedStringSlice nameOfParam;
 };
 
 /// How a number of generic arguments compares with the generic parameters of a generic
@@ -751,6 +746,13 @@ struct PreparedGenericArgument
         /// argument does not check against it.
         ///
         BodyNode* checkedTerm = nullptr;
+
+        /// What the check has reported, for an argument that does not check against
+        /// `classifier`: the contents of the universe of the check. The contents hold
+        /// nothing for an argument that checks, and once
+        /// `Checker::reportGenericArgumentWithoutValue` has committed them.
+        ///
+        UniverseContents reports;
     };
 
     /// The checks of the argument that the checker has made so far, each against
@@ -1168,6 +1170,32 @@ struct SpecializationOfGeneric
     const char* unsupportedConstruct = nullptr;
 };
 
+/// A parameter of the callee of a call, as the call passes an argument to it.
+///
+struct ParamOfCallee
+{
+    /// The type of the parameter, as the function type of the callee states it.
+    ///
+    const Value* type = nullptr;
+
+    /// The passing mode of the parameter.
+    ///
+    PassingMode passingMode = PassingMode::In;
+
+    /// The name of the parameter, with which a report names the parameter.
+    ///
+    UnownedStringSlice name;
+};
+
+/// Get the parameter at `index` among the parameters that `function`, the function of a
+/// callee, declares. `params` must be the declared parameters of the function type of
+/// the callee, as `getDeclaredParamsOfFuncType` gives them.
+///
+ParamOfCallee getParamOfCallee(
+    const DeclBinding* function,
+    ConstArrayView<const Value*> params,
+    Index index);
+
 /// A candidate of a call that is applicable to the arguments of the call, with its
 /// callee.
 ///
@@ -1190,6 +1218,28 @@ struct ApplicableCandidate
     const Value* callee = nullptr;
 };
 
+/// A step in which the checker judges whether a candidate of a call is applicable. The
+/// enumerators are in the order of the steps.
+///
+/// A candidate that is not applicable fails at one step, and a candidate that fails at
+/// a later step is closer to being applicable than one that fails at an earlier step.
+///
+enum class StepOfJudgingCandidate : uint8_t
+{
+    /// The call has a number of arguments that the candidate takes.
+    ///
+    ArgumentCount,
+
+    /// The candidate has a generic argument for each of its generic parameters, and
+    /// each of its constraints holds for those generic arguments.
+    ///
+    GenericArguments,
+
+    /// Each argument of the call can be passed to the parameter that takes it.
+    ///
+    Arguments,
+};
+
 /// What the checker finds when it judges whether one candidate of a call is applicable
 /// to the arguments of the call.
 ///
@@ -1201,7 +1251,9 @@ struct JudgmentOfCandidate
         ///
         Applicable,
 
-        /// The candidate is not applicable.
+        /// The candidate is not applicable: the call has a mistake when it is read as a
+        /// call of the candidate. The candidate fails at `failedStep`, and
+        /// `reportsOfCall` holds the report of each such mistake.
         ///
         NotApplicable,
 
@@ -1231,6 +1283,40 @@ struct JudgmentOfCandidate
     /// yet, for a judgment of the kind `NotSupported`, and null for any other.
     ///
     const char* unsupportedConstruct = nullptr;
+
+    /// The step at which the candidate fails, for a judgment of the kind
+    /// `NotApplicable`. The field means nothing for a judgment of any other kind.
+    ///
+    StepOfJudgingCandidate failedStep = StepOfJudgingCandidate::ArgumentCount;
+
+    /// What the call reports when it is checked as a call of the candidate alone, for a
+    /// judgment of the kind `NotApplicable`: the contents of the universe in which the
+    /// checker judged the candidate. The contents hold nothing for a judgment of any
+    /// other kind.
+    ///
+    UniverseContents reportsOfCall;
+};
+
+/// The candidates of a call that are closest to being applicable, among those that are
+/// not applicable: the candidates that fail at the latest step at which any candidate
+/// of the call fails.
+///
+struct ClosestInapplicableCandidates
+{
+    /// The number of those candidates, which is 0 while the checker has judged no
+    /// candidate of the call to be not applicable.
+    ///
+    Index count = 0;
+
+    /// The step at which those candidates fail. The field means nothing while `count`
+    /// is 0.
+    ///
+    StepOfJudgingCandidate failedStep = StepOfJudgingCandidate::ArgumentCount;
+
+    /// What the call reports when it is checked as a call of the first of those
+    /// candidates alone.
+    ///
+    UniverseContents reportsOfCallOfFirst;
 };
 
 /// What has kept the checker from telling which of two applicable candidates of a
@@ -2462,9 +2548,20 @@ public:
     /// that has to know whether the term checks before it can say what the code means.
     ///
     /// Returns the checked term, and commits the universe, when the check reports
-    /// nothing. Returns null, and discards the universe, when the check reports a
-    /// diagnostic. The check of a term with an error reports nothing, because a
-    /// diagnostic has reported the error, so such a term gives its `ErrorExpr`.
+    /// nothing. Returns null when the check reports a diagnostic, and gives the caller
+    /// what the check has reported in `outReports`, to commit or to drop. The check of
+    /// a term with an error reports nothing, because a diagnostic has reported the
+    /// error, so such a term gives its `ErrorExpr`.
+    ///
+    BodyNode* tryCheckPreparedTerm(
+        const CheckContext& context,
+        const PreparedTerm& prepared,
+        const Value* expectedClassifier,
+        UniverseContents& outReports);
+
+    /// Check `prepared` against `expectedClassifier` in a universe of its own, as the
+    /// function above does, and drop what a check that reports a diagnostic has
+    /// reported.
     ///
     BodyNode* tryCheckPreparedTerm(
         const CheckContext& context,
@@ -2719,7 +2816,8 @@ private:
     /// Check `ioArgument` against `classifier` in a universe, as `tryCheckPreparedTerm`
     /// checks its term, unless `ioArgument` holds the result of an earlier check
     /// against the same classifier. The function adds the result of a check that it
-    /// makes to `ioArgument`.
+    /// makes to `ioArgument`, with what the check has reported when the argument does
+    /// not check.
     ///
     /// Returns the checked term, or null when the argument does not check against
     /// `classifier`.
@@ -2801,18 +2899,21 @@ private:
     ///
     bool isExprKnownAtRate(const CheckContext& context, const BodyNode* expr, Rate rate);
 
-    /// Report why `argument` has no value as a generic argument of `parameter`: why the
-    /// parameter does not accept it, that it divides by zero, or that the checker does
-    /// not support it yet. `judgment` is what `judgeGenericArgument` gives for the two,
-    /// and must not be of the kind `HasValue`.
+    /// Report why `ioArgument` has no value as a generic argument of `parameter`: why
+    /// the parameter does not accept it, that it divides by zero, or that the checker
+    /// does not support it yet. `judgment` is what `judgeGenericArgument` gives for the
+    /// two, and must not be of the kind `HasValue`.
     ///
     /// The function reports nothing for a judgment of the kind `BlockedByError`,
-    /// because a diagnostic has then reported what keeps the checker from telling.
+    /// because a diagnostic has then reported what keeps the checker from telling. For
+    /// a judgment of the kind `DoesNotCheck`, it commits what the check of the argument
+    /// has reported, which `ioArgument` holds, and it must not be called a second time
+    /// for the two.
     ///
     void reportGenericArgumentWithoutValue(
         const CheckContext& context,
         const DeclBinding* parameter,
-        const PreparedTerm& argument,
+        PreparedGenericArgument& ioArgument,
         const JudgmentOfGenericArgument& judgment);
 
     /// Judge each of `ioArguments`, the prepared generic arguments of a term, against
@@ -2825,14 +2926,15 @@ private:
         const DeclBinding* generic,
         List<PreparedGenericArgument>& ioArguments);
 
-    /// Report the first argument of `arguments` that `judgment` gives as one without a
-    /// value. `judgment` is what `judgeGenericArguments` found for `generic` and
-    /// `arguments`, and must name such an argument.
+    /// Report the first argument of `ioArguments` that `judgment` gives as one without
+    /// a value, as `reportGenericArgumentWithoutValue` reports it. `judgment` is what
+    /// `judgeGenericArguments` found for `generic` and `ioArguments`, and must name
+    /// such an argument.
     ///
     void reportFirstGenericArgumentWithoutValue(
         const CheckContext& context,
         const DeclBinding* generic,
-        const List<PreparedGenericArgument>& arguments,
+        List<PreparedGenericArgument>& ioArguments,
         const JudgmentOfGenericArguments& judgment);
 
     /// Get the array type that the subscript term `term` denotes when its base is
@@ -3149,24 +3251,39 @@ private:
         const CSTTryTerm* tryTerm);
     JudgmentOfCandidate judgeCandidate(
         const CheckContext& context,
+        const CSTTerm* term,
         const CandidateOfCall& candidate,
         const List<PreparedTerm>& arguments);
+    JudgmentOfCandidate judgeCandidateInUniverse(
+        const CheckContext& context,
+        const CSTTerm* term,
+        const CandidateOfCall& candidate,
+        const List<PreparedTerm>& arguments,
+        const Universe& universe);
+    bool checkArgumentCountOfCall(
+        const CheckContext& context,
+        const CSTTerm* term,
+        const DeclBinding* function,
+        Index argumentCount);
     SpecializationOfGeneric specializeCandidateAsCalleeTermNamesIt(
         const CheckContext& context,
         const CandidateOfCall& candidate);
     JudgmentOfCandidate judgeCandidateAtParameterTypesOf(
         const CheckContext& context,
+        const CSTTerm* term,
         const CandidateOfCall& candidate,
         const CandidateOfCall& other,
         Index parameterCount);
     bool isBetterCandidate(
         const CheckContext& context,
+        const CSTTerm* term,
         const CandidateOfCall& first,
         const CandidateOfCall& second,
         Index argumentCount,
         ObstacleToComparison& ioObstacle);
     void appendCalleesOfBestCandidates(
         const CheckContext& context,
+        const CSTTerm* term,
         const List<ApplicableCandidate>& applicableCandidates,
         Index argumentCount,
         List<const Value*>& outCallees,
@@ -3217,44 +3334,43 @@ private:
         const PreparedTerm& pending,
         const Value* expectedClassifier);
 
-    /// Can `argument` be passed to a parameter of a function that has the type
-    /// `paramType` and the passing mode `passingMode`?
+    /// Pass `argument`, an argument of a call, to `param`, the parameter of the callee
+    /// that takes it.
     ///
-    /// A parameter that takes a value takes an argument that checks against its type,
-    /// which `canPassAsValue` tells. A parameter that takes a place takes a place that
-    /// holds a value of its type and allows what the mode needs.
+    /// A parameter that takes a value takes the argument as `checkPreparedTerm` checks
+    /// it against the type of the parameter. A parameter that takes a place takes the
+    /// place that the argument denotes, as `passArgumentAsPlace` passes it.
     ///
-    /// The function reports nothing, and answers `true` for an argument with an error.
-    /// `passArgument` does the passing.
+    /// Returns the expression that the call passes to the parameter, or an error term,
+    /// after a report, for an argument that the parameter does not take. The function
+    /// reports nothing about an error that a diagnostic has reported: an argument that
+    /// is an error term, and a type with an error.
+    ///
+    BodyNode* passArgument(
+        const CheckContext& context,
+        const PreparedTerm& argument,
+        const ParamOfCallee& param);
+
+    /// Pass `argument` to `param`, which must be a parameter that takes a place. The
+    /// parameter takes a place that allows what its passing mode needs and that holds a
+    /// value of its type.
+    ///
+    /// Returns what `passArgument` returns.
+    ///
+    BodyNode* passArgumentAsPlace(
+        const CheckContext& context,
+        const PreparedTerm& argument,
+        const ParamOfCallee& param);
+
+    /// Can `argument` be passed to `param`, a parameter of a callee?
+    ///
+    /// The function answers by passing the argument in a universe that it discards, so
+    /// it reports nothing. It answers `true` where `passArgument` reports nothing.
     ///
     bool canPass(
         const CheckContext& context,
         const PreparedTerm& argument,
-        const Value* paramType,
-        PassingMode passingMode);
-
-    /// Can `argument` be passed to a parameter that takes a value of the type
-    /// `paramType`?
-    ///
-    /// The function answers by checking the argument against `paramType` in a universe,
-    /// as `tryCheckPreparedTerm` does, so it reports nothing, and it answers `true` for
-    /// an argument or a type with an error that a diagnostic has reported.
-    ///
-    /// An argument that stands for no term of the source text, which
-    /// `judgeCandidateAtParameterTypesOf` makes, states a type alone. Nothing can check
-    /// such an argument, and it can be passed when `findImplicitConversion` finds a
-    /// conversion from its type to `paramType`. Neither of the two types may have an
-    /// error.
-    ///
-    bool canPassAsValue(
-        const CheckContext& context,
-        const PreparedTerm& argument,
-        const Value* paramType);
-    BodyNode* passArgument(
-        const CheckContext& context,
-        const PreparedTerm& argument,
-        const Value* paramType,
-        PassingMode passingMode);
+        const ParamOfCallee& param);
 
     /// Infer the generic arguments that `arguments`, the arguments of a call, give
     /// the declared parameters of `candidate`, the reference to a generic function
@@ -3309,6 +3425,7 @@ private:
         const PreparedTerm& argument,
         const Value* declaredType,
         PassingMode passingMode,
+        UnownedStringSlice nameOfParam,
         List<PartOfArgument>& outParts);
     const Value* findDefaultTypeThatPartsShare(
         const CheckContext& context,

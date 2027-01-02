@@ -318,6 +318,7 @@ Some code has to know whether a term checks against a classifier before it can s
 The checker asks by checking the term in a _universe_ of its own.
 A universe holds what a stretch of checking produces beside its result, which is the diagnostics that the checking reports, so checking in a universe reports nothing to the user.
 The code that entered the universe then decides what becomes of it: to _commit_ a universe is to pass what it holds to the universe around it, as if the checking had run there, and to _discard_ a universe is to drop what it holds.
+The code can also leave a universe and keep what it holds, in order to commit or to drop it later: [a call](#calls) keeps what the check of each of its candidates has reported until it knows which candidate the code means.
 A check whose universe holds no diagnostic has succeeded.
 `tryCheckPreparedTerm` checks a prepared term in a universe, and commits the universe and gives the checked term only when the check has succeeded.
 The rules of a check are therefore stated once, in the functions that check, and the question has no rules of its own.
@@ -459,12 +460,12 @@ The term of an argument does not say what the argument is for, because a name ca
 A judgment does not report that a declared parameter does not accept its argument, or that the argument has no value, because another declaration with the same name can accept an argument that one declaration does not.
 It therefore takes two steps:
 
-1. `tryCheckPreparedTerm` checks the term against the classifier in a [universe](#type-terms), as the checker checks every other term.
-   An argument whose check reports a diagnostic does not check against the classifier, and the checker discards the universe with the report.
-   The argument keeps the result of the check for each classifier, so the declarations that state one classifier share one check.
+1. `tryCheckGenericArgument` checks the term against the classifier in a [universe](#type-terms), as the checker checks every other term.
+   An argument whose check reports a diagnostic does not check against the classifier.
+   The argument keeps the result of the check for each classifier, with what a check that it does not pass has reported, so the declarations that state one classifier share one check.
 2. `evaluateExpr` gives the value of the checked term at the rate `Link`, and says what keeps the term from having one, without a report.
 
-`reportGenericArgumentWithoutValue` reports an argument that does not check by making the same check again, in the universe of the code around the argument.
+`reportGenericArgumentWithoutValue` reports an argument that does not check by committing what its check has reported.
 
 - Against a kind, the argument must denote a type of that kind, and a tuple is the tuple type of its elements.
   A type is known at every rate.
@@ -1078,23 +1079,30 @@ The description of how a call chooses its callee uses the following terms:
   The candidate has no callee when the checker infers no generic argument for one of those parameters, or when a constraint of the function does not hold for the generic arguments.
 - A candidate is _applicable_ when it has a callee, the callee declares a parameter for each argument of the call, each argument can be passed to its parameter, and the call can leave out the argument of each parameter that the callee declares after those.
   A call can leave out the argument of a parameter that has a default value and takes a value: the mode `in` or `borrow`.
+  `judgeCandidate` judges a candidate by checking the call as a call of that candidate alone, in a [universe](#type-terms) of its own, and the candidate is applicable when that check reports nothing.
+  The check has three steps, in this order: the number of arguments, the generic arguments of a generic function, and the arguments.
 - The _instance_ of a call is what the callee works on when the callee is [called on an instance](../hir/hir.md#analyses), as a function that a nominal type declares without `static` is.
   It is the base when the callee term is a member of an expression, as in `s.f()`, and the instance of the body when the callee term is a name alone.
   A callee term that names a function through its type, as in `S.f()`, gives no instance.
 
+`passArgument` passes an argument to a parameter, and reports an argument that the parameter does not take.
+`canPass` asks whether an argument can be passed by passing it in a universe that it discards.
 An argument can be passed to a parameter in the following cases:
 
-- A parameter of the mode `in` or `borrow` takes an argument that checks against the type of the parameter, which the checker finds out by checking the argument in a [universe](#type-terms).
+- A parameter of the mode `in` or `borrow` takes an argument that checks against the type of the parameter.
   Such an argument has the type of the parameter, or can be given that type, as a literal and a pending call can.
   A tuple among the arguments can be given a tuple type with as many elements as the tuple, when each element of the tuple checks against the corresponding element type: `f((1, 2))` applies to a parameter of the type `(Int, Float)`.
 - A parameter of the mode `out` takes an argument that is a place of the type of the parameter and allows writing.
 - A parameter of the mode `inout` or `ref` takes an argument that is a place of the type of the parameter and allows modifying.
-- An argument with an error rules no candidate out.
+- An argument that is an error term rules no candidate out.
   A parameter whose type has an error takes every argument that its mode allows: any argument for the mode `in` or `borrow`, and a place that allows what the mode needs for the mode `out`, `inout` or `ref`.
 
 The number of applicable candidates decides what the call is:
 
-- With no applicable candidate, the checker reports the call, with the default types of its arguments.
+- With no applicable candidate, the checker reports the call.
+  A candidate that fails at a later step of its check is _closer_ to being applicable than one that fails at an earlier step.
+  When one candidate is closer than every other, the checker commits what the check of that candidate has reported, so the call reports what it reports when that candidate is its only one: the number of its arguments, the generic arguments that its arguments do not imply or the constraint that does not hold for them, or each argument that its parameter does not take.
+  When several candidates are equally close, the checker reports that no candidate is applicable, with the default types of the arguments.
 - With one, the call calls the callee of that candidate.
 - With several, the checker drops each candidate that another applicable candidate is _better_ than, and when exactly one candidate is left, the call calls its callee.
   A candidate is better than another when it is less general: the other would be applicable to arguments that have the types of its parameters, and it would not be applicable to arguments that have the types of the parameters of the other.

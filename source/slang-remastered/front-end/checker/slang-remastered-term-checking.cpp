@@ -866,17 +866,30 @@ BodyNode* Checker::checkOverloadSet(
 BodyNode* Checker::tryCheckPreparedTerm(
     const CheckContext& context,
     const PreparedTerm& prepared,
-    const Value* expectedClassifier)
+    const Value* expectedClassifier,
+    UniverseContents& outReports)
 {
     // We check in a universe of its own. A check that reports has not given a term that
-    // the caller can use, and we discard its universe, which holds the reports.
+    // the caller can use, and the caller gets what it has reported.
     //
     Universe universe(context);
     BodyNode* checkedTerm = checkPreparedTerm(context, prepared, expectedClassifier);
     if (universe.hasReported())
+    {
+        outReports = universe.leaveAndTakeContents();
         return nullptr;
+    }
     universe.commit();
     return checkedTerm;
+}
+
+BodyNode* Checker::tryCheckPreparedTerm(
+    const CheckContext& context,
+    const PreparedTerm& prepared,
+    const Value* expectedClassifier)
+{
+    UniverseContents droppedReports;
+    return tryCheckPreparedTerm(context, prepared, expectedClassifier, droppedReports);
 }
 
 BodyNode* Checker::checkPreparedTerm(
@@ -1303,7 +1316,7 @@ void Checker::prepareGenericArguments(
         SLANG_ASSERT(positional);
         PreparedGenericArgument argument;
         argument.term = prepareTerm(context, positional->value);
-        outArguments.add(argument);
+        outArguments.add(static_cast<PreparedGenericArgument&&>(argument));
     }
 }
 
@@ -1348,8 +1361,15 @@ BodyNode* Checker::tryCheckGenericArgument(
         if (earlier.classifier == classifier)
             return earlier.checkedTerm;
     }
-    BodyNode* checkedTerm = tryCheckPreparedTerm(context, ioArgument.term, classifier);
-    ioArgument.checks.add(PreparedGenericArgument::CheckAgainstClassifier{classifier, checkedTerm});
+
+    // The result of a check that the argument does not pass keeps what the check has
+    // reported, for the report that the argument does not check.
+    //
+    PreparedGenericArgument::CheckAgainstClassifier check;
+    check.classifier = classifier;
+    check.checkedTerm = tryCheckPreparedTerm(context, ioArgument.term, classifier, check.reports);
+    BodyNode* checkedTerm = check.checkedTerm;
+    ioArgument.checks.add(static_cast<PreparedGenericArgument::CheckAgainstClassifier&&>(check));
     return checkedTerm;
 }
 
@@ -1391,9 +1411,9 @@ JudgmentOfGenericArgument Checker::judgeGenericArgument(
         return judgment;
 
     // The argument must check against the classifier. We check it in a universe, and
-    // discard the report of an argument that does not check: a judgment does not report
-    // that a parameter does not accept its argument, because another declaration with
-    // the same name can accept the argument.
+    // the argument keeps the report of a check that it does not pass: a judgment does
+    // not report that a parameter does not accept its argument, because another
+    // declaration with the same name can accept the argument.
     //
     // The classifier of the parameter is stated in terms of the generic parameters of
     // its declaration, and the classifier of the argument in terms of the code that
@@ -1788,13 +1808,33 @@ bool Checker::isExprKnownAtRate(const CheckContext& context, const BodyNode* exp
     return true;
 }
 
+/// Commit what the check of `ioArgument`, a prepared generic argument, against
+/// `classifier` has reported. `ioArgument` must hold the result of such a check, and
+/// the check must have reported something that no call has committed yet.
+///
+static void commitReportsOfCheckOfGenericArgument(
+    const CheckContext& context,
+    PreparedGenericArgument& ioArgument,
+    const Value* classifier)
+{
+    for (PreparedGenericArgument::CheckAgainstClassifier& check : ioArgument.checks)
+    {
+        if (check.classifier != classifier)
+            continue;
+        SLANG_ASSERT(check.reports.diagnostics.getCount() != 0);
+        commitContentsOfUniverse(context, check.reports);
+        return;
+    }
+    SLANG_UNREACHABLE("a generic argument without a check against the classifier");
+}
+
 void Checker::reportGenericArgumentWithoutValue(
     const CheckContext& context,
     const DeclBinding* parameter,
-    const PreparedTerm& argument,
+    PreparedGenericArgument& ioArgument,
     const JudgmentOfGenericArgument& judgment)
 {
-    const SourceRange range = getRangeOfNode(*context.tree, argument.syntax);
+    const SourceRange range = getRangeOfNode(*context.tree, ioArgument.term.syntax);
     switch (judgment.kind)
     {
     case JudgmentOfGenericArgument::Kind::HasValue:
@@ -1807,21 +1847,16 @@ void Checker::reportGenericArgumentWithoutValue(
         diagnoseNotSupportedYet(context, judgment.unsupportedConstruct, range);
         return;
 
-    // The judgment comes from a check of the argument in a universe that we discarded
-    // with what the check reported. We make the same check again, in the current
-    // universe, for its report alone: it says why the argument does not check, with a
-    // report for each element of a tuple that does not.
+    // The judgment comes from a check of the argument in a universe, and the argument
+    // holds what that check has reported: why the argument does not check, with a
+    // report for each element of a tuple that does not. We commit it.
     //
     case JudgmentOfGenericArgument::Kind::DoesNotCheck:
-        {
-            const DiagnosticBuffer& diagnostics = context.run->currentUniverse->diagnostics;
-            const Index diagnosticCountBefore = diagnostics.getCount();
-            checkPreparedTerm(context, argument, getClassifierOfDeclaredParam(context, parameter));
-            SLANG_ASSERT(diagnostics.getCount() > diagnosticCountBefore);
-            SLANG_UNUSED(diagnostics);
-            SLANG_UNUSED(diagnosticCountBefore);
-            return;
-        }
+        commitReportsOfCheckOfGenericArgument(
+            context,
+            ioArgument,
+            getClassifierOfDeclaredParam(context, parameter));
+        return;
 
     case JudgmentOfGenericArgument::Kind::IsKnownTooLate:
         diagnose(
@@ -1868,7 +1903,7 @@ JudgmentOfGenericArguments Checker::judgeGenericArguments(
 void Checker::reportFirstGenericArgumentWithoutValue(
     const CheckContext& context,
     const DeclBinding* generic,
-    const List<PreparedGenericArgument>& arguments,
+    List<PreparedGenericArgument>& ioArguments,
     const JudgmentOfGenericArguments& judgment)
 {
     const Index index = judgment.indexOfFirstWithoutValue;
@@ -1876,7 +1911,7 @@ void Checker::reportFirstGenericArgumentWithoutValue(
     reportGenericArgumentWithoutValue(
         context,
         getDeclaredParamsOfGeneric(generic->content)[index],
-        arguments[index].term,
+        ioArguments[index],
         judgment.judgmentOfFirstWithoutValue);
 }
 
@@ -2000,10 +2035,10 @@ const Value* Checker::getArrayTypeAtPreparedArguments(
     List<PreparedGenericArgument> arguments;
     PreparedGenericArgument argumentOfElementType;
     argumentOfElementType.term = elementType;
-    arguments.add(argumentOfElementType);
+    arguments.add(static_cast<PreparedGenericArgument&&>(argumentOfElementType));
     PreparedGenericArgument argumentOfElementCount;
     argumentOfElementCount.term = elementCount;
-    arguments.add(argumentOfElementCount);
+    arguments.add(static_cast<PreparedGenericArgument&&>(argumentOfElementCount));
     return specializeGenericAtPreparedArguments(context, getArrayStruct(), arguments, range);
 }
 

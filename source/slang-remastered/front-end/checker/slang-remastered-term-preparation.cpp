@@ -473,18 +473,23 @@ bool canCallLeaveOutArgumentOf(const DeclBinding* parameter)
     return !doesPassingModeTakePlace(getPassingModeOfParameter(parameter));
 }
 
-/// Can a call leave out its argument for each parameter of the function of `binding`
-/// from the index `firstIndex` on?
+/// Get the least number of arguments that a call of the function of `binding` passes:
+/// the number of the parameters of the function up to the last one whose argument a
+/// call cannot leave out.
 ///
-bool canCallLeaveOutArgumentsFromIndex(const DeclBinding* binding, Index firstIndex)
+Index getLeastArgumentCountOfCall(const DeclBinding* binding)
 {
+    // A call leaves out the arguments of the last parameters of a function only, so it
+    // passes an argument for each parameter before one whose argument it cannot leave
+    // out.
+    //
     const auto& parameters = getLeafContent(binding)->parameterScope->bindings;
-    for (Index i = firstIndex; i < parameters.getCount(); i++)
+    for (Index count = parameters.getCount(); count > 0; count--)
     {
-        if (!canCallLeaveOutArgumentOf(parameters[i]))
-            return false;
+        if (!canCallLeaveOutArgumentOf(parameters[count - 1]))
+            return count;
     }
-    return true;
+    return 0;
 }
 
 /// Get the name with which a diagnostic names the function of `function`: the name of
@@ -2501,13 +2506,17 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
 BodyNode* Checker::checkIndexOfSubscript(const CheckContext& context, const CSTTerm* index)
 {
     // A term that checks against `Int` is an index of that type, which is the default
-    // type of an integer literal. We check in a universe, and discard the report of a
-    // term that is no `Int`, because such a term can still be a `UInt`.
+    // type of an integer literal. A term that is no `Int` can still be a `UInt`, so we
+    // keep what the check reports about such a term.
     //
     const PreparedTerm prepared = prepareTerm(context, index);
     const Value* typeOfInt = getCoreType(CoreType::Int);
-    if (BodyNode* indexOfInt = tryCheckPreparedTerm(context, prepared, typeOfInt))
+    UniverseContents reportsOfCheckAgainstInt;
+    if (BodyNode* indexOfInt =
+            tryCheckPreparedTerm(context, prepared, typeOfInt, reportsOfCheckAgainstInt))
+    {
         return indexOfInt;
+    }
 
     // A term that checks against `UInt` and not against `Int`, as a variable of the
     // type `UInt` does, is an index of the type `UInt`.
@@ -2518,7 +2527,8 @@ BodyNode* Checker::checkIndexOfSubscript(const CheckContext& context, const CSTT
 
     // A term that is neither gets the report that it is no `Int`.
     //
-    return checkPreparedTerm(context, prepared, typeOfInt);
+    commitContentsOfUniverse(context, reportsOfCheckAgainstInt);
+    return createErrorExpr(index);
 }
 
 ///
@@ -3482,66 +3492,133 @@ bool Checker::canLiteralHaveType(const PreparedTerm& literal, const Value* type)
     return type == getCoreType(CoreType::Float);
 }
 
-bool Checker::canPassAsValue(
+ParamOfCallee getParamOfCallee(
+    const DeclBinding* function,
+    ConstArrayView<const Value*> params,
+    Index index)
+{
+    ParamOfCallee param;
+    param.type = getTypeOfFuncTypeParam(params[index]);
+    param.passingMode = getPassingModeOfFuncTypeParam(params[index]);
+    param.name = getLeafContent(function)->parameterScope->bindings[index]->name;
+    return param;
+}
+
+BodyNode* Checker::passArgument(
     const CheckContext& context,
     const PreparedTerm& argument,
-    const Value* paramType)
+    const ParamOfCallee& param)
 {
-    // An argument that stands for no term of the source text has no syntax at which a
-    // check could report. It is a place that holds a value of a stated type, and the
-    // read of a place is passed when the type of the place converts to the type of the
-    // parameter.
+    // A parameter that takes a value takes the argument as a value of its type.
     //
-    if (!argument.syntax)
+    if (!doesPassingModeTakePlace(param.passingMode))
+        return checkPreparedTerm(context, argument, param.type);
+    return passArgumentAsPlace(context, argument, param);
+}
+
+BodyNode* Checker::passArgumentAsPlace(
+    const CheckContext& context,
+    const PreparedTerm& argument,
+    const ParamOfCallee& param)
+{
+    SLANG_ASSERT(doesPassingModeTakePlace(param.passingMode));
+
+    // The parameter takes the place that the argument denotes. A place holds a value of
+    // one type, so the type of the parameter decides nothing about an argument that
+    // waits for a type, and we settle the argument.
+    //
+    BodyNode* settled = settleTerm(context, argument);
+
+    // A diagnostic has reported an error term, and we cannot tell whether the term that
+    // the code means denotes a place.
+    //
+    if (isErrorTerm(settled))
+        return settled;
+
+    // The callee does to the place what the passing mode of the parameter says, so the
+    // argument must denote a place that allows it. A term that denotes no place, as a
+    // call does, allows no access.
+    //
+    const Access::Enum neededAccess = getAccessThatPassingModeNeeds(param.passingMode);
+    if ((settled->accesses & neededAccess) == 0)
     {
-        SLANG_ASSERT(doesTermDenotePlace(argument));
-        SLANG_ASSERT(!doesValueHaveError(argument.expr->classifier));
-        SLANG_ASSERT(!doesValueHaveError(paramType));
-        return doesImplicitConversionExist(
-            findImplicitConversion(argument.expr->classifier, paramType));
+        diagnose(
+            context,
+            Diagnostics::ArgumentExpectedLvalue{
+                .param = param.name,
+                .arg = getRangeOfNode(*context.tree, settled->syntaxNode)});
+        return createErrorExpr(settled->syntaxNode);
     }
 
-    // Any other argument is passed when its check against the type of the parameter
-    // reports nothing.
+    // The callee uses the place as one that holds a value of the type of the parameter,
+    // so the place must hold a value of exactly that type.
     //
-    return tryCheckPreparedTerm(context, argument, paramType) != nullptr;
+    const ImplicitConversion conversion = findImplicitConversion(settled->classifier, param.type);
+    switch (conversion.kind)
+    {
+    case ImplicitConversion::Kind::Identity:
+        return settled;
+
+    // A diagnostic has reported the error that keeps us from telling whether the place
+    // holds a value of the type of the parameter.
+    //
+    case ImplicitConversion::Kind::BlockedByError:
+        return createErrorExpr(settled->syntaxNode);
+
+    // A conversion of any other kind would give the callee a new value, and not the
+    // place, so we report the place as we report a value that has no conversion to the
+    // type of the parameter.
+    //
+    default:
+        reportTermWithoutImplicitConversion(context, settled, param.type);
+        return createErrorExpr(settled->syntaxNode);
+    }
 }
 
 bool Checker::canPass(
     const CheckContext& context,
     const PreparedTerm& argument,
-    const Value* paramType,
-    PassingMode passingMode)
+    const ParamOfCallee& param)
 {
-    // A parameter that takes a value takes an argument that checks against its type.
+    // The universe holds what passing the argument reports, and nothing uses the
+    // expression that passing builds.
     //
-    if (!doesPassingModeTakePlace(passingMode))
-        return canPassAsValue(context, argument, paramType);
+    Universe universe(context);
+    passArgument(context, argument, param);
+    return !universe.hasReported();
+}
 
-    // An argument with an error rules no candidate out: its mistake has been reported,
-    // and the candidate can be the one that the code means.
-    //
-    if (doesTermHaveError(argument))
-        return true;
+/// Note `judgment`, a judgment of the kind `NotApplicable` about a candidate of a call,
+/// in `ioClosest`, which holds the closest candidates among those that the checker has
+/// judged before. The function takes the reports of the judgment when the candidate is
+/// the first of the closest candidates.
+///
+static void noteInapplicableCandidate(
+    JudgmentOfCandidate& judgment,
+    ClosestInapplicableCandidates& ioClosest)
+{
+    SLANG_ASSERT(judgment.kind == JudgmentOfCandidate::Kind::NotApplicable);
 
-    // A parameter that takes a place takes one that allows what the callee does to it.
-    // The mode of the parameter is known even when its type has an error, so an
-    // argument that is no place, or that does not allow what the mode needs, cannot be
-    // passed whatever the type is.
+    // A candidate that fails at an earlier step than the closest candidates so far is
+    // none of the closest, and one that fails at the same step is one more of them.
     //
-    if (!doesTermDenotePlace(argument))
-        return false;
-    if ((argument.expr->accesses & getAccessThatPassingModeNeeds(passingMode)) == 0)
-        return false;
+    if (ioClosest.count != 0)
+    {
+        if (judgment.failedStep < ioClosest.failedStep)
+            return;
+        if (judgment.failedStep == ioClosest.failedStep)
+        {
+            ioClosest.count++;
+            return;
+        }
+    }
 
-    // A diagnostic has reported a type with an error, which rules no place out.
+    // Any other candidate is the first that is not applicable, or fails at a later step
+    // than each one before it, so it alone is the closest so far.
     //
-    if (doesValueHaveError(paramType))
-        return true;
-
-    // The place must hold a value of the type of the parameter.
-    //
-    return argument.expr->classifier == paramType;
+    ioClosest.count = 1;
+    ioClosest.failedStep = judgment.failedStep;
+    ioClosest.reportsOfCallOfFirst = static_cast<UniverseContents&&>(judgment.reportsOfCall);
 }
 
 /// Resolve the call `term`: choose its callee among `candidates`, the candidates of the
@@ -3559,7 +3636,9 @@ bool Checker::canPass(
 ///   several are
 /// - An error term, after a report, when no candidate is applicable, or when the
 ///   checker lacks what it needs in order to tell whether a candidate is applicable,
-///   or which of several applicable candidates is better
+///   or which of several applicable candidates is better. When one candidate is closer
+///   to being applicable than every other, the call reports what it reports when that
+///   candidate is its only candidate.
 /// - An error term without a report, when a diagnostic has already reported what keeps
 ///   the call from having a callee: an error that keeps the checker from telling
 ///   whether a candidate is applicable or which of several applicable candidates is
@@ -3580,11 +3659,12 @@ PreparedTerm Checker::resolveCall(
     // candidate that the call chooses.
     //
     List<ApplicableCandidate> applicableCandidates;
+    ClosestInapplicableCandidates closestInapplicableCandidates;
     bool isAnyCandidateBlockedByError = false;
     const char* unsupportedConstruct = nullptr;
     for (const CandidateOfCall& candidate : candidates)
     {
-        const JudgmentOfCandidate judgment = judgeCandidate(context, candidate, arguments);
+        JudgmentOfCandidate judgment = judgeCandidate(context, term, candidate, arguments);
         switch (judgment.kind)
         {
         case JudgmentOfCandidate::Kind::Applicable:
@@ -3592,6 +3672,7 @@ PreparedTerm Checker::resolveCall(
             break;
 
         case JudgmentOfCandidate::Kind::NotApplicable:
+            noteInapplicableCandidate(judgment, closestInapplicableCandidates);
             break;
 
         case JudgmentOfCandidate::Kind::BlockedByError:
@@ -3625,6 +3706,20 @@ PreparedTerm Checker::resolveCall(
 
     if (applicableCandidates.getCount() == 0)
     {
+        // When one candidate is closer to being applicable than every other, we take it
+        // to be the candidate that the code means, and report the call as we do when it
+        // is the only candidate: with what the check of the call as a call of that
+        // candidate has reported.
+        //
+        if (closestInapplicableCandidates.count == 1)
+        {
+            commitContentsOfUniverse(context, closestInapplicableCandidates.reportsOfCallOfFirst);
+            return makeErrorTerm(term);
+        }
+
+        // Nothing says which of several candidates that are equally close the code
+        // means, so one report says that no candidate is applicable.
+        //
         StringBuilder argumentTypes;
         appendTypesOfArguments(context, argumentTypes, arguments);
         diagnose(
@@ -3662,6 +3757,7 @@ PreparedTerm Checker::resolveCall(
     ObstacleToComparison obstacle;
     appendCalleesOfBestCandidates(
         context,
+        term,
         applicableCandidates,
         arguments.getCount(),
         calleesOfBestCandidates,
@@ -3698,47 +3794,142 @@ PreparedTerm Checker::resolveCall(
     return pending;
 }
 
-/// Judge whether `candidate`, a candidate of a call, is applicable to `arguments`, the
-/// arguments of the call.
+/// Check that the call `term`, which has `argumentCount` arguments, passes a number of
+/// arguments that `function`, the function of a candidate of the call, takes.
 ///
-/// The function reports nothing.
+/// Returns false, after a report, for a call that passes more arguments than the
+/// function declares parameters, and for one that leaves out an argument that a call of
+/// the function cannot leave out.
+///
+bool Checker::checkArgumentCountOfCall(
+    const CheckContext& context,
+    const CSTTerm* term,
+    const DeclBinding* function,
+    Index argumentCount)
+{
+    const SourceRange range = getRangeOfNode(*context.tree, term);
+
+    // The function takes one argument at most for each parameter that it declares.
+    //
+    const Index parameterCount = getLeafContent(function)->parameterScope->bindings.getCount();
+    if (argumentCount > parameterCount)
+    {
+        diagnose(
+            context,
+            Diagnostics::TooManyArguments{
+                .got = String(int64_t(argumentCount)),
+                .expected = String(int64_t(parameterCount)),
+                .location = range});
+        return false;
+    }
+
+    // A call passes the default value of each parameter whose argument it leaves out,
+    // and it can leave out only the arguments that `getLeastArgumentCountOfCall` does
+    // not count.
+    //
+    const Index leastArgumentCount = getLeastArgumentCountOfCall(function);
+    if (argumentCount < leastArgumentCount)
+    {
+        diagnose(
+            context,
+            Diagnostics::NotEnoughArguments{
+                .got = String(int64_t(argumentCount)),
+                .expected = String(int64_t(leastArgumentCount)),
+                .location = range});
+        return false;
+    }
+    return true;
+}
+
+/// Judge whether `candidate`, a candidate of the call `term`, is applicable to
+/// `arguments`, the arguments of the call.
+///
+/// The function judges the candidate by checking the call as a call of the candidate
+/// alone, in a universe of its own, and the candidate is applicable when that check
+/// reports nothing. A judgment of the kind `NotApplicable` holds what the check has
+/// reported, which the caller can commit. The function itself reports only an error
+/// that keeps it from telling whether the candidate is applicable.
 ///
 JudgmentOfCandidate Checker::judgeCandidate(
     const CheckContext& context,
+    const CSTTerm* term,
     const CandidateOfCall& candidate,
     const List<PreparedTerm>& arguments)
+{
+    // The universe holds what the check of the call reports, so that the call can go on
+    // to its other candidates whatever this one reports.
+    //
+    Universe universe(context);
+    JudgmentOfCandidate judgment =
+        judgeCandidateInUniverse(context, term, candidate, arguments, universe);
+
+    // What the check has reported says why the candidate is not applicable, and the
+    // judgment keeps it, because it is a mistake of the call only when the call means
+    // this candidate.
+    //
+    if (judgment.kind == JudgmentOfCandidate::Kind::NotApplicable)
+    {
+        judgment.reportsOfCall = universe.leaveAndTakeContents();
+        return judgment;
+    }
+
+    // The check of an applicable candidate has reported nothing. A check that could not
+    // tell whether the candidate is applicable has reported, at most, an error that it
+    // met on the way, as the search for a witness reports an extension that it cannot
+    // decide. Such an error is there whichever candidate the call means, so its report
+    // stands.
+    //
+    universe.commit();
+    return judgment;
+}
+
+/// Judge `candidate` as `judgeCandidate` does, by checking the call `term` as a call of
+/// the candidate alone. `universe` must be the current universe of the run, and the
+/// function reports in it.
+///
+/// The judgment that the function returns holds no reports: the caller takes them from
+/// the universe.
+///
+JudgmentOfCandidate Checker::judgeCandidateInUniverse(
+    const CheckContext& context,
+    const CSTTerm* term,
+    const CandidateOfCall& candidate,
+    const List<PreparedTerm>& arguments,
+    const Universe& universe)
 {
     // A candidate is a function or a constructor. A subscript can share its name with
     // other subscripts too, but it has no name by which a call could find it.
     //
     const DeclBinding* function = getBindingOfPath(candidate.reference);
-    const DeclContent* callable = getLeafContent(function);
     SLANG_ASSERT(isFunction(function));
 
-    // A candidate is applicable when it declares a parameter for each argument of the
-    // call, the call can leave out the argument of each parameter that the candidate
-    // declares after those, and each argument can be passed to its parameter. A generic
-    // function that the callee term leaves partially specialized is applicable only
-    // when, in addition, each of its constraints holds for the generic arguments of its
-    // declared parameters: those that the callee term states, and those that the
-    // arguments of the call imply for the others.
+    // The check has three steps, and the candidate is not applicable when it fails at
+    // one of them. At each step, we report what the call reports when the candidate is
+    // its only candidate.
+    //
+    // First, the call must pass a number of arguments that the candidate takes: it
+    // declares a parameter for each argument of the call, and the call can leave out
+    // the argument of each parameter that the candidate declares after those.
     //
     JudgmentOfCandidate judgment;
     judgment.kind = JudgmentOfCandidate::Kind::NotApplicable;
+    judgment.failedStep = StepOfJudgingCandidate::ArgumentCount;
     const Index argumentCount = arguments.getCount();
-    if (callable->parameterScope->bindings.getCount() < argumentCount)
-        return judgment;
-    if (!canCallLeaveOutArgumentsFromIndex(function, argumentCount))
+    if (!checkArgumentCountOfCall(context, term, function, argumentCount))
         return judgment;
 
-    // The types of the parameters of a generic function depend on its generic
-    // arguments. The callee of a generic function that the callee term leaves partially
-    // specialized is the function at the generic arguments that the callee term states,
-    // at those that the arguments of the call imply for its other declared parameters,
-    // and at the witness of each of its constraints for those generic arguments. The
-    // candidate has no callee, and is not applicable, when the arguments of the call
-    // imply no generic argument for one of those parameters.
+    // Second, a generic function must have its generic arguments. The types of the
+    // parameters of a generic function depend on its generic arguments. The callee of a
+    // generic function that the callee term leaves partially specialized is the
+    // function at the generic arguments that the callee term states, at those that the
+    // arguments of the call imply for its other declared parameters, and at the witness
+    // of each of its constraints for those generic arguments. The candidate has no
+    // callee, and is not applicable, when the arguments of the call imply no generic
+    // argument for one of those parameters, or when one of its constraints does not
+    // hold for the generic arguments.
     //
+    judgment.failedStep = StepOfJudgingCandidate::GenericArguments;
+    const SourceRange range = getRangeOfNode(*context.tree, term);
     const Value* callee = candidate.reference;
     if (const DeclRef<GenericDeclContent> generic = as<GenericDeclContent>(candidate.reference))
     {
@@ -3757,7 +3948,16 @@ JudgmentOfCandidate Checker::judgeCandidate(
             break;
 
         case OutcomeOfInference::NotApplicable:
-            return judgment;
+            {
+                StringBuilder argumentTypes;
+                appendTypesOfArguments(context, argumentTypes, arguments);
+                diagnose(
+                    context,
+                    Diagnostics::GenericArgumentInferenceFailed{
+                        .args = argumentTypes.produceString(),
+                        .location = range});
+                return judgment;
+            }
 
         case OutcomeOfInference::BlockedByError:
             judgment.kind = JudgmentOfCandidate::Kind::BlockedByError;
@@ -3788,6 +3988,7 @@ JudgmentOfCandidate Checker::judgeCandidate(
             break;
 
         case SpecializationOfGeneric::Kind::LacksWitness:
+            reportUnmetConstraint(context, specialization.unmetConstraint, range);
             return judgment;
 
         case SpecializationOfGeneric::Kind::BlockedByError:
@@ -3801,18 +4002,18 @@ JudgmentOfCandidate Checker::judgeCandidate(
         }
     }
 
+    // Third, each argument must be one that its parameter takes. We pass every
+    // argument, and do not stop at the first that its parameter does not take, so that
+    // each such argument gets its report.
+    //
+    judgment.failedStep = StepOfJudgingCandidate::Arguments;
     const Value* funcType = getTypeOfReference(context, callee);
     const ConstArrayView<const Value*> params = getDeclaredParamsOfFuncType(funcType, function);
     for (Index i = 0; i < argumentCount; i++)
-    {
-        const bool canPassArgument = canPass(
-            context,
-            arguments[i],
-            getTypeOfFuncTypeParam(params[i]),
-            getPassingModeOfFuncTypeParam(params[i]));
-        if (!canPassArgument)
-            return judgment;
-    }
+        passArgument(context, arguments[i], getParamOfCallee(function, params, i));
+    if (universe.hasReported())
+        return judgment;
+
     judgment.kind = JudgmentOfCandidate::Kind::Applicable;
     judgment.callee = callee;
     return judgment;
@@ -3869,9 +4070,9 @@ SpecializationOfGeneric Checker::specializeCandidateAsCalleeTermNamesIt(
 /// Judge whether `candidate` would be applicable to a call whose arguments have the
 /// types of the first `parameterCount` parameters of `other`.
 ///
-/// `candidate` and `other` must be candidates of one call with `parameterCount`
-/// arguments that are both applicable to that call, and the function type of neither
-/// may have an error.
+/// `candidate` and `other` must be candidates of the call `term`, which has
+/// `parameterCount` arguments, that are both applicable to that call, and the function
+/// type of neither may have an error.
 ///
 /// The types of the parameters of `other` are those of the function as the callee term
 /// names it, which `specializeCandidateAsCalleeTermNamesIt` gives. A generic parameter
@@ -3887,6 +4088,7 @@ SpecializationOfGeneric Checker::specializeCandidateAsCalleeTermNamesIt(
 ///
 JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
     const CheckContext& context,
+    const CSTTerm* term,
     const CandidateOfCall& candidate,
     const CandidateOfCall& other,
     Index parameterCount)
@@ -3935,8 +4137,8 @@ JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
     // parameter has for the callee term. It is a place that allows every access, which
     // a parameter of any passing mode takes: the comparison is one of types, and the
     // passing modes take no part in it. The terms stand for no term of the source text,
-    // and have no syntax, so `canPassAsValue` passes such a term by its type, without a
-    // check that could report at it.
+    // so each has the term of the call as its syntax, at which the check of `candidate`
+    // reports an argument that a parameter does not take.
     //
     const DeclBinding* function = getBindingOfPath(other.reference);
     const Value* funcType = getTypeOfReference(context, otherAsCalleeTermNamesIt.reference);
@@ -3948,12 +4150,12 @@ JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
     List<PreparedTerm> argumentsOfParameterTypes;
     for (Index i = 0; i < parameterCount; i++)
     {
-        BodyNode* parameter = createNode(BodyNodeClass::ValueExpr, nullptr);
+        BodyNode* parameter = createNode(BodyNodeClass::ValueExpr, term);
         parameter->value = m_values.getDirectDeclRef(bindingsOfParams[i]);
         parameter->classifier = getTypeOfFuncTypeParam(params[i]);
         parameter->isPlace = true;
         parameter->accesses = AccessSet(Access::Everything);
-        argumentsOfParameterTypes.add(makeCheckedTerm(nullptr, parameter));
+        argumentsOfParameterTypes.add(makeCheckedTerm(term, parameter));
     }
 
     // Only a constraint of `candidate` can keep us from telling whether `candidate`
@@ -3982,12 +4184,12 @@ JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
     const DeclContent* contentOfOther = getContentOfPath(other.reference);
     if (contentOfOther->contentClass == DeclContentClass::Generic)
         contextOfComparison.parameterScopeWhoseWhereClausesHold = contentOfOther->parameterScope;
-    return judgeCandidate(contextOfComparison, candidate, argumentsOfParameterTypes);
+    return judgeCandidate(contextOfComparison, term, candidate, argumentsOfParameterTypes);
 }
 
-/// Is `first` a better candidate than `second` for a call with `argumentCount`
-/// arguments? `first` and `second` must be candidates of the call that are both
-/// applicable to it.
+/// Is `first` a better candidate than `second` for the call `term`, which has
+/// `argumentCount` arguments? `first` and `second` must be candidates of the call that
+/// are both applicable to it.
 ///
 /// A candidate is better than another when it is less general: the other would be
 /// applicable to arguments of the types of its parameters, and it would not be
@@ -4005,6 +4207,7 @@ JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
 ///
 bool Checker::isBetterCandidate(
     const CheckContext& context,
+    const CSTTerm* term,
     const CandidateOfCall& first,
     const CandidateOfCall& second,
     Index argumentCount,
@@ -4023,21 +4226,22 @@ bool Checker::isBetterCandidate(
         return false;
 
     const JudgmentOfCandidate judgmentOfSecond =
-        judgeCandidateAtParameterTypesOf(context, second, first, argumentCount);
+        judgeCandidateAtParameterTypesOf(context, term, second, first, argumentCount);
     if (judgmentOfSecond.kind != JudgmentOfCandidate::Kind::Applicable)
     {
         noteObstacleToComparison(judgmentOfSecond, ioObstacle);
         return false;
     }
     const JudgmentOfCandidate judgmentOfFirst =
-        judgeCandidateAtParameterTypesOf(context, first, second, argumentCount);
+        judgeCandidateAtParameterTypesOf(context, term, first, second, argumentCount);
     noteObstacleToComparison(judgmentOfFirst, ioObstacle);
     return judgmentOfFirst.kind == JudgmentOfCandidate::Kind::NotApplicable;
 }
 
 /// Append to `outCallees` the callee of each candidate of `applicableCandidates` that
-/// no other of those candidates is better than, for a call with `argumentCount`
-/// arguments. The function appends at least one callee when there is a candidate.
+/// no other of those candidates is better than, for the call `term`, which has
+/// `argumentCount` arguments. The function appends at least one callee when there is a
+/// candidate.
 ///
 /// The function sets `outObstacle` to what has kept it from comparing two of the
 /// candidates, when something has. A candidate whose callee it then appends could be
@@ -4045,6 +4249,7 @@ bool Checker::isBetterCandidate(
 ///
 void Checker::appendCalleesOfBestCandidates(
     const CheckContext& context,
+    const CSTTerm* term,
     const List<ApplicableCandidate>& applicableCandidates,
     Index argumentCount,
     List<const Value*>& outCallees,
@@ -4064,6 +4269,7 @@ void Checker::appendCalleesOfBestCandidates(
         {
             const bool isOtherBetter = isBetterCandidate(
                 context,
+                term,
                 other.candidate,
                 applicable.candidate,
                 argumentCount,
@@ -4203,11 +4409,7 @@ PreparedTerm Checker::buildCall(
 
     for (Index i = 0; i < arguments.getCount(); i++)
     {
-        children.add(passArgument(
-            context,
-            arguments[i],
-            getTypeOfFuncTypeParam(params[i]),
-            getPassingModeOfFuncTypeParam(params[i])));
+        children.add(passArgument(context, arguments[i], getParamOfCallee(function, params, i)));
     }
 
     // The call leaves out the arguments of the parameters that are left, and passes
@@ -4414,29 +4616,6 @@ bool Checker::checkDestinationOfThrownError(
             .errorType = textOfErrorTypeOfCallable.produceString(),
             .expr = range});
     return false;
-}
-
-/// Get the expression that passes `argument` to a parameter of the type `paramType`
-/// with the passing mode `passingMode`. `canPass` must hold for the three.
-///
-BodyNode* Checker::passArgument(
-    const CheckContext& context,
-    const PreparedTerm& argument,
-    const Value* paramType,
-    PassingMode passingMode)
-{
-    if (!doesPassingModeTakePlace(passingMode))
-        return checkPreparedTerm(context, argument, paramType);
-
-    // The parameter takes the place itself. `canPass` has shown that the argument is a
-    // place that allows what the callee does to it, unless the argument has an error.
-    //
-    if (!doesTermDenotePlace(argument))
-    {
-        SLANG_ASSERT(doesTermHaveError(argument));
-        return createErrorExpr(argument.syntax);
-    }
-    return argument.expr;
 }
 
 /// Build the call of `pending`, a term of the kind `PendingCall`, with the callee

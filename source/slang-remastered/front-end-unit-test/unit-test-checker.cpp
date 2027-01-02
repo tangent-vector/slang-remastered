@@ -1130,20 +1130,21 @@ SLANG_UNIT_TEST(tuplesAmongArgumentsTakeElementTypesOfParameters, NoRenderApi)
         "");
 
     // A tuple with an element that cannot be passed as a value of its element type, or
-    // with another number of elements than the tuple type, cannot be passed.
+    // with another number of elements than the tuple type, cannot be passed. The call
+    // reports the element, or the tuple, as a value of another type.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func g(x: (Int, Bool)) {} func f() { g((1, 2)); }",
-        "39999");
+        "30019");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func g(x: (Int, Float)) {} func f() { g((1, 2, 3)); }",
-        "39999");
+        "30019");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func g(x: Int) {} func f() { g((1, 2)); }",
-        "39999");
+        "30019");
 
     // The elements of the tuple choose among the functions of a name as whole arguments
     // do.
@@ -1175,12 +1176,13 @@ SLANG_UNIT_TEST(tuplesAmongArgumentsTakeElementTypesOfParameters, NoRenderApi)
         "func g<T>(x: T) -> T { return x; } func f() { let a = g((1, 2.5)); }",
         "(BlockStmt (LocalLet a:(Int, Float) (Call g<(Int, Float)> (MakeTuple 1 2.5))))");
 
-    // A tuple of types is no value, so no parameter takes it.
+    // A tuple of types is no value, so no parameter takes it, and each element that is
+    // a type gets a report.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func g(x: (Int, Float)) {} func f() { g((Int, Float)); }",
-        "39999");
+        "31435 31435");
 }
 
 // The test `subscriptsAfterTypesNameArrayTypes` checks the array types that a
@@ -1596,6 +1598,76 @@ SLANG_UNIT_TEST(expressionsChooseAmongOverloads, NoRenderApi)
         "no overload for '+' applicable to arguments of type (Int, Float)"));
 }
 
+// The test `callsWithoutApplicableCandidateReportClosestOne` checks what a call reports
+// when none of its candidates is applicable: what it reports as a call of the one
+// candidate that is closest to being applicable, or that no candidate is applicable
+// when several are equally close.
+//
+SLANG_UNIT_TEST(callsWithoutApplicableCandidateReportClosestOne, NoRenderApi)
+{
+    // A call of one function reports what is wrong with it as a call of that function:
+    // the number of its arguments, an argument of another type, an argument that is no
+    // place, or generic arguments that its arguments do not imply.
+    //
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func g(a: Int, b: Int) {} func f() { g(1); }",
+        "not enough arguments to call (got 1, expected 2)"));
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func g(a: Int, b: Int = 0) {} func f() { g(1, 2, 3); }",
+        "too many arguments to call (got 3, expected 2)"));
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func g(a: Int, b: Int = 0) {} func f() { g(); }",
+        "not enough arguments to call (got 0, expected 1)"));
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(a: Int, b: Int) {} func f() { g(true, 1); }",
+        "30019");
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func g(a: inout Int) {} func f() { g(1); }",
+        "argument passed to parameter 'a' must be l-value"));
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func g<T>(a: Int) {} func f() { g(1); }",
+        "could not specialize generic for arguments of type (Int)"));
+
+    // Each argument that its parameter does not take gets a report.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(a: Int, b: Int) {} func f() { g(true, 1.5); }",
+        "30019 30019");
+
+    // A candidate that takes the number of arguments of the call is closer to being
+    // applicable than one that does not, so a call whose other candidates take another
+    // number of arguments reports what a call of that one candidate reports.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(a: Int) {} func g(a: Int, b: Int) {} func g(a: Int, b: Int, c: Int) {} "
+        "func f() { g(true, 1); }",
+        "30019");
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func g(a: Int) {} func g(a: inout Int, b: Int) {} func f() { g(1, 2); }",
+        "argument passed to parameter 'a' must be l-value"));
+
+    // A candidate that has its generic arguments is closer than one whose generic
+    // arguments the call does not imply.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g<T>(a: Int) {} func g(a: Bool) {} func f() { g(1); }",
+        "30019");
+
+    // Several candidates that fail at the same step are equally close, and the call
+    // reports that no candidate is applicable.
+    //
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func g(a: Int) {} func g(a: UInt) {} func f() { g(true); }",
+        "no overload for 'g' applicable to arguments of type (Bool)"));
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func g(a: Int) {} func g(a: Int, b: Int) {} func f() { g(); }",
+        "no overload for 'g' applicable to arguments of type ()"));
+}
+
 // The test `expressionsReportMisuse` checks the expressions that the checker reports:
 // a term that is no value where one is needed, a use of an instance where there is
 // none, a name that no member has, and a call of a function on an instance where the
@@ -1624,12 +1696,13 @@ SLANG_UNIT_TEST(expressionsReportMisuse, NoRenderApi)
         "30015");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Nope = Int;", "30015");
 
-    // A function takes no type as an argument, so the call has no applicable function.
+    // A function takes no type as an argument, and the report says that the argument is
+    // no value.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func g(a: Int) {} func f() { g(Int); }",
-        "39999");
+        "31435");
 
     // A tuple with an element that denotes no value gets a report for each such
     // element, and as the target of an assignment it gets no further report.
@@ -1796,9 +1869,8 @@ SLANG_UNIT_TEST(callsPassDefaultValues, NoRenderApi)
         "ambiguous call to 'g'"));
 
     // A parameter takes an argument that is a call with several candidates when its
-    // type chooses one of them. The checker asks by checking the argument against the
-    // type in a universe, so an argument whose candidates the type does not decide
-    // gives one report, which is about the call that takes the argument.
+    // type chooses one of them. An argument whose candidates the type does not decide
+    // gives one report, which says that the argument is ambiguous.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -1809,7 +1881,7 @@ SLANG_UNIT_TEST(callsPassDefaultValues, NoRenderApi)
         "func h(a: Int, b: UInt) -> Int { return a; } "
         "func h(a: UInt, b: Int) -> Int { return b; } "
         "func g(a: Int) {} func f() { g(h(1, 1)); }",
-        "no overload for 'g' applicable to arguments of type (<ambiguous call of 'h'>)"));
+        "ambiguous call to 'h' with arguments of type (Int, Int)"));
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func h(a: Int, b: UInt) -> Int { return a; } "
@@ -2351,7 +2423,7 @@ SLANG_UNIT_TEST(expressionsCheckAccessesOfPlaces, NoRenderApi)
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func g(a: inout Int) {} func f() { let x = 1; g(x); }",
-        "39999");
+        "30047");
 
     // A parameter that takes a place takes only a place when its type has an error
     // too: the type is reported once, a place of any type can be passed, and an
@@ -2364,7 +2436,7 @@ SLANG_UNIT_TEST(expressionsCheckAccessesOfPlaces, NoRenderApi)
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func g(a: inout Missing) {} func f() { g(1); }",
-        "30015 39999");
+        "30015 30047");
 }
 
 // The test `literalsOutsideRangeOfFloatGiveWarnings` checks that a floating-point
@@ -2925,7 +2997,7 @@ SLANG_UNIT_TEST(genericArgumentsReportMisuse, NoRenderApi)
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func g<T>(a: T) -> T { return a; } func f() -> Int { return g<Int>(1.5); }",
-        "39999");
+        "30019");
 
     // The checker does not support generic arguments for a declaration that states a
     // `where` clause whose proposition is no conformance, or that has a pack
@@ -3463,12 +3535,13 @@ SLANG_UNIT_TEST(callsReportFailedInference, NoRenderApi)
         "39999");
 
     // A literal takes the type that another argument gives its generic parameter, and
-    // the function is not applicable when the literal cannot have that type.
+    // the function is not applicable when the literal cannot have that type. The call
+    // reports the literal as a value of another type.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func pair<T>(a: T, b: T) -> T { return a; } func f(k: Bool) { let x = pair(1, k); }",
-        "39999");
+        "30019");
 
     // The type that is expected of the call does not help: the arguments alone decide
     // the generic arguments.
@@ -3573,7 +3646,7 @@ SLANG_UNIT_TEST(callsInferArgumentsOfValueParameters, NoRenderApi)
         getDiagnosticIDsOfModule,
         "struct V<let N: Int> {} func g<let N: Int>(a: V<N>, b: V<N + 1>) {} "
         "func f(a: V<3>, b: V<5>) { g(a, b); }",
-        "39999");
+        "30019");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "struct V<let N: Int> {} func g<let N: Int>(b: V<N + 1>) {} "
@@ -3658,7 +3731,7 @@ SLANG_UNIT_TEST(callsInferGenericArgumentsThatCalleeLeavesOut, NoRenderApi)
         getDiagnosticIDsOfModule,
         "interface I {} struct S : I {} struct P {} func m<A : I, B>(a: A, b: B) {} "
         "func f(p: P) { m<P>(p, p); }",
-        "39999");
+        "38021");
 
     // The function is not applicable when some declared parameter gets no generic
     // argument, either from the callee term or from the arguments of the call. A
@@ -4341,7 +4414,7 @@ SLANG_UNIT_TEST(constraintsGiveMembersToTypeParameters, NoRenderApi)
         getDiagnosticIDsOfModule,
         "interface I { associatedtype A; func m() -> A; func n(a: A); } "
         "func f<T : I, U : I>(t: T, u: U) { t.n(u.m()); }",
-        "39999");
+        "30019");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I { associatedtype A; func m() -> A; } "
@@ -4514,7 +4587,7 @@ SLANG_UNIT_TEST(genericArgumentsTakeWitnesses, NoRenderApi)
         getDiagnosticIDsOfModule,
         "interface I { associatedtype A; } struct S : I { typealias A = Int; } "
         "func g<T: I>(a: T, b: T.A) {} func f(s: S) { g(s, true); }",
-        "39999");
+        "30019");
 
     // An associated type through a witness parameter of a declaration around the
     // function is settled by the reference to the function, so the inference compares
@@ -4560,7 +4633,7 @@ SLANG_UNIT_TEST(genericArgumentsTakeWitnesses, NoRenderApi)
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I {} struct N {} func g<T: I>(a: T) {} func f(n: N) { g(n); }",
-        "39999");
+        "38021");
 
     // A call can then choose another function of the name. Generic arguments after
     // the name leave a function whose constraint does not hold for them out of the
@@ -5314,7 +5387,7 @@ SLANG_UNIT_TEST(enumsAreNominalTypes, NoRenderApi)
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I {} enum E { x } func g<T: I>(a: T) {} func f(e: E) { g(e); }",
-        "39999");
+        "38021");
 
     // A function of an enum that is not `static` works on an instance of the enum,
     // and a constructor of an enum creates one.
@@ -5976,7 +6049,7 @@ SLANG_UNIT_TEST(whereClausesStateConstraints, NoRenderApi)
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I {} func g<T>(a: T) where T : I {} func f() { g(1); }",
-        "39999");
+        "31440");
     SLANG_CHECK(doesDiagnosticOutputHold(
         "interface I {} interface C { associatedtype E; } struct B : C { typealias E = Int; } "
         "func g<T : C>(a: T) where T.E : I {} func f(b: B) { g<B>(b); }",
@@ -6405,7 +6478,7 @@ SLANG_UNIT_TEST(basesOfAssociatedTypesAreRequirements, NoRenderApi)
         getDiagnosticIDsOfModule,
         "interface J {} interface K {} interface I { associatedtype A : J; func m() -> A; } "
         "func k<U : K>(u: U) {} func f<T : I>(t: T) { k(t.m()); }",
-        "39999");
+        "38021");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface J {} interface I { associatedtype A : Nope, J; func m() -> A; } "

@@ -412,7 +412,7 @@ OutcomeOfInference Checker::inferGenericArguments(
     for (Index i = 0; i < argumentCount; i++)
     {
         const PreparedTerm& argument = arguments[i];
-        const Value* declaredType = getTypeOfFuncTypeParam(params[i]);
+        const ParamOfCallee param = getParamOfCallee(function, params, i);
 
         // An argument with an error rules no function out, and neither does a
         // parameter whose type has an error. Each has been reported, and neither says
@@ -423,16 +423,12 @@ OutcomeOfInference Checker::inferGenericArguments(
             hasMetError = true;
             continue;
         }
-        if (doesValueHaveError(declaredType))
+        if (doesValueHaveError(param.type))
         {
             hasMetError = true;
             continue;
         }
-        appendPartsOfArgument(
-            argument,
-            declaredType,
-            getPassingModeOfFuncTypeParam(params[i]),
-            parts);
+        appendPartsOfArgument(argument, param.type, param.passingMode, param.name, parts);
     }
 
     // Then, we match each part that has a type of its own with the declared type that
@@ -538,37 +534,40 @@ bool Checker::matchTypeWithExtendedTypeOfGenericExtension(
     return true;
 }
 
-/// Append `argument` to `outParts` as one part, with the declared type `declaredType`
-/// and the passing mode `passingMode`.
+/// Append `argument` to `outParts` as one part, with the declared type `declaredType`,
+/// the passing mode `passingMode` and the name `nameOfParam` of its parameter.
 ///
 static void appendArgumentAsOnePart(
     const PreparedTerm& argument,
     const Value* declaredType,
     PassingMode passingMode,
+    UnownedStringSlice nameOfParam,
     List<PartOfArgument>& outParts)
 {
     PartOfArgument part;
     part.term = &argument;
     part.declaredType = declaredType;
     part.passingMode = passingMode;
+    part.nameOfParam = nameOfParam;
     outParts.add(part);
 }
 
 /// Append to `outParts` the parts of `argument`, an argument of a call, whose parameter
-/// has the declared type `declaredType` and the passing mode `passingMode`. Neither
-/// `argument` nor `declaredType` has an error.
+/// has the declared type `declaredType`, the passing mode `passingMode` and the name
+/// `nameOfParam`. Neither `argument` nor `declaredType` has an error.
 ///
 void Checker::appendPartsOfArgument(
     const PreparedTerm& argument,
     const Value* declaredType,
     PassingMode passingMode,
+    UnownedStringSlice nameOfParam,
     List<PartOfArgument>& outParts)
 {
     // Any argument but a tuple is one part.
     //
     if (argument.kind != PreparedTerm::Kind::Tuple)
     {
-        appendArgumentAsOnePart(argument, declaredType, passingMode, outParts);
+        appendArgumentAsOnePart(argument, declaredType, passingMode, nameOfParam, outParts);
         return;
     }
 
@@ -582,14 +581,19 @@ void Checker::appendPartsOfArgument(
         const ConstArrayView<const Value*> elementTypes = getElementsOfTupleType(tupleType);
         for (Index i = 0; i < elementTypes.getCount(); i++)
         {
-            appendPartsOfArgument(argument.elements[i], elementTypes[i], PassingMode::In, outParts);
+            appendPartsOfArgument(
+                argument.elements[i],
+                elementTypes[i],
+                PassingMode::In,
+                nameOfParam,
+                outParts);
         }
         return;
     }
 
     // A tuple whose parameter has any other declared type is one part as well.
     //
-    appendArgumentAsOnePart(argument, declaredType, passingMode, outParts);
+    appendArgumentAsOnePart(argument, declaredType, passingMode, nameOfParam, outParts);
 }
 
 /// Get the first default type, among those of the parts at `indicesOfParts`, that each
@@ -640,8 +644,15 @@ bool Checker::canEachPartHaveType(
 {
     for (const Index indexOfPart : indicesOfParts)
     {
+        // The part is passed to its parameter as the parameter would take it if the
+        // declared type that takes the part were `type`.
+        //
         const PartOfArgument& part = parts[indexOfPart];
-        if (!canPass(context, *part.term, type, part.passingMode))
+        ParamOfCallee param;
+        param.type = type;
+        param.passingMode = part.passingMode;
+        param.name = part.nameOfParam;
+        if (!canPass(context, *part.term, param))
             return false;
     }
     return true;
