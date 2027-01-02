@@ -53,12 +53,12 @@ entry_point computeMain()
         u32Buffer[10] = output4.w;
 
         // Test with a int vector
-        var ibase4 : int4 = int4(0x12345678, 0x9abcdef0, 0x87654321, 0xfedcba98);
+        var ibase4 : int4 = int4(0x12345678, int(0x9abcdef0), int(0x87654321), int(0xfedcba98));
         var ivalue4 : int4 = int4(0xABCDEF, 0x123456, 0x876543, 0x123456);
         var ioutput4 : int4 = bitfieldInsert(ibase4, ivalue4, 4, 8);
-        u32Buffer[11] = ioutput4.x;
-        u32Buffer[12] = ioutput4.y;
-        u32Buffer[13] = ioutput4.z;
-        u32Buffer[14] = ioutput4.w;
+        u32Buffer[11] = uint(ioutput4.x);
+        u32Buffer[12] = uint(ioutput4.y);
+        u32Buffer[13] = uint(ioutput4.z);
+        u32Buffer[14] = uint(ioutput4.w);
     }
 }

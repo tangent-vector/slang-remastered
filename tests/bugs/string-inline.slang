@@ -26,7 +26,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
 
     var hash : int = getHash("Hello World!");
 
-	var inVal : float = float(tid) + hash;
+	var inVal : float = float(tid) + float(hash);
 
 	outputBuffer[tid] = inVal;
 }

@@ -10,5 +10,5 @@
 [shader("vertex")]
 entry_point vertMain([SystemValue("VertexID")] i : int, [SystemValue("Position")] result : out float4)
 {
-    { result = i; return; }
+    { result = float4(float(i)); return; }
 }

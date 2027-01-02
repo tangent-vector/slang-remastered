@@ -47,7 +47,7 @@ func computeLoop(y : float) -> float3
 
     for (var i : int = 0; i < 8; i++)
     {
-        var k : float = compute(i, y);
+        var k : float = compute(float(i), y);
         var g : float = select(k > 0.0, k, 0.0);
         w += g;
         w3 += float3(g) * y;

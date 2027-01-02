@@ -20,7 +20,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
     }
 
     // A negative case value exercises the sign-extended high word.
-    var s : int64_t = tid.z;
+    var s : int64_t = int64_t(tid.z);
     switch (s)
     {
     case -0x100000005:      outBuf[1] = 1; break;

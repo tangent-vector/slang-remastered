@@ -25,12 +25,12 @@ func main()
     var h : half = 2.0h;
     var i64 : int64_t = 5;
     var u : uint = 3u;
-    printf("%d\n", which(i + h)); // int   + half -> half
+    printf("%d\n", which(half(i) + h)); // int   + half -> half
     //CHECK: 1
-    printf("%d\n", which(i64 + h)); // int64 + half -> half
+    printf("%d\n", which(half(i64) + h)); // int64 + half -> half
     //CHECK: 1
-    printf("%d\n", which(u + h)); // uint  + half -> half
+    printf("%d\n", which(half(u) + h)); // uint  + half -> half
     //CHECK: 1
-    printf("%d\n", which(i + 1.0f)); // int   + float -> float
+    printf("%d\n", which(float(i) + 1.0f)); // int   + float -> float
     //CHECK: 2
 }

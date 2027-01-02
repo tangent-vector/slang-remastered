@@ -6,5 +6,5 @@
 [shader("fragment")]
 entry_point fragMain([SystemValue("ClipDistance", 0)] flClipDist : float, result : out float4 )
 {
-    { result = flClipDist; return; }
+    { result = float4(flClipDist); return; }
 }

@@ -27,14 +27,14 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int
 {
     var idx : int = dispatchThreadID.x;
 
-    var val : float = idx;
+    var val : float = float(idx);
 
     // Do a format converting write!
-    rwt2D[uint2(idx, idx)] = val;
+    rwt2D[uint2(uint(idx), uint(idx))] = val;
 
-    rwt2D_2[uint2(idx, idx)] = float2(val * 2, val * 3);
+    rwt2D_2[uint2(uint(idx), uint(idx))] = float2(val * 2, val * 3);
 
-    rwt2D_4[uint2(idx, idx)] = float4(val + 1, val - 1, val * 4, val * -4);
+    rwt2D_4[uint2(uint(idx), uint(idx))] = float4(val + 1, val - 1, val * 4, val * -4);
 
     outputBuffer[idx] = val;
 }

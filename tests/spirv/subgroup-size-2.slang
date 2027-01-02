@@ -33,7 +33,7 @@ entry_point compute1()
     // CHECK-DAG: %[[PTR:[A-Za-z0-9_]+]] = Op{{.*}}AccessChain %_ptr_StorageBuffer_int %outputBuffer %int_0 %int_1
     // CHECK: OpStore %[[PTR]] %int_2
 
-    let x : int = f().x;
+    let x : int = int(f().x);
     outputBuffer[0] = x;
     outputBuffer[1] = WorkgroupSize().y;
 }
@@ -42,6 +42,6 @@ entry_point compute1()
 [numthreads(4, 5, 6)]
 entry_point compute2()
 {
-    let x : int = f().x;
+    let x : int = int(f().x);
     outputBuffer[0] = x;
 }

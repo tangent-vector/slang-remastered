@@ -28,7 +28,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
     result = result && firstbithigh(-8) == 2;
     result = result && firstbithigh(-9) == 3;
 
-    outputBuffer[0] = (result == true) ? 1 : 0;
+    outputBuffer[0] = uint((result == true) ? 1 : 0);
 }
 
 // CHECK: 1

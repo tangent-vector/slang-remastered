@@ -39,13 +39,13 @@ func calcValue(hit : HitObject) -> uint
         r += instanceID;
         r += geometryIndex;
         r += primitiveIndex;
-        r += objSomeValues.a;
-        r += clusterID;
+        r += uint(objSomeValues.a);
+        r += uint(clusterID);
 
-        r += int(posRadius.x);
-        r += int(posRadius.y);
-        r += int(posRadius.z);
-        r += int(posRadius.w);
+        r += uint(int(posRadius.x));
+        r += uint(int(posRadius.y));
+        r += uint(int(posRadius.z));
+        r += uint(int(posRadius.w));
 
         r += int(positionsRadii[0].x);
         r += int(positionsRadii[0].y);
@@ -67,10 +67,10 @@ entry_point rayGenerationMain()
 
     var idx : int = launchID.x;
 
-    var someValues : SomeValues = SomeValues(idx, idx * 2.0f);
+    var someValues : SomeValues = SomeValues(idx, float(idx) * 2.0f);
 
     var ray : RayDesc;
-    ray.Origin = float3(idx, 0, 0);
+    ray.Origin = float3(float(idx), 0, 0);
     ray.TMin = 0.01f;
     ray.Direction = float3(0, 1, 0);
     ray.TMax = 1e4f;

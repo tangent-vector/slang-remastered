@@ -14,7 +14,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] threadId : uint3)
     // CHECK: error{{.*}}E39999{{.*}}not enough arguments to call
     var s : SomeStruct = SomeStruct();
 
-    s.value = 10 + threadId.x;
+    s.value = int(10 + threadId.x);
     useStruct(s);
 }
 

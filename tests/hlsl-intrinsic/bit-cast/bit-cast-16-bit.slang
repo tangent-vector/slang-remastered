@@ -6,7 +6,7 @@
 param inputBuffer : RWStructuredBuffer<int>;
 
 func readI(index : inout int) -> int16_t { return int16_t(inputBuffer[(index++) & 0xF]); }
-func readU(index : inout int) -> uint16_t { return int16_t(inputBuffer[(index++) & 0xF]); }
+func readU(index : inout int) -> uint16_t { return uint16_t(int16_t(inputBuffer[(index++) & 0xF])); }
 func readF(index : inout int) -> float16_t { return float16_t(float(inputBuffer[(index++) & 0xF])); }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0 0 0 0 0 0 0 0 0], stride=4):out,name outputBuffer

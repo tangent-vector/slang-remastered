@@ -19,7 +19,7 @@ struct A : IInterface
     init(data1 : int) { this.data1 = data1; }
 
     [Differentiable]
-    func calc(x : float) -> float { return x * x * x * data1; }
+    func calc(x : float) -> float { return x * x * x * float(data1); }
 }
 
 struct B : IInterface
@@ -30,7 +30,7 @@ struct B : IInterface
     init(data1 : int, data2 : int) { this.data1 = data1; this.data2 = data2; }
 
     [Differentiable]
-    func calc(x : float) -> float { return x * x * data1 * data2; }
+    func calc(x : float) -> float { return x * x * float(data1) * float(data2); }
 }
 
 [Differentiable]

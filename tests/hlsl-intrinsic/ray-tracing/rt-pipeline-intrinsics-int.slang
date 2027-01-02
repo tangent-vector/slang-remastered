@@ -58,8 +58,8 @@ func CheckRayDispatchValues() -> float // all
     var ri : uint3 = DispatchRaysIndex();
     var rd : uint3 = DispatchRaysDimensions();
 
-    val += ri.x; val += ri.y; val += ri.z;
-    val += rd.x; val += rd.y; val += rd.z;
+    val += float(ri.x); val += float(ri.y); val += float(ri.z);
+    val += float(rd.x); val += float(rd.y); val += float(rd.z);
 
     return val;
 }

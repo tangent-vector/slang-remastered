@@ -23,7 +23,7 @@ func test_simple(y : float) -> float
 
     for (var i : int = 0; i < 3; i++)
     {
-        t = t * (i + 1);
+        t = t * float((i + 1));
     }
 
     return t;
@@ -37,7 +37,7 @@ func test_strided(y : float) -> float
 
     for (var i : int = 0; i < 5; i+=2)
     {
-        t = t * (i + 1);
+        t = t * float((i + 1));
     }
 
     return t;
@@ -51,7 +51,7 @@ func test_offset(y : float) -> float
 
     for (var i : int = 2; i < 5; i+=2)
     {
-        t = t * (i + 1);
+        t = t * float((i + 1));
     }
 
     return t;
@@ -65,7 +65,7 @@ func test_negative_stride(y : float) -> float
 
     for (var i : int = 7; i >= 1; i-=2)
     {
-        t = t * (i + 1);
+        t = t * float((i + 1));
     }
 
     return t;
@@ -81,7 +81,7 @@ func test_nested(y : float) -> float
     {
         for (var j : int = 0; j < 3; j++)
         {
-            t = t * (i + 4 * j + 1);
+            t = t * float((i + 4 * j + 1));
         }
     }
 
@@ -119,7 +119,7 @@ func test_nested_with_conditions(y : float) -> float
             {
                 if (j % 2 == 0)
                 {
-                    t = t * (i + 4 * j + 1);
+                    t = t * float((i + 4 * j + 1));
                 }
             }
         }
@@ -141,7 +141,7 @@ func test_with_continue(y : float) -> float
             continue;
         }
 
-        t = t * (i + 1);
+        t = t * float((i + 1));
     }
 
     return t;
@@ -166,7 +166,7 @@ func test_nested_with_continue(y : float) -> float
             if (j == 0)
                 continue;
 
-            t = t * (i + 4 * j + 1);
+            t = t * float((i + 4 * j + 1));
         }
     }
 

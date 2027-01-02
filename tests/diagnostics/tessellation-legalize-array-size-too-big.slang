@@ -27,8 +27,8 @@ struct HscOut
 entry_point hullMain(result : out HsOut)
 {
     var o : HsOut;
-    o.pos = 1;
-    o.hm = 2;
+    o.pos = float2(1);
+    o.hm = float2(2);
     { result = o; return; }
 }
 

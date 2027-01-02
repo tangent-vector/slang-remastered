@@ -16,7 +16,7 @@ entry_point computeMain([SystemValue("GroupIndex")] i : uint)
     consumeBuffer.GetDimensions(size, stride);
 
     if(i == 0)
-        outputBuffer[0] = size;
+        outputBuffer[0] = float(size);
 
     outputBuffer[i+1] = consumeBuffer.Consume();
 

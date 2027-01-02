@@ -29,7 +29,7 @@ struct PatchOutput
 entry_point hullMain(entryPointResult : out HullOutput)
 {
     var result : HullOutput;
-    result.position = 1;
+    result.position = float2(1);
     { entryPointResult = result; return; }
 }
 

@@ -8,7 +8,7 @@ param outputBuffer : RWStructuredBuffer<int>;
 [numthreads(1, 1, 1)]
 entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    var vLookup : uint3 = 3;
+    var vLookup : uint3 = uint3(3);
     vLookup.yx += int2(1, 2); // calling += (inout int2, int2).
-    outputBuffer[dispatchThreadID.x] = vLookup.x; // expect 5
+    outputBuffer[dispatchThreadID.x] = int(vLookup.x); // expect 5
 }

@@ -86,12 +86,12 @@ entry_point computeMain([SystemValue("DispatchThreadID")] threadID : uint3)
         texture = largeTexture;
         sampler = linearSampler;
     }
-    passedChecks += all(samplePair(texture, sampler) == sampleReference(first, first)) ? 1 : 0;
+    passedChecks += uint(all(samplePair(texture, sampler) == sampleReference(first, first)) ? 1 : 0);
 
     // The extra sampler is independent of the pair, so all four combinations occur.
     var extra : SamplerState = select(second, pointSampler, linearSampler);
     var expectedWithExtra : float4 = sampleReference(first, first) + 2 * sampleReference(first, second);
-    passedChecks += all(samplePairAndExtra(texture, sampler, extra) == expectedWithExtra) ? 1 : 0;
+    passedChecks += uint(all(samplePairAndExtra(texture, sampler, extra) == expectedWithExtra) ? 1 : 0);
 
     // Each iteration keeps the pair or replaces both of its parts. Invocation 0 keeps the
     // initial pair, invocations 1 and 2 carry a replacement around the back edge, and the others
@@ -180,13 +180,13 @@ entry_point computeMain([SystemValue("DispatchThreadID")] threadID : uint3)
         var largePoint : float4 = sampleReference(false, true);
         var largeLinear : float4 = sampleReference(false, false);
         var distinctPairs : uint = 0;
-        distinctPairs += any(smallPoint != smallLinear) ? 1 : 0;
-        distinctPairs += any(smallPoint != largePoint) ? 1 : 0;
-        distinctPairs += any(smallPoint != largeLinear) ? 1 : 0;
-        distinctPairs += any(smallLinear != largePoint) ? 1 : 0;
-        distinctPairs += any(smallLinear != largeLinear) ? 1 : 0;
-        distinctPairs += any(largePoint != largeLinear) ? 1 : 0;
-        outputBuffer[8] = distinctPairs == 6 ? 1 : 0;
+        distinctPairs += uint(any(smallPoint != smallLinear) ? 1 : 0);
+        distinctPairs += uint(any(smallPoint != largePoint) ? 1 : 0);
+        distinctPairs += uint(any(smallPoint != largeLinear) ? 1 : 0);
+        distinctPairs += uint(any(smallLinear != largePoint) ? 1 : 0);
+        distinctPairs += uint(any(smallLinear != largeLinear) ? 1 : 0);
+        distinctPairs += uint(any(largePoint != largeLinear) ? 1 : 0);
+        outputBuffer[8] = uint(distinctPairs == 6 ? 1 : 0);
     }
 }
 

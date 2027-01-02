@@ -79,7 +79,7 @@ func queryDimensions(combined : Sampler2D<float4>) -> float4
 {
     var width : uint; var height : uint; var levels : uint;
     combined.GetDimensions(0, width, height, levels);
-    return float4(width, height, levels, 0);
+    return float4(float(width), float(height), float(levels), 0);
 }
 
 [shader("compute")]

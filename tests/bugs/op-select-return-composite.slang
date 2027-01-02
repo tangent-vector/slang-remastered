@@ -9,7 +9,7 @@ struct CompositeType
     init(dataIn : int)
     {
         data1 = dataIn;
-        data2 = dataIn;
+        data2 = float(dataIn);
     }
     var data1 : int;
     var data2 : float;

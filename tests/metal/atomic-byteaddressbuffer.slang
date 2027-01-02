@@ -15,39 +15,39 @@ entry_point computeMain()
     //LIB: call {{.*}}.atomic.global.add.u.i32
     uintBuffer.InterlockedAdd(0, 1, oldValue);
     // BUF: 1
-    outputBuffer[0] = oldValue;
+    outputBuffer[0] = float(oldValue);
 
     uintBuffer.InterlockedAdd(0, 1, oldValue);
     // BUF: 2
-    outputBuffer[1] = int(oldValue);
+    outputBuffer[1] = float(int(oldValue));
 
     uintBuffer.InterlockedCompareExchange(0, 3, 4, oldValue);
     // BUF: 3
-    outputBuffer[2] = int(oldValue);
+    outputBuffer[2] = float(int(oldValue));
 
     uintBuffer.InterlockedOr(0, 3, oldValue);
     // BUF: 4
-    outputBuffer[3] = oldValue; // 4
+    outputBuffer[3] = float(oldValue); // 4
 
     uintBuffer.InterlockedExchange(0, 4, oldValue);
     // BUF: 7
-    outputBuffer[4] = oldValue; // 7
+    outputBuffer[4] = float(oldValue); // 7
 
     uintBuffer.InterlockedMin(0, 3, oldValue);
     // BUF: 4
-    outputBuffer[5] = oldValue; // 4
+    outputBuffer[5] = float(oldValue); // 4
 
     uintBuffer.InterlockedMax(0, 4, oldValue);
     // BUF: 3
-    outputBuffer[6] = oldValue; // 3
+    outputBuffer[6] = float(oldValue); // 3
 
     uintBuffer.InterlockedAnd(0, 7, oldValue);
     // BUF: 4
-    outputBuffer[7] = oldValue; // 4
+    outputBuffer[7] = float(oldValue); // 4
 
     uintBuffer.InterlockedXor(0, 7, oldValue);
     // BUF: 4
-    outputBuffer[8] = oldValue; // 4
+    outputBuffer[8] = float(oldValue); // 4
 
     // BUF: 3
     outputBuffer[9] = uintBuffer.Load(0);

@@ -42,7 +42,7 @@ entry_point computeMain([SystemValue("GroupIndex")] tid : uint)
 
     var passed : bool = output.data[0] == 30.0f && output.data[1] == 70.0f;
     if (tid == 0)
-        outputBuffer[0] = passed ? 1 : 0;
+        outputBuffer[0] = uint(passed ? 1 : 0);
 }
 
 // BUFFER: 1

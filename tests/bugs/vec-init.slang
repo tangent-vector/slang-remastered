@@ -7,8 +7,8 @@ param outputBuffer : RWStructuredBuffer<float>;
 [numthreads(4,1,1)]
 entry_point computeMain([SystemValue("DispatchThreadID")] dispatchID : uint2)
 {
-    var a : float = dispatchID.x * 0.5f;
-    var b : float = dispatchID.x  + 1.0f;
+    var a : float = float(dispatchID.x) * 0.5f;
+    var b : float = float(dispatchID.x) + 1.0f;
 
     var c2_0 : float2 = float2( a, b);
 

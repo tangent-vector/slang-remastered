@@ -50,7 +50,7 @@ entry_point computeMain()
         i32Buffer[11] = bitfieldExtract(0b1010111u, 3, 4); // 0b1111 -> 0b00000000000000000000000000001010
 
         // Component-wise extraction
-        var val4 : int4 = int4(0x12345678, 0x9abcdef0, 0x87654321, 0xfedcba98);
+        var val4 : int4 = int4(0x12345678, int(0x9abcdef0), int(0x87654321), int(0xfedcba98));
         var ext4 : int4 = bitfieldExtract(val4, 4, 8);
         i32Buffer[12] = ext4.x;
         i32Buffer[13] = ext4.y;

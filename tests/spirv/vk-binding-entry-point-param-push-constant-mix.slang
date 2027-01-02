@@ -14,7 +14,7 @@ entry_point main(
     explicitB : RWStructuredBuffer<float>,
     @Uniform scalarU : uint)
 {
-    explicitB[0] = scalarU;
+    explicitB[0] = float(scalarU);
 }
 
 // The explicit resource gets its requested (binding 3, set 2).

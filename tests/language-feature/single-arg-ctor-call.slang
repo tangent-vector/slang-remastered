@@ -13,7 +13,7 @@ param outputBuffer : RWStructuredBuffer<int>;
 [numthreads(1, 1, 1)]
 entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    var s : SSS = SSS(0);
+    var s : SSS = SSS(float3(0));
     // CHECK: 1
     outputBuffer[0] = int(s.v.x + 1);
 }

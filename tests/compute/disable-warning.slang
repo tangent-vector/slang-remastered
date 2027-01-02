@@ -11,7 +11,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
 {
     var v : uint = dispatchThreadID.x;
     // This coercion loses data and would normally produce a warning
-    var v1 : int16_t = v;
+    var v1 : int16_t = int16_t(v);
 
-    outputBuffer[dispatchThreadID.x] = v1;
+    outputBuffer[dispatchThreadID.x] = uint(v1);
 }

@@ -35,41 +35,41 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int
 
     // float texture operations
     val += rwt1D[idx];
-    val += rwt2D[uint2(idx, idx)];
-    val += rwt3D[uint3(idx, idx, idx)];
+    val += rwt2D[uint2(uint(idx), uint(idx))];
+    val += rwt3D[uint3(uint(idx), uint(idx), uint(idx))];
 
     rwt1D[idx] = idx;
-    rwt2D[uint2(idx, idx)] = idx;
-    rwt3D[uint3(idx, idx, idx)] = idx;
+    rwt2D[uint2(uint(idx), uint(idx))] = idx;
+    rwt3D[uint3(uint(idx), uint(idx), uint(idx))] = idx;
 
     val += rwt1D[idx];
-    val += rwt2D[uint2(idx, idx)];
-    val += rwt3D[uint3(idx, idx, idx)];
+    val += rwt2D[uint2(uint(idx), uint(idx))];
+    val += rwt3D[uint3(uint(idx), uint(idx), uint(idx))];
 
     // float2 texture operations for 1D
     var val2_1d : float2 = rwt1D_float2[idx];
-    rwt1D_float2[idx] = float2(idx, idx);
+    rwt1D_float2[idx] = float2(float(idx), float(idx));
     val2_1d = rwt1D_float2[idx];
     val += val2_1d.x;
     val += val2_1d.y;
 
     // float2 texture operations for 2D
-    var val2 : float2 = rwt2D_float2[uint2(idx, idx)];
-    rwt2D_float2[uint2(idx, idx)] = float2(idx, idx);
-    val2 = rwt2D_float2[uint2(idx, idx)];
+    var val2 : float2 = rwt2D_float2[uint2(uint(idx), uint(idx))];
+    rwt2D_float2[uint2(uint(idx), uint(idx))] = float2(float(idx), float(idx));
+    val2 = rwt2D_float2[uint2(uint(idx), uint(idx))];
     val += val2.x;
     val += val2.y;
 
     // float2 texture operations for 3D
-    var val2_3d : float2 = rwt3D_float2[uint3(idx, idx, idx)];
-    rwt3D_float2[uint3(idx, idx, idx)] = float2(idx, idx);
-    val2_3d = rwt3D_float2[uint3(idx, idx, idx)];
+    var val2_3d : float2 = rwt3D_float2[uint3(uint(idx), uint(idx), uint(idx))];
+    rwt3D_float2[uint3(uint(idx), uint(idx), uint(idx))] = float2(float(idx), float(idx));
+    val2_3d = rwt3D_float2[uint3(uint(idx), uint(idx), uint(idx))];
     val += val2_3d.x;
     val += val2_3d.y;
 
     // float4 texture operations for 1D
     var val4_1d : float4 = rwt1D_float4[idx];
-    rwt1D_float4[idx] = float4(idx, idx, idx, idx);
+    rwt1D_float4[idx] = float4(float(idx), float(idx), float(idx), float(idx));
     val4_1d = rwt1D_float4[idx];
     val += val4_1d.x;
     val += val4_1d.y;
@@ -77,18 +77,18 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int
     val += val4_1d.w;
 
     // float4 texture operations for 2D
-    var val4 : float4 = rwt2D_float4[uint2(idx, idx)];
-    rwt2D_float4[uint2(idx, idx)] = float4(idx, idx, idx, idx);
-    val4 = rwt2D_float4[uint2(idx, idx)];
+    var val4 : float4 = rwt2D_float4[uint2(uint(idx), uint(idx))];
+    rwt2D_float4[uint2(uint(idx), uint(idx))] = float4(float(idx), float(idx), float(idx), float(idx));
+    val4 = rwt2D_float4[uint2(uint(idx), uint(idx))];
     val += val4.x;
     val += val4.y;
     val += val4.z;
     val += val4.w;
 
     // float4 texture operations for 3D
-    var val4_3d : float4 = rwt3D_float4[uint3(idx, idx, idx)];
-    rwt3D_float4[uint3(idx, idx, idx)] = float4(idx, idx, idx, idx);
-    val4_3d = rwt3D_float4[uint3(idx, idx, idx)];
+    var val4_3d : float4 = rwt3D_float4[uint3(uint(idx), uint(idx), uint(idx))];
+    rwt3D_float4[uint3(uint(idx), uint(idx), uint(idx))] = float4(float(idx), float(idx), float(idx), float(idx));
+    val4_3d = rwt3D_float4[uint3(uint(idx), uint(idx), uint(idx))];
     val += val4_3d.x;
     val += val4_3d.y;
     val += val4_3d.z;

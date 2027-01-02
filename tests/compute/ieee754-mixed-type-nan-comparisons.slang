@@ -26,12 +26,12 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
     // CHECK: 0
     // CHECK: 0
     // CHECK: 0
-    outputBuffer[testIndex++] = (iONE == fNAN) ? 1u : 0u;   // int 1 == float NaN -> false
-    outputBuffer[testIndex++] = (iONE != fNAN) ? 1u : 0u;   // int 1 != float NaN -> true
-    outputBuffer[testIndex++] = (iONE < fNAN) ? 1u : 0u;    // int 1 < float NaN -> false
-    outputBuffer[testIndex++] = (iONE > fNAN) ? 1u : 0u;    // int 1 > float NaN -> false
-    outputBuffer[testIndex++] = (iONE <= fNAN) ? 1u : 0u;   // int 1 <= float NaN -> false
-    outputBuffer[testIndex++] = (iONE >= fNAN) ? 1u : 0u;   // int 1 >= float NaN -> false
+    outputBuffer[testIndex++] = (float(iONE) == fNAN) ? 1u : 0u;   // int 1 == float NaN -> false
+    outputBuffer[testIndex++] = (float(iONE) != fNAN) ? 1u : 0u;   // int 1 != float NaN -> true
+    outputBuffer[testIndex++] = (float(iONE) < fNAN) ? 1u : 0u;    // int 1 < float NaN -> false
+    outputBuffer[testIndex++] = (float(iONE) > fNAN) ? 1u : 0u;    // int 1 > float NaN -> false
+    outputBuffer[testIndex++] = (float(iONE) <= fNAN) ? 1u : 0u;   // int 1 <= float NaN -> false
+    outputBuffer[testIndex++] = (float(iONE) >= fNAN) ? 1u : 0u;   // int 1 >= float NaN -> false
 
     // Test float NaN compared with int - same results but different operand order
     // CHECK: 0
@@ -40,41 +40,41 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
     // CHECK: 0
     // CHECK: 0
     // CHECK: 0
-    outputBuffer[testIndex++] = (fNAN == iONE) ? 1u : 0u;   // float NaN == int 1 -> false
-    outputBuffer[testIndex++] = (fNAN != iONE) ? 1u : 0u;   // float NaN != int 1 -> true
-    outputBuffer[testIndex++] = (fNAN < iONE) ? 1u : 0u;    // float NaN < int 1 -> false
-    outputBuffer[testIndex++] = (fNAN > iONE) ? 1u : 0u;    // float NaN > int 1 -> false
-    outputBuffer[testIndex++] = (fNAN <= iONE) ? 1u : 0u;   // float NaN <= int 1 -> false
-    outputBuffer[testIndex++] = (fNAN >= iONE) ? 1u : 0u;   // float NaN >= int 1 -> false
+    outputBuffer[testIndex++] = (fNAN == float(iONE)) ? 1u : 0u;   // float NaN == int 1 -> false
+    outputBuffer[testIndex++] = (fNAN != float(iONE)) ? 1u : 0u;   // float NaN != int 1 -> true
+    outputBuffer[testIndex++] = (fNAN < float(iONE)) ? 1u : 0u;    // float NaN < int 1 -> false
+    outputBuffer[testIndex++] = (fNAN > float(iONE)) ? 1u : 0u;    // float NaN > int 1 -> false
+    outputBuffer[testIndex++] = (fNAN <= float(iONE)) ? 1u : 0u;   // float NaN <= int 1 -> false
+    outputBuffer[testIndex++] = (fNAN >= float(iONE)) ? 1u : 0u;   // float NaN >= int 1 -> false
 
     // Test with different int values to ensure consistent behavior
     // CHECK: 0
     // CHECK: 1
     // CHECK: 0
     // CHECK: 1
-    outputBuffer[testIndex++] = (iZERO == fNAN) ? 1u : 0u;  // int 0 == float NaN -> false
-    outputBuffer[testIndex++] = (iZERO != fNAN) ? 1u : 0u;  // int 0 != float NaN -> true
-    outputBuffer[testIndex++] = (fNAN == iZERO) ? 1u : 0u;  // float NaN == int 0 -> false
-    outputBuffer[testIndex++] = (fNAN != iZERO) ? 1u : 0u;  // float NaN != int 0 -> true
+    outputBuffer[testIndex++] = (float(iZERO) == fNAN) ? 1u : 0u;  // int 0 == float NaN -> false
+    outputBuffer[testIndex++] = (float(iZERO) != fNAN) ? 1u : 0u;  // int 0 != float NaN -> true
+    outputBuffer[testIndex++] = (fNAN == float(iZERO)) ? 1u : 0u;  // float NaN == int 0 -> false
+    outputBuffer[testIndex++] = (fNAN != float(iZERO)) ? 1u : 0u;  // float NaN != int 0 -> true
 
     // Test unsigned int with float NaN
     // CHECK: 0
     // CHECK: 1
     // CHECK: 0
     // CHECK: 1
-    outputBuffer[testIndex++] = (uONE == fNAN) ? 1u : 0u;   // uint 1 == float NaN -> false
-    outputBuffer[testIndex++] = (uONE != fNAN) ? 1u : 0u;   // uint 1 != float NaN -> true
-    outputBuffer[testIndex++] = (fNAN == uONE) ? 1u : 0u;   // float NaN == uint 1 -> false
-    outputBuffer[testIndex++] = (fNAN != uONE) ? 1u : 0u;   // float NaN != uint 1 -> true
+    outputBuffer[testIndex++] = (float(uONE) == fNAN) ? 1u : 0u;   // uint 1 == float NaN -> false
+    outputBuffer[testIndex++] = (float(uONE) != fNAN) ? 1u : 0u;   // uint 1 != float NaN -> true
+    outputBuffer[testIndex++] = (fNAN == float(uONE)) ? 1u : 0u;   // float NaN == uint 1 -> false
+    outputBuffer[testIndex++] = (fNAN != float(uONE)) ? 1u : 0u;   // float NaN != uint 1 -> true
 
     // Test normal int vs float comparisons (no NaN) to ensure type promotion works
     // CHECK: 1
     // CHECK: 1
     // CHECK: 1
     // CHECK: 1
-    outputBuffer[testIndex++] = (iONE == fONE) ? 1u : 0u;   // int 1 == float 1.0 -> true
-    outputBuffer[testIndex++] = (fONE == iONE) ? 1u : 0u;   // float 1.0 == int 1 -> true
-    outputBuffer[testIndex++] = (iZERO < fONE) ? 1u : 0u;   // int 0 < float 1.0 -> true
-    outputBuffer[testIndex++] = (fONE > iZERO) ? 1u : 0u;   // float 1.0 > int 0 -> true
+    outputBuffer[testIndex++] = (float(iONE) == fONE) ? 1u : 0u;   // int 1 == float 1.0 -> true
+    outputBuffer[testIndex++] = (fONE == float(iONE)) ? 1u : 0u;   // float 1.0 == int 1 -> true
+    outputBuffer[testIndex++] = (float(iZERO) < fONE) ? 1u : 0u;   // int 0 < float 1.0 -> true
+    outputBuffer[testIndex++] = (fONE > float(iZERO)) ? 1u : 0u;   // float 1.0 > int 0 -> true
 }
 

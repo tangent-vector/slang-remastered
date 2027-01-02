@@ -22,7 +22,7 @@ param outputBuffer : RWStructuredBuffer<int>;
 
 func comp<T : IArithmetic, let N : int>(v1 : vector<T,N>, v2 : vector<T,N>) -> bool
 {
-    for (var i : uint = 0; i < N; i++)
+    for (var i : uint = 0; i < uint(N); i++)
         if (v1[i] != v2[i])
             return false;
 

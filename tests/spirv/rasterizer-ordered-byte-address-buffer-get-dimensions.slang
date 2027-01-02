@@ -18,5 +18,5 @@ entry_point fragMain([SystemValue("Target")] result : out float4)
     buf.GetDimensions(dim);
     var orig : uint;
     buf.InterlockedAdd(0, 1, orig);
-    { result = float4(dim, orig, 0, 1); return; }
+    { result = float4(float(dim), float(orig), 0, 1); return; }
 }

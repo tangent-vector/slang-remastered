@@ -29,6 +29,6 @@ func use<T>(x : T) -> int
 [numthreads(1, 1, 1)]
 entry_point computeMain([SystemValue("GroupIndex")] i : uint)
 {
-    outputBuffer[0] = use(c);
+    outputBuffer[0] = uint(use(c));
 }
 

@@ -20,7 +20,7 @@ struct test
 entry_point computeMain()
 {
     test.DoStuff();
-    outputBuffer[0] = test.a.v;
+    outputBuffer[0] = int(test.a.v);
 
     // CHECK: type: int32_t
     // CHECK-NEXT: 1337

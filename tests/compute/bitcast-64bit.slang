@@ -29,8 +29,8 @@ entry_point computeMain()
 {
     var t1 : double = -1.0;
     var t2 : uint64_t = 2;
-    gOutputBuffer[0] = icast(t1);    // 0xBFF0000000000000 => 13830554455654793216
-    gOutputBuffer[1] = icast(t2);    // 0x0000000000000002 => 2
+    gOutputBuffer[0] = uint64_t(icast(t1));    // 0xBFF0000000000000 => 13830554455654793216
+    gOutputBuffer[1] = uint64_t(icast(t2));    // 0x0000000000000002 => 2
 
     var t3 : double = 3.0;
     var t4 : int64_t = -4;

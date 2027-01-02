@@ -23,7 +23,7 @@ func requireShader64BitIndexing(n : int) -> int
 [numthreads(1, 1, 1)]
 entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    var i : int = dispatchThreadID.x;
+    var i : int = int(dispatchThreadID.x);
     outputBuffer[i] = requireShader64BitIndexing(outputBuffer[i]);
 }
 

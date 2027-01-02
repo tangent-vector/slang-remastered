@@ -19,7 +19,7 @@ entry_point computeMain()
     // 0xFFFFFFFF, so `neg > zero` is true (it would be false under signed semantics).
     var neg : int = int(outputBuffer[8]) - 1; // -1
     var zero : uint = outputBuffer[9];         // 0
-    outputBuffer[8] = (neg > zero) ? 111u : 0u; // unsigned compare -> 111
+    outputBuffer[8] = (uint(neg) > zero) ? 111u : 0u; // unsigned compare -> 111
     outputBuffer[9] = uint(neg) + zero + 1u;     // 0xFFFFFFFF + 1 wraps -> 0
 
     var big : uint = outputBuffer[0] + 0xFFFFFFFFu; // 0xFFFFFFFF (4294967295)

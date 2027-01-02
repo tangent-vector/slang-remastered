@@ -26,6 +26,6 @@ param p1 : ParameterBlock<P>;
 [NumThreads(4, 1, 1)]
 entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    var tid : uint = dispatchThreadID.x;
+    var tid : uint = uint(dispatchThreadID.x);
     gOutput[tid] = gInput[tid] + p1.t.Load(int3(0,0,0)).x * gOutput[tid];
 }

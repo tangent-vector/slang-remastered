@@ -23,7 +23,7 @@ struct IntDefiner<let TMult : int>
 {
     var color : float4 = float4(0.3, 0.7, 0.55, 1.0);
 
-    func get_color() -> float4 { return color * TMult; }
+    func get_color() -> float4 { return color * float(TMult); }
 }
 
 // Enum types should work fine (no error expected)

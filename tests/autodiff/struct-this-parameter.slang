@@ -24,7 +24,7 @@ struct A : IDifferentiable
     [Differentiable]
     func write<let N : int>(value : vector<float, N>, offset : inout uint)
     {
-        [ForceUnroll] for (var i : uint = 0; i < N; i++) write(value[i], offset);
+        [ForceUnroll] for (var i : uint = 0; i < uint(N); i++) write(value[i], offset);
     }
 }
 

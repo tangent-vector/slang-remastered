@@ -5,7 +5,7 @@ param outputBuffer : RWStructuredBuffer<float>;
 
 func rng(state : int, x : float) -> float
 {
-    return state + x;
+    return float(state) + x;
 }
 
 [BackwardDerivativeOf(rng)]

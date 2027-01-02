@@ -9,5 +9,5 @@ param output : RWStructuredBuffer<float>;
 [numthreads(1,1,1)]
 entry_point main()
 {
-    output[0] = vmin;
+    output[0] = float(vmin);
 }

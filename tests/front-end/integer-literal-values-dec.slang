@@ -13,15 +13,15 @@ func main()
     var uptr : uintptr_t;
 
     // minimum decimal values for the usual types
-    i32 = -2147483648;
+    i32 = int32_t(-2147483648);
     printf("'i32=0x%x'\n", i32);
     //CHECK: 'i32=0x80000000'
 
-    u32 = 0U;
+    u32 = uint32_t(0U);
     printf("'u32=0x%x'\n", u32);
     //CHECK: 'u32=0x0'
 
-    i64 = -9223372036854775808;
+    i64 = int64_t(-9223372036854775808);
     printf("'i64=0x%llx'\n", i64);
     //CHECK: 'i64=0x8000000000000000'
 
@@ -43,7 +43,7 @@ func main()
     printf("'i32=0x%x'\n", i32);
     //CHECK: 'i32=0xff439eb2'
 
-    u32 = 123456789U;
+    u32 = uint32_t(123456789U);
     printf("'u32=0x%x'\n", u32);
     //CHECK: 'u32=0x75bcd15'
 
@@ -69,7 +69,7 @@ func main()
     printf("'i32=0x%x'\n", i32);
     //CHECK: 'i32=0x7fffffff'
 
-    u32 = 4294967295U;
+    u32 = uint32_t(4294967295U);
     printf("'u32=0x%x'\n", u32);
     //CHECK: 'u32=0xffffffff'
 

@@ -13,5 +13,5 @@ entry_point main(
     [SystemValue("InnerCoverage")] innerCoverage : uint,
     [SystemValue("Target")] result : out float4)
 {
-    result = innerCoverage;
+    result = float4(float(innerCoverage));
 }

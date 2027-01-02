@@ -24,5 +24,5 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
     var dpx : DifferentialPair<float> = DifferentialPair<float>(4.0f, 1.0f);
     var res : bool = __fwd_diff(myFunc)(fIn, dpx);
 
-    outputBuffer[0] = res?1:0;
+    outputBuffer[0] = float(res?1:0);
 }

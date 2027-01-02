@@ -23,5 +23,5 @@ entry_point main(
     // CHECK: OpDecorate %{{.*}} NonUniform
     // CHECK: OpImageFetch
     var v : float = fetchData(uv.xy, uv.z);
-    { result = v; return; }
+    { result = float4(v); return; }
 }

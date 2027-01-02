@@ -24,7 +24,7 @@ entry_point rayGenerationMain()
     var idx : int = DispatchRaysIndex().x;
 
     var ray : RayDesc;
-    ray.Origin = float3(idx, 0, 0);
+    ray.Origin = float3(float(idx), 0, 0);
     ray.TMin = 0.01f;
     ray.Direction = float3(0, 1, 0);
     ray.TMax = 1e4f;
@@ -46,7 +46,7 @@ entry_point rayGenerationMain()
     // PTX: _optix_hitobject_invoke
     HitObject.Invoke(hitFromTrace, payload);
 
-    outputBuffer[idx] = hitFromTrace.IsHit() ? 1 : 0;
+    outputBuffer[idx] = uint(hitFromTrace.IsHit() ? 1 : 0);
 }
 
 [shader("raygeneration")]
@@ -55,7 +55,7 @@ entry_point rayGenEmpty()
     var idx : int = DispatchRaysIndex().x;
 
     var ray : RayDesc;
-    ray.Origin = float3(idx, 0, 0);
+    ray.Origin = float3(float(idx), 0, 0);
     ray.TMin = 0.01f;
     ray.Direction = float3(0, 1, 0);
     ray.TMax = 1e4f;
@@ -70,5 +70,5 @@ entry_point rayGenEmpty()
     // EMPTYPTX: _optix_hitobject_invoke
     HitObject.Invoke(hitFromTrace, payload);
 
-    outputBuffer[idx] = hitFromTrace.IsHit() ? 1 : 0;
+    outputBuffer[idx] = uint(hitFromTrace.IsHit() ? 1 : 0);
 }

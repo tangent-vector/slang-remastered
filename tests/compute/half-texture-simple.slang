@@ -32,7 +32,7 @@ param outputBuffer : RWStructuredBuffer<float>;
 entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     var idx : uint = dispatchThreadID.x;
-    var u : float = idx * (1.0f / 4);
+    var u : float = float(idx) * (1.0f / 4);
 
     var val : float = 0.0f;
 

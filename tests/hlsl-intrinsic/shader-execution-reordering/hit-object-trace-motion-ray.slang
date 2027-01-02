@@ -34,7 +34,7 @@ func calcValue(hit : HitObject) -> uint
         r += instanceID;
         r += geometryIndex;
         r += primitiveIndex;
-        r += objSomeValues.a;
+        r += uint(objSomeValues.a);
     }
 
     return r;
@@ -48,12 +48,12 @@ entry_point rayGenerationMain()
 
     var idx : int = launchID.x;
 
-    var currentTime : float = idx / 4;
+    var currentTime : float = float(idx / 4);
 
-    var someValues : SomeValues = SomeValues(idx, idx * 2.0f);
+    var someValues : SomeValues = SomeValues(idx, float(idx) * 2.0f);
 
     var ray : RayDesc;
-    ray.Origin = float3(idx, 0, 0);
+    ray.Origin = float3(float(idx), 0, 0);
     ray.TMin = 0.01f;
     ray.Direction = float3(0, 1, 0);
     ray.TMax = 1e4f;

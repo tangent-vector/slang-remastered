@@ -13,7 +13,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
     {
         if (i >= 3)
             break;
-        outputBuffer[i] = i;
+        outputBuffer[i] = uint(i);
         i++;
     }
 }

@@ -84,8 +84,8 @@ entry_point computeMain()
     for (var i : int = 0; i < 9; i++)
         params[i] = parametersFloat[i];
 
-    resultBuffer[0] = forwardCheck();
-    resultBuffer[1] = parameterCountCheck();
+    resultBuffer[0] = uint(forwardCheck());
+    resultBuffer[1] = uint(parameterCountCheck());
 
     // BUFFER: 1
     // BUFFER-NEXT: 1

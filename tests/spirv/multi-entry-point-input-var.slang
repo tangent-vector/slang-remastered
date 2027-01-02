@@ -4,7 +4,7 @@
 
 [shader("vertex")]
 entry_point vmain([SystemValue("VertexID")] vertex_id : uint, [SystemValue("Position")] result : out float4) {
-  { result = float4(vertex_id, 0, 0, 1); return; }
+  { result = float4(float(vertex_id), 0, 0, 1); return; }
 }
 
 [shader("pixel")]

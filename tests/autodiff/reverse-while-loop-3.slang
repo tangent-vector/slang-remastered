@@ -38,7 +38,7 @@ func test_simple_while(y : float, n : uint) -> float
     var d : Data = Data(y);
     var p : P;
     p.terminated = false;
-    var i : int = n;
+    var i : int = int(n);
 
     if (p.isTerminated())
         return d.t;

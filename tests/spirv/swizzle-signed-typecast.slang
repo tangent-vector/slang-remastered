@@ -5,8 +5,8 @@
 param tex : RWTexture2D<uint3>;
 func fn(origPos : inout int2, offset : uint)
 {
-  origPos.x += offset;
-  origPos.y += offset;
+  origPos.x += int(offset);
+  origPos.y += int(offset);
 }
 
 func id(coord : float3) -> uint3

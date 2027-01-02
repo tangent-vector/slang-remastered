@@ -41,7 +41,7 @@ func test(arr : float[10], result : out float[3])
 {
     var sum : float = 0;
     [ForceUnroll]
-    for (var i : int = 0; i < LatentTexture.kLatentDimsCount + kDecoderInputCount; i++)
+    for (var i : int = 0; uint32_t(i) < LatentTexture.kLatentDimsCount + kDecoderInputCount; i++)
         sum += arr[i];
     result[0] = sum;
     result[1] = sum;
@@ -64,7 +64,7 @@ func evalDecoder() -> float
     input[4] = 4;
     input[5] = 5;
     [ForceUnroll]
-    for (var i : int = 0; i < LatentTexture.kLatentDimsCount; i++)
+    for (var i : int = 0; uint32_t(i) < LatentTexture.kLatentDimsCount; i++)
     {
         input[kDecoderInputCount + i] = latentCode[i];
     }

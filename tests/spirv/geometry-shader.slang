@@ -32,9 +32,9 @@ entry_point gsMain([SystemValue("PrimitiveID")] triIdx : uint, outStream : inout
         for (var i : int = 0; i < 3; i++)
         {
             var v : GsOut;
-            v.uv = float2(j,i);
+            v.uv = float2(float(j),float(i));
             v.texelPos = float2(0,0);
-            v.posH = float4(j, i, 1, 1);
+            v.posH = float4(float(j), float(i), 1, 1);
             outStream.Append(v);
         }
         outStream.RestartStrip();

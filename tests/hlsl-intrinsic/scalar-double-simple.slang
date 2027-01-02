@@ -14,7 +14,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
 {
     var idx : int = int(dispatchThreadID.x);
 
-    var f : double = idx * (1.0l / (4.0l));
+    var f : double = double(idx) * (1.0l / (4.0l));
 
     f = 1.0l / f;
 

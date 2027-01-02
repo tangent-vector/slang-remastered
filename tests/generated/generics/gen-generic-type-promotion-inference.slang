@@ -100,7 +100,7 @@ entry_point computeMain()
     // Case 5: bool + uint32_t -> T = uint32_t (code 4)
     {
         var a : bool = true;
-        var b : uint32_t = 7u;
+        var b : uint32_t = uint32_t(7u);
         outputBuffer[idx++] = int(add(a, b));
         // CHECK: 8
         outputBuffer[idx++] = getInferredTypeCode(a, b);
@@ -150,7 +150,7 @@ entry_point computeMain()
     // Case 10: int8_t + uint32_t -> T = uint32_t (code 4)
     {
         var a : int8_t = int8_t(3);
-        var b : uint32_t = 7u;
+        var b : uint32_t = uint32_t(7u);
         outputBuffer[idx++] = int(add(a, b));
         // CHECK: 10
         outputBuffer[idx++] = getInferredTypeCode(a, b);
@@ -200,7 +200,7 @@ entry_point computeMain()
     // Case 15: int16_t + uint32_t -> T = uint32_t (code 4)
     {
         var a : int16_t = int16_t(3);
-        var b : uint32_t = 7u;
+        var b : uint32_t = uint32_t(7u);
         outputBuffer[idx++] = int(add(a, b));
         // CHECK: 10
         outputBuffer[idx++] = getInferredTypeCode(a, b);
@@ -240,7 +240,7 @@ entry_point computeMain()
     // Case 19: int32_t + uint32_t -> T = uint32_t (code 4)
     {
         var a : int32_t = 3;
-        var b : uint32_t = 7u;
+        var b : uint32_t = uint32_t(7u);
         outputBuffer[idx++] = int(add(a, b));
         // CHECK: 10
         outputBuffer[idx++] = getInferredTypeCode(a, b);
@@ -270,7 +270,7 @@ entry_point computeMain()
     // Case 22: uint8_t + uint32_t -> T = uint32_t (code 4)
     {
         var a : uint8_t = uint8_t(3);
-        var b : uint32_t = 7u;
+        var b : uint32_t = uint32_t(7u);
         outputBuffer[idx++] = int(add(a, b));
         // CHECK: 10
         outputBuffer[idx++] = getInferredTypeCode(a, b);
@@ -290,7 +290,7 @@ entry_point computeMain()
     // Case 24: uint16_t + uint32_t -> T = uint32_t (code 4)
     {
         var a : uint16_t = uint16_t(3);
-        var b : uint32_t = 7u;
+        var b : uint32_t = uint32_t(7u);
         outputBuffer[idx++] = int(add(a, b));
         // CHECK: 10
         outputBuffer[idx++] = getInferredTypeCode(a, b);
@@ -309,7 +309,7 @@ entry_point computeMain()
 
     // Case 26: uint32_t + float -> T = float (code -4)
     {
-        var a : uint32_t = 3u;
+        var a : uint32_t = uint32_t(3u);
         var b : float = float(7);
         outputBuffer[idx++] = int(add(a, b));
         // CHECK: 10

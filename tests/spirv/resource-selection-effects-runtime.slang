@@ -31,7 +31,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] threadID : uint3)
     var expectedB : uint = chooseA ? 0 : value;
     var correctA : bool = textureA[coordinate] == expectedA;
     var correctB : bool = textureB[coordinate] == expectedB;
-    outputBuffer[threadID.x] = correctA && correctB ? 1 : 0;
+    outputBuffer[threadID.x] = uint(correctA && correctB ? 1 : 0);
 }
 
 // CHECK: type: uint32_t

@@ -21,7 +21,7 @@ interface IFoo
 
 func f<let N:int>(x : float) -> float
 {
-    return N*x*x;
+    return float(N) * x*x;
 }
 
 [ForwardDerivative(IFoo.dd)]

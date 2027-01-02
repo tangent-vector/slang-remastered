@@ -10,7 +10,7 @@ func eval(p : float3, output : out float4[levels])
 {
     [ForceUnroll] for (var level : int = 0; level < 3; ++level)
     {
-        var f : float4 = 0.0f;
+        var f : float4 = float4(0.0f);
 
         // tri-linear time!
         [ForceUnroll] for (var z : int = 0; z < 2; ++z)

@@ -33,7 +33,7 @@ struct Impl
 
     init(ival : int)
     {
-        var val : float = ival;
+        var val : float = float(ival);
         var v : Impl = Impl(val);
         return v;
     }

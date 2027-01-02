@@ -68,14 +68,14 @@ func compareInInitializerList(a : float, b : float) -> Flags
 func compareInVectorAnd(u : float2, v : float2, w : float2) -> bool2
 {
     // WGSL-DAG: select(vec2<bool>(false), (u{{[_0-9]+}} < w{{[_0-9]+}}), (u{{[_0-9]+}} >= v{{[_0-9]+}}))
-    return (u >= v) && (u < w);
+    return bool2((u >= v) && (u < w));
 }
 
 [noinline]
 func compareInVectorOr(u : float2, v : float2, w : float2) -> bool2
 {
     // WGSL-DAG: select((u{{[_0-9]+}} < w{{[_0-9]+}}), vec2<bool>(true), (u{{[_0-9]+}} > v{{[_0-9]+}}))
-    return (u > v) || (u < w);
+    return bool2((u > v) || (u < w));
 }
 
 // A bare comparison followed by a list `,` is the shape that lets its `<` pair with a later `>`.

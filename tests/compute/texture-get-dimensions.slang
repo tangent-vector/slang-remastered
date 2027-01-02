@@ -104,5 +104,5 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int
 
     var val : uint = ((0xff & width) << 24) | ((0xff & height) << 16) | ((0xff & depth) << 8) | (mipCount);
 
-    outputBuffer[idx] = val;
+    outputBuffer[idx] = float(val);
 }

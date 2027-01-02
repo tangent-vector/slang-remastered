@@ -11,5 +11,5 @@ entry_point raygenMain()
 {
     var tid : uint3 = DispatchRaysIndex();
 
-    gOutput[tid.x] = tid.x*11;
+    gOutput[tid.x] = int(tid.x*11);
 }

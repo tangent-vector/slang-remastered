@@ -29,7 +29,7 @@ func computeLoop(y : float) -> float
     do
     {
         var k : float = float(0.0f);
-        w += compute(i, y, k);
+        w += compute(float(i), y, k);
         w += k * k;
         i++;
     }

@@ -19,7 +19,7 @@ entry_point rayGenerationMain()
     var idx : int = int(launchID.x);
 
     var ray : RayDesc;
-    ray.Origin = float3(idx, 0, 0);
+    ray.Origin = float3(float(idx), 0, 0);
     ray.TMin = 0.01f;
     ray.Direction = float3(0, 1, 0);
     ray.TMax = 1e4f;
@@ -32,5 +32,5 @@ entry_point rayGenerationMain()
 
     var r : int = int(hit.IsMiss());
 
-    outputBuffer[idx] = r;
+    outputBuffer[idx] = uint(r);
 }

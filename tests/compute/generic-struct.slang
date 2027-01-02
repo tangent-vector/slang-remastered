@@ -29,8 +29,8 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
 
 	var outVal : float = 0;
 
-	outVal += test<uint>(tid);
-	outVal += test<float>(tid * 16.0f);
+	outVal += float(test<uint>(tid));
+	outVal += test<float>(float(tid) * 16.0f);
 
 	outputBuffer[tid] = int(outVal);
 }

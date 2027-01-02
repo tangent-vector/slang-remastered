@@ -18,5 +18,5 @@ entry_point frag([SystemValue("Target")] result : out float4)
 {
     if (a == 0)
         discard;
-    { result = 0; return; }
+    { result = float4(0); return; }
 }

@@ -66,7 +66,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
     var localIndex : int = processIndex(tid.y, tid.z);
 
     var result : MyStruct;
-    result.value = float4(localValue, tid.y, tid.z, 1.0);
+    result.value = float4(localValue, float(tid.y), float(tid.z), 1.0);
     result.index = localIndex;
 
     outputBuffer[tid.x + tid.y * 8] = result;

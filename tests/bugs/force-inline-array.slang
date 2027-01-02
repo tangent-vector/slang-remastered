@@ -11,8 +11,8 @@ struct Coord
 
     init(c0 : int, c1 : int)
     {
-        coords[0] = c0;
-        coords[1] = c1;
+        coords[0] = uint(c0);
+        coords[1] = uint(c1);
     }
 }
 

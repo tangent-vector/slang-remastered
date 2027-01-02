@@ -25,7 +25,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
 
     var idx : int = int(dispatchThreadID.x);
 
-    var uidx : uint2 = uint2(idx, idx * idx);
+    var uidx : uint2 = uint2(uint(idx), uint(idx * idx));
 
     v += uidx;
     u += idx;

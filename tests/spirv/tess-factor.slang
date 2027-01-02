@@ -26,7 +26,7 @@ struct DS_OUTPUT
 func main(input : HS_CONSTANT_DATA_OUTPUT, patch : OutputPatch<HS_CONTROL_POINT_OUTPUT, 4>, [SystemValue("DomainLocation")] uv : float2) -> DS_OUTPUT
 {
     var output : DS_OUTPUT;
-    output.Position = input.EdgeTessFactor[0];
-    output.TexCoord = input.InsideTessFactor[0];
+    output.Position = float4(input.EdgeTessFactor[0]);
+    output.TexCoord = float2(input.InsideTessFactor[0]);
     return output;
 }

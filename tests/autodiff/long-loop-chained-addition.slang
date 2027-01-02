@@ -12,7 +12,7 @@ func sin_series(x : float, iterations : int) -> float
     [MaxIters(30)]
     do
     {
-        term *= -1.0f * x * x / ((2 * i) * (2 * i + 1));
+        term *= -1.0f * x * x / float(((2 * i) * (2 * i + 1)));
         i += 2;
         i++;
         result += term;

@@ -19,14 +19,14 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
     var unsignedY : uint = 0x02040201U;
     var unsignedAcc : uint = 5U;
     var unsignedResult : uint = dot4add_u8packed(unsignedX, unsignedY, unsignedAcc);
-    outputBuffer[outputIndex++] = unsignedResult;
+    outputBuffer[outputIndex++] = int(unsignedResult);
 
     //
     // dot4add_i8packed()
     // [6 2 3 -1] dot [-2 -6 2 6] - 100
     // (6 * -2) + (2 * -6) + (3 * 2) + (-1 * 6) - 100 = -124
     //
-    var signedX : int = 0xFF030206;
+    var signedX : int = int(0xFF030206);
     var signedY : int = 0x0602FAFE;
     var signedAcc : int = -100;
     var signedResult : int = dot4add_i8packed(signedX, signedY, signedAcc);

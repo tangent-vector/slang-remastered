@@ -18,7 +18,7 @@ func test(p : uint) -> uint
     {
         result = 6;
     }
-    return result;
+    return uint(result);
 }
 
 [shader("compute")]

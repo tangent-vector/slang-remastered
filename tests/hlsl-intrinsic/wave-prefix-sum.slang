@@ -9,7 +9,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
 {
     var idx : int = int(dispatchThreadID.x);
 
-    var v1 : float2 = float2(1, 1 << idx);
+    var v1 : float2 = float2(1, float(1 << idx));
 
     var r0 : int = WavePrefixSum(1 << idx);
     var r1 : float2 = WavePrefixSum(v1);

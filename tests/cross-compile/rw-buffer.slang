@@ -24,5 +24,5 @@ entry_point main(u : float, idx : int, [SystemValue("Target")] result : out floa
     buffer.GetDimensions(s2);
 
 	buffer[idx] = buffer[idx] + inBuffer[idx] + s1 + s2;
-	{ result = u; return; }
+	{ result = float4(u); return; }
 }

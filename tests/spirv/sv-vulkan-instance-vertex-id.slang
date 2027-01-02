@@ -15,7 +15,7 @@ struct VSOutput
 entry_point main(input : VSInput, result : out VSOutput)
 {
     var output : VSOutput;
-    output.position = float4(input.vertexID + input.instanceID);
+    output.position = float4(float(input.vertexID + input.instanceID));
 
     // SPIRV-DAG: BuiltIn InstanceIndex
     // SPIRV-DAG: BuiltIn VertexIndex

@@ -14,7 +14,7 @@ struct A : IFoo
 
     func f(v : float, offset : uint) -> float3
     {
-        return v * v;
+        return float3(v * v);
     }
 
     // Provide a backward diff, but leave out forward diff.

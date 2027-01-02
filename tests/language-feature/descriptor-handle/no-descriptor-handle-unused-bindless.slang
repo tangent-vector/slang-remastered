@@ -14,6 +14,6 @@ param gOutput : RWStructuredBuffer<float>;
 [NumThreads(4, 1, 1)]
 entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    var tid : uint = dispatchThreadID.x;
+    var tid : uint = uint(dispatchThreadID.x);
     gOutput[tid] = gInput[tid] + 1.0f;
 }

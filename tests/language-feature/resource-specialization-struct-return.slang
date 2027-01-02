@@ -24,7 +24,7 @@ func makeThing() -> Thing
 [numthreads(4, 4, 1)]
 entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    var x : int = dispatchThreadID.x;
+    var x : int = int(dispatchThreadID.x);
     var thing : Thing = makeThing();
     outputBuffer[dispatchThreadID.x] = x + thing.t.Load(1); 
 }

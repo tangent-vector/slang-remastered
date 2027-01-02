@@ -16,7 +16,7 @@ typealias dfloat2 = float2.Differential;
 [BackwardDifferentiable]
 func test_uint_offset(x : float3, y : float3) -> float3
 {
-    var u4 : uint3 = 1;
+    var u4 : uint3 = uint3(1);
 
     var u5 : uint3 = u4 + 2;
 

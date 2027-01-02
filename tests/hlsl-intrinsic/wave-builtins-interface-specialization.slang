@@ -40,6 +40,6 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
 {
     var value : WaveValue;
     var expected : uint = dispatchThreadID.x;
-    outputBuffer[expected] = getGenericWaveValue<WaveValue>(value) == expected ? 1 : 0;
+    outputBuffer[expected] = uint(getGenericWaveValue<WaveValue>(value) == expected ? 1 : 0);
     // CHECK-COUNT-64: 1
 }

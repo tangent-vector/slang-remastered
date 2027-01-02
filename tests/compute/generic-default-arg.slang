@@ -41,7 +41,7 @@ func test(gs : GenStruct, val : int) -> int
 [numthreads(4, 1, 1)]
 entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-	var tid : int = dispatchThreadID.x;
+	var tid : int = int(dispatchThreadID.x);
 
 	var outVal : int = 0;
 

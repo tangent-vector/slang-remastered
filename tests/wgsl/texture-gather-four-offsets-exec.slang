@@ -26,6 +26,6 @@ entry_point computeMain()
 
     // CHECK: 1
     // CHECK-NEXT: 1
-    outputBuffer[0] = all(four == each) ? 1 : 0;
-    outputBuffer[1] = any(four != plain) ? 1 : 0;
+    outputBuffer[0] = uint(all(four == each) ? 1 : 0);
+    outputBuffer[1] = uint(any(four != plain) ? 1 : 0);
 }

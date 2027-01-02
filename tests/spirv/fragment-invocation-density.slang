@@ -20,5 +20,5 @@ entry_point main(input : FragmentInput, [SystemValue("Target")] result : out flo
     // CHECK-GLSL-DAG: gl_FragSizeEXT
     // CHECK-GLSL-DAG: gl_FragInvocationCountEXT
 
-    { result = float4(input.fragmentSize.x, input.fragmentSize.y, input.invocationsPerPixel, 1.0); return; }
+    { result = float4(float(input.fragmentSize.x), float(input.fragmentSize.y), float(input.invocationsPerPixel), 1.0); return; }
 }

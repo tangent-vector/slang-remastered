@@ -18,7 +18,7 @@ func evalPath(pixel : uint2) -> float3
     var thp : float3 = float3(1.0f);
 
     [MaxIters(kMaxSurfaceBounces)]
-    for (var i : int = 0; i < kMaxSurfaceBounces; i++)
+    for (var i : int = 0; uint(i) < kMaxSurfaceBounces; i++)
     {
         var neeContrib : float3 = float3(1.0f);
         updatePathContrib(result, thp * neeContrib);

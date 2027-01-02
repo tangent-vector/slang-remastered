@@ -23,5 +23,5 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
     // NOTE! We have to cast to uint, to make atomic work
     InterlockedAdd(gs_values[index & 1], uint(index * index));
 
-    outputBuffer[index] = gs_values[index & 1];
+    outputBuffer[index] = int(gs_values[index & 1]);
 }

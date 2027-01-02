@@ -29,7 +29,7 @@ entry_point computeMain()
     let outputDiff = CoopVec<double, 3>(2.0, 3.0, 5.0);
 
     let getterForward = fwd_diff(readElement)(diffPair(value, valueDiff));
-    outputBuffer[0] = getterForward.p == 2.0 && getterForward.d == 3.0;
+    outputBuffer[0] = uint(getterForward.p == 2.0 && getterForward.d == 3.0);
 
     var getterBackwardValue = diffPair(value);
     bwd_diff(readElement)(getterBackwardValue, 1.0);
@@ -38,7 +38,7 @@ entry_point computeMain()
                       getterBackwardValue.d[2] == 0.0;
 
     let setterForward = fwd_diff(writeElement)(diffPair(value, valueDiff), diffPair(double(4), double(7)));
-    outputBuffer[2] = setterForward.p[1] == 4.0 && setterForward.d[1] == 7.0;
+    outputBuffer[2] = uint(setterForward.p[1] == 4.0 && setterForward.d[1] == 7.0);
 
     var setterBackwardValue = diffPair(value);
     var newValue = diffPair(double(4));

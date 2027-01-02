@@ -17,7 +17,7 @@ struct Values
 
     [mutating] func next() -> half
     {
-        var v : float = inputBuffer[m_index & 3];
+        var v : float = float(inputBuffer[m_index & 3]);
         m_index++;
         return half(v);
     }
@@ -93,5 +93,5 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
         r += 0x40;
     }
 
-    outputBuffer[tid] = r;
+    outputBuffer[tid] = float(r);
 }

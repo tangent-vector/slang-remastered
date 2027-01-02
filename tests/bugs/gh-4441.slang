@@ -17,9 +17,9 @@ entry_point computeMain([SystemValue("GroupIndex")] tid : uint)
     var c : bool = or(K, K);
 
     var K1 : bool1 = K;
-    var K2 : bool2 = K;
-    var K3 : bool3 = K;
-    var K4 : bool4 = K;
+    var K2 : bool2 = bool2(K);
+    var K3 : bool3 = bool3(K);
+    var K4 : bool4 = bool4(K);
 
     var k : bool1 = or(K, K);
     var n : bool2 = or(K, K);
@@ -31,5 +31,5 @@ entry_point computeMain([SystemValue("GroupIndex")] tid : uint)
     q = or(q, true);
     t = or(t, true);
 
-    outputBuffer[tid] = all(k) && all(n) && all(q) && all(t);
+    outputBuffer[tid] = uint(all(k) && all(n) && all(q) && all(t));
 }

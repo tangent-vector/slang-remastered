@@ -14,7 +14,7 @@ struct Params
 func f(x : float3, v : uint2, p : Params) -> float3
 {
     var x : float3 = x; var v : uint2 = v;
-    v.x = 1 + int(p.vv);
+    v.x = uint(1 + int(p.vv));
 
     x.y = x.x * x.x;
     return x;

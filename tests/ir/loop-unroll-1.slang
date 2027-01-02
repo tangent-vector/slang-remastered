@@ -21,5 +21,5 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
         }
         i++;
     }
-    outputBuffer[0] = sum;
+    outputBuffer[0] = uint(sum);
 }

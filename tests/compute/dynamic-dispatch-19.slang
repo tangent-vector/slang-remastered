@@ -37,7 +37,7 @@ struct Impl : IInterface
         // used in this dynamically dispatched method.
         var wrapper : MyWrapper<GetterImpl>;
         wrapper.getter.val = 2.0f;
-        return wrapper.getVal() * foo.getIntVal(1);
+        return wrapper.getVal() * float(foo.getIntVal(1));
     }
 }
 

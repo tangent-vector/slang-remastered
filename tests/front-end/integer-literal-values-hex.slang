@@ -14,15 +14,15 @@ func main()
 
 
     // minimum hexadecimal values for the usual types
-    i32 = 0x80000000;
+    i32 = int32_t(0x80000000);
     printf("'i32=%d'\n", i32);
     //CHECK: 'i32=-2147483648'
 
-    u32 = 0x00000000U;
+    u32 = uint32_t(0x00000000U);
     printf("'u32=%u'\n", u32);
     //CHECK: 'u32=0'
 
-    i64 = 0x8000000000000000;
+    i64 = int64_t(0x8000000000000000);
     printf("'i64=%lld'\n", i64);
     //CHECK: 'i64=-9223372036854775808'
 
@@ -40,11 +40,11 @@ func main()
 
 
     // hexadecimal values in the middle for the usual types
-    i32 = 0xff439eb2;
+    i32 = int32_t(0xff439eb2);
     printf("'i32=%d'\n", i32);
     //CHECK: 'i32=-12345678'
 
-    u32 = 0x75bcd15U;
+    u32 = uint32_t(0x75bcd15U);
     printf("'u32=%u'\n", u32);
     //CHECK: 'u32=123456789'
 
@@ -70,7 +70,7 @@ func main()
     printf("'i32=%d'\n", i32);
     //CHECK: 'i32=2147483647'
 
-    u32 = 0xffffffffU;
+    u32 = uint32_t(0xffffffffU);
     printf("'u32=%u'\n", u32);
     //CHECK: 'u32=4294967295'
 

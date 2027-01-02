@@ -10,7 +10,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
     let idx : int = int(dispatchThreadID.x);
 
     var v0 : int2 = int2(idx + 1, idx + 2);
-    var v1 : float2 = float2(idx + 2, idx + 3);
+    var v1 : float2 = float2(float(idx + 2), float(idx + 3));
     // NOTE! dxc only supports bit ops on uint and associated types NOT int
     var uv0 : uint2 = v0;
 

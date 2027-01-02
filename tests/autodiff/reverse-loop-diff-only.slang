@@ -33,7 +33,7 @@ func computeLoop(y : float) -> float
 
     for (var i : int = 0; i < 8; i++)
     {
-        w += compute(i, y);
+        w += compute(float(i), y);
     }
 
     return w - detach(w);

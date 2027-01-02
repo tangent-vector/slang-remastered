@@ -105,7 +105,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint)
     if (tid == 0)
     {
         for (var i : int = 0; i < 8; i++)
-            testResult[i] = results[i];
+            testResult[i] = uint(results[i]);
     }
 
     // BUFFER: 1

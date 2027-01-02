@@ -16,7 +16,7 @@ param outputBuffer : RWStructuredBuffer<int>;
 [numthreads(4, 4, 1)]
 entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    var index : int = dispatchThreadID.x;
+    var index : int = int(dispatchThreadID.x);
     outputBuffer[index] = index;
 }
 

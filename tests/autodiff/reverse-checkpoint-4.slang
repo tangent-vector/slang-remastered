@@ -41,7 +41,7 @@ public func tonemap_forward(x : float3, mode : TonemapMode, max_val : float = 1.
 [BackwardDifferentiable]
 func g(x : float) -> float
 {
-    return tonemap_forward(x, TonemapMode.Karis).r;
+    return tonemap_forward(float3(x), TonemapMode.Karis).r;
 }
 
 [BackwardDifferentiable]
@@ -50,7 +50,7 @@ func f(p : int, x : float) -> float
     var y : float = g(x);
     if (p == 0)
         // Test that complex functions get recomputed
-        y = tonemap_forward(x, TonemapMode.Reinhard).r;
+        y = tonemap_forward(float3(x), TonemapMode.Reinhard).r;
 
     return y * y;
 }

@@ -10,11 +10,11 @@ func calcOffset(rank : uint) -> int
     [ForceUnroll]
     for (var i : int = 0; i < 3; i++)
     {
-        if (i >= rank)
+        if (uint(i) >= rank)
             break;
-        offset += i;
+        offset += uint(i);
     }
-    return offset;
+    return int(offset);
 }
 
 [shader("compute")]

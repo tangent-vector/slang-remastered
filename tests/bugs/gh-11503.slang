@@ -17,7 +17,7 @@ param outBuf : RWStructuredBuffer<float>;
 entry_point computeMain([SystemValue("DispatchThreadID")] tid : uint3)
 {
     var idx : int = int(tid.x);
-    rwt2D[uint2(idx, idx)] = float(idx);
+    rwt2D[uint2(uint(idx), uint(idx))] = float(idx);
     outBuf[idx] = float(idx);
 }
 

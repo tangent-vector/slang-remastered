@@ -28,7 +28,7 @@ struct MyPtr : IDifferentiablePtrType
 [ForwardDerivative(fwd_mixed)]
 func mixedFunc(ptr : inout MyPtr, x : float) -> float
 {
-    return x * ptr.offset;
+    return x * float(ptr.offset);
 }
 
 func fwd_mixed(ptr : inout DifferentialPtrPair<MyPtr>, x : DifferentialPair<float>) -> DifferentialPair<float>
@@ -39,7 +39,7 @@ func fwd_mixed(ptr : inout DifferentialPtrPair<MyPtr>, x : DifferentialPair<floa
 [Differentiable]
 func caller(x : float) -> float
 {
-    var ptr = MyPtr(2.0);
+    var ptr = MyPtr(uint(2.0));
     let r = mixedFunc(ptr, x);
 //CHECK:             ^ cannot mix differentiable value types with differentiable pointer outputs
     return r;

@@ -26,7 +26,7 @@ func calcValue(hit : HitObject) -> uint
     if (hit.IsHit())
     {
         var attrs : SomeValues = hit.GetAttributes<SomeValues>();
-        r += attrs.a;
+        r += uint(attrs.a);
     }
 
     return r;
@@ -37,10 +37,10 @@ entry_point rayGenerationMain()
 {
     var idx : int = DispatchRaysIndex().x;
 
-    var attrs : SomeValues = SomeValues(idx, idx * 2.0f);
+    var attrs : SomeValues = SomeValues(idx, float(idx) * 2.0f);
 
     var ray : RayDesc;
-    ray.Origin = float3(idx, 0, 0);
+    ray.Origin = float3(float(idx), 0, 0);
     ray.TMin = 0.01f;
     ray.Direction = float3(0, 1, 0);
     ray.TMax = 1e4f;
@@ -48,7 +48,7 @@ entry_point rayGenerationMain()
     var hitKind : uint = 0;
     var rayContributionToHitGroupIndex : uint = 0;
     var multiplierForGeometryContributionToHitGroupIndex : uint = 4;
-    var currentTime : float = idx / 4.0f;
+    var currentTime : float = float(idx) / 4.0f;
 
     // SPIRV-DAG: OpHitObjectRecordHitMotionNV
     var computedIndexHit : HitObject = HitObject.MakeMotionHit(

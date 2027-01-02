@@ -34,7 +34,7 @@ public struct Sum
 
     public func evaluate(u : float4) -> float4
     {
-        var val : float4 = 0.0f;
+        var val : float4 = float4(0.0f);
 
         for (var i : uint = 0; i < count; i++)
         {

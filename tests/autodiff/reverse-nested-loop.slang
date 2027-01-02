@@ -15,7 +15,7 @@ func test_simple_nested_loop(y : float) -> float
     {
         for (var j : int = 0; j < 2; j++)
         {
-            t = t * (i + j + 1);
+            t = t * float((i + j + 1));
         }
     }
 

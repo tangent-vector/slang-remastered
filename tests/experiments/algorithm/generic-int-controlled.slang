@@ -20,7 +20,7 @@ func reduce<let Clustering : int, let DupTest : int = 1>( a : int) -> int
 [numthreads(4, 1, 1)]
 entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    var index : int = dispatchThreadID.x;
+    var index : int = int(dispatchThreadID.x);
 
     var r : int = reduce<1>(index);
 

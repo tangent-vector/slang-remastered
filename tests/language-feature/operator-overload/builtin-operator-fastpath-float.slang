@@ -44,7 +44,7 @@ entry_point computeMain()
 
     // Mixed-type promotion.
     var i : int = int(outputBuffer[12]) + 3;  // 3
-    outputBuffer[12] = i + a;           // int+float -> float = 10.0
+    outputBuffer[12] = float(i) + a;           // int+float -> float = 10.0
     var h : half = half(outputBuffer[13]) + half(2.0); // 2.0
     outputBuffer[13] = h + a;           // half+float -> float = 9.0
     var i3 : int3 = int3(1, 2, 3);

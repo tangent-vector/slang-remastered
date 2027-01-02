@@ -33,7 +33,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
     var s : Struct;
     var v : int = doThing(s, int(tid));
 
-	var inVal : float = float(tid + v);
+	var inVal : float = float(tid + uint(v));
 
 	outputBuffer[tid] = inVal;
 }

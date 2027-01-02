@@ -6,7 +6,7 @@ param outputBuffer : RWStructuredBuffer<float>;
 [Differentiable]
 func weightedIdentity(x : float3) -> float
 {
-    var numerator : float3 = 0.0;
+    var numerator : float3 = float3(0.0);
     var denominator : float = 0.0;
     [MaxIters(1)]
     for (var i : int = 0; i < 1; ++i)

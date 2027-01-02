@@ -37,7 +37,7 @@ struct Flags
     var bits : uint;
 }
 func |(x : Flags, y : Flags) -> Flags { return Flags(x.bits | y.bits); }
-func <<(x : Flags, n : int) -> Flags { return Flags(x.bits << n); }
+func <<(x : Flags, n : int) -> Flags { return Flags(x.bits << uint(n)); }
 
 func setFlags(f : inout Flags, g : Flags)
 {

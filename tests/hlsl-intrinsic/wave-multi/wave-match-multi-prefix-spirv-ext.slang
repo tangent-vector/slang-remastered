@@ -43,7 +43,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
     let partition : uint4 = WaveMatch(index & 3);
     let sum : uint = WaveMultiSum(index, partition);
     let prefix : uint = WaveMultiPrefixSum(index, partition);
-    let vectorPartition : uint4 = WaveMatch(float2(index & 1, 1.0));
+    let vectorPartition : uint4 = WaveMatch(float2(float(index & 1), 1.0));
     outputBuffer[index] = partition + vectorPartition +
-                          uint4(sum, prefix, WaveMaskMatch(0, index), WaveMaskMatch(0, float2(index, 1.0)));
+                          uint4(sum, prefix, WaveMaskMatch(0, index), WaveMaskMatch(0, float2(float(index), 1.0)));
 }

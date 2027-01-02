@@ -21,7 +21,7 @@ extension<let N : int> vector<float, N> : IFoo
 entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
   var index : int = int(dispatchThreadID.x);
-  var v : float2 = 1.0;
+  var v : float2 = float2(1.0);
   v = float2.myAdd(v, 2.0);
   outputBuffer[index] = int(v.x);
 }

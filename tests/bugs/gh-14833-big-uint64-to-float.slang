@@ -23,7 +23,7 @@ entry_point computeMain()
     var y : uint64_t = x + uint64_t(zero); // not a compile-time constant
     var topBit : uint64_t = 0x8000000000000000ull;
     var negative : int64_t = -5000000000ll;
-    var signedTopBit : int64_t = 0x8000000000000000ull;
+    var signedTopBit : int64_t = int64_t(0x8000000000000000ull);
 
     outputBuffer[0] = float(x);                 // folded by SCCP
     outputBuffer[1] = float(double(x) / 1e19L); // folded by SCCP, through double

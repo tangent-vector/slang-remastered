@@ -110,7 +110,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] threadID : uint3)
                         ? 1
                         : 0;
     var expectedTwo : float4 = sampleReference(firstIndex) + 2 * sampleReference(thirdIndex);
-    passedChecks += all(sampleTwo(first, third) == expectedTwo) ? 1 : 0;
+    passedChecks += uint(all(sampleTwo(first, third) == expectedTwo) ? 1 : 0);
     outputBuffer[threadID.x] = passedChecks;
 
     // Only one invocation writes the fixture check, which compares every pair of textures.
@@ -119,8 +119,8 @@ entry_point computeMain([SystemValue("DispatchThreadID")] threadID : uint3)
         var distinctPairs : uint = 0;
         for (var earlier : uint = 0; earlier < 4; earlier++)
             for (var later : uint = earlier + 1; later < 4; later++)
-                distinctPairs += any(sampleReference(earlier) != sampleReference(later)) ? 1 : 0;
-        outputBuffer[8] = distinctPairs == 6 ? 1 : 0;
+                distinctPairs += uint(any(sampleReference(earlier) != sampleReference(later)) ? 1 : 0);
+        outputBuffer[8] = uint(distinctPairs == 6 ? 1 : 0);
     }
 }
 

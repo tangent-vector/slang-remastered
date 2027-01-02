@@ -21,7 +21,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
     // vector
 
     {
-        var v : float2 = float2(idx + 1, idx + 2);
+        var v : float2 = float2(float(idx + 1), float(idx + 2));
         var readValue : float2 = WaveMaskShuffle(mask, v, (idx - 1) & 3);
 
         value += int(readValue[0] + readValue[1]);

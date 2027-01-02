@@ -29,7 +29,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
     result = result && firstbitlow(-8ll) == 3;
     result = result && firstbitlow(-9ll) == 0;
 
-    outputBuffer[0] = (result == true) ? 1 : 0;
+    outputBuffer[0] = uint((result == true) ? 1 : 0);
 }
 
 // CHECK: 1

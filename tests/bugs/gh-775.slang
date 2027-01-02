@@ -8,7 +8,7 @@ func test(inVal : int) -> int
         0, 0, 1, 0,
         0, 0, 0, 1);
 
-    var v : float4 = float4(inVal, inVal+1, inVal+2, inVal+3);
+    var v : float4 = float4(float(inVal), float(inVal+1), float(inVal+2), float(inVal+3));
 
     v = mul(identity, v);
 

@@ -21,7 +21,7 @@ func test(val : int) -> int
 	var x : uint = uint(a);
 	var y : int = int(b);
 
-	var z : uint = (x + y)/2 + uint(Flower.Violet);
+	var z : uint = (x + uint(y))/2 + uint(Flower.Violet);
 
 	var c : Flower = Flower(z);
 	return int(c);

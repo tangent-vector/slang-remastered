@@ -135,10 +135,10 @@ entry_point computeMain()
 
     for (var i : int = 0; i < 4; ++i)
     {
-        testResult[i] = floatResults[i];
-        testResult[i + 4] = halfResults[i];
+        testResult[i] = uint(floatResults[i]);
+        testResult[i + 4] = uint(halfResults[i]);
     }
-    testResult[8] = testArrayConversion();
+    testResult[8] = uint(testArrayConversion());
 
     var repeatedValue = diffPair(CoopVec<float, VectorSize>(1.0, 2.0, 3.0));
     bwd_diff(sumRepeatedElements)(repeatedValue, 1.0);

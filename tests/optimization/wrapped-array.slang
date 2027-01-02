@@ -39,7 +39,7 @@ func sum_indirect<let N : int>(tid : uint2, tensor_list : TensorList<N>, tensor_
     var result : float = 0.0;
     for (var i : int = 0; i < N; i++)
     {
-        result += tensor_list.fetch(tensor_indices[i], tid);
+        result += tensor_list.fetch(int(tensor_indices[i]), tid);
     }
     return result;
 }

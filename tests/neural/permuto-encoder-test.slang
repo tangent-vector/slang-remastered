@@ -9,7 +9,7 @@ import "permuto-reference-data";
 @Compile let N_POS_DIMS : int = 2;
 @Compile let FEATURE_DIM_PER_ENTRY : int = 2;
 @Compile let N_LEVELS : uint = 4;
-@Compile let N_FEATURES : uint = N_LEVELS * FEATURE_DIM_PER_ENTRY;  // 8
+@Compile let N_FEATURES : uint = N_LEVELS * uint(FEATURE_DIM_PER_ENTRY);  // 8
 @Compile let GRID_SIZE : uint = 16;  // 16x16 positions
 @Compile let N_POSITIONS : uint = GRID_SIZE * GRID_SIZE;  // 256
 
@@ -17,7 +17,7 @@ import "permuto-reference-data";
 @Compile let LOG2_HASHMAP_SIZE : uint = 8;
 @Compile let HASHMAP_SIZE : uint = 1u << LOG2_HASHMAP_SIZE;  // 256 entries per level
 @Compile let TOTAL_TABLE_SIZE : uint = HASHMAP_SIZE * N_LEVELS;  // 1024 entries total
-@Compile let FEATURE_TABLE_SIZE : uint = TOTAL_TABLE_SIZE * FEATURE_DIM_PER_ENTRY;  // 2048 floats
+@Compile let FEATURE_TABLE_SIZE : uint = TOTAL_TABLE_SIZE * uint(FEATURE_DIM_PER_ENTRY);  // 2048 floats
 
 // Encoder configuration
 @Compile let BASE_SCALE : float = 4.0f;

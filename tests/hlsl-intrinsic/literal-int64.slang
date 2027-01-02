@@ -43,7 +43,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
     {
         // Should be 0x0000000080000000
         var v0 : int64_t = 0x80000000;
-        v = v0;
+        v = uint64_t(v0);
     }
     else if (idx == 4)
     {
@@ -58,7 +58,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
     else if (idx == 6)
     {
         // Should be 0xffffffffffffffff
-        v = ~0LL;
+        v = uint64_t(~0LL);
     }
     else if (idx == 7)
     {

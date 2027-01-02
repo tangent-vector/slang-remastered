@@ -23,7 +23,7 @@ func helper(n : int) -> int
 [numthreads(1, 1, 1)]
 entry_point computeMainA([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    var i : int = dispatchThreadID.x;
+    var i : int = int(dispatchThreadID.x);
     outputBuffer[i] = helper(outputBuffer[i]);
 }
 
@@ -31,7 +31,7 @@ entry_point computeMainA([SystemValue("DispatchThreadID")] dispatchThreadID : ui
 [numthreads(1, 1, 1)]
 entry_point computeMainB([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    outputBuffer[dispatchThreadID.x] = dispatchThreadID.x;
+    outputBuffer[dispatchThreadID.x] = int(dispatchThreadID.x);
 }
 
 // CHECK-DAG: OpCapability Shader64BitIndexingEXT

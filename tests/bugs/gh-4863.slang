@@ -10,7 +10,7 @@ interface IFoo
 
 struct Foo : IFoo
 {
-  var data : uint4 = 0;
+  var data : uint4 = uint4(0);
   property bar1 : float
   {
     get { return asfloat(data.w); }

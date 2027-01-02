@@ -21,6 +21,6 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
 {
     // CHECK: 0
     // CHECK: 100
-    resultBuffer[0] = dataBuffer[0].bv.x;
-    resultBuffer[1] = dataBuffer[0].bv.y ? 100 : 0;
+    resultBuffer[0] = uint(dataBuffer[0].bv.x);
+    resultBuffer[1] = uint(dataBuffer[0].bv.y ? 100 : 0);
 }

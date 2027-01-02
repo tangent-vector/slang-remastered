@@ -56,7 +56,7 @@ func inlineMultipleBasicBlocks(value : int) -> int
 [numthreads(4, 1, 1)]
 entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    var i : int = dispatchThreadID.x;
+    var i : int = int(dispatchThreadID.x);
 
     // Call the forceinline function
     var result1 : int = inlineMultipleBasicBlocks(16);

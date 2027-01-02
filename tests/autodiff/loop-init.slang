@@ -26,7 +26,7 @@ struct B<let TBsdfCount : int>
         for (var i : uint = 0; i < 3; i++) albedo[i] = miData.data[i];
 
         var result : float3 = float3(1.0f);
-        [ForceUnroll] for (var i : uint = 0; i < TBsdfCount; i++) result *= albedo;
+        [ForceUnroll] for (var i : uint = 0; i < uint(TBsdfCount); i++) result *= albedo;
         return result;
     }
 }

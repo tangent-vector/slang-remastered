@@ -33,16 +33,16 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int
     // CHECK: 5566
     outputBuffer[1] = f.b;
     // CHECK: 11223344
-    outputBuffer[2] = f.c;
+    outputBuffer[2] = int(f.c);
 
     var v : uint8_t4 = uint8_t4(0x10, 0x20, 0x30, 0x40);
     var u : uint32_t = bit_cast<uint32_t>(v);
 
     // CHECK: 40302010
-    outputBuffer[3] = u;
+    outputBuffer[3] = int(u);
 
     var ptr : int* = bit_cast<int*>(b.d);
     var f1 : Foo = bit_cast<Foo>(ptr);
     // CHECK: 11223344
-    outputBuffer[4] = f1.c;
+    outputBuffer[4] = int(f1.c);
 }

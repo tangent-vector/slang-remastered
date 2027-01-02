@@ -54,7 +54,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
         vecMaxOk = (vecMaxResult.y == 20.0f);
     }
 
-    var result : uint = (minOk ? 1 : 0) | (maxOk ? 2 : 0) | (vecMinOk ? 4 : 0) | (vecMaxOk ? 8 : 0);
+    var result : uint = uint((minOk ? 1 : 0) | (maxOk ? 2 : 0) | (vecMinOk ? 4 : 0) | (vecMaxOk ? 8 : 0));
     outputBuffer[idx] = result;
 
     // All lanes should have all bits set (0xF = 15)

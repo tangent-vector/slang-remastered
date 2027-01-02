@@ -41,7 +41,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
 
     var objStorage : UserDefinedPackedType;
     objStorage.values[0] = uint4(1, asuint(2.0), (3U | (half_4_0<<16)), (half_5_0 | (6<<16)));
-    objStorage.values[1] = 0;
+    objStorage.values[1] = uint4(0);
 
     var dynamicObj : IInterface = createDynamicObject<IInterface, UserDefinedPackedType>(11, objStorage);
     var result : float = dynamicObj.run();

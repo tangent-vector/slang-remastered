@@ -27,6 +27,6 @@ param bindless : RWStructuredBuffer<float>.Handle;
 [NumThreads(2, 2, 1)]
 entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int3)
 {
-    var tid : uint = dispatchThreadID.x;
+    var tid : uint = uint(dispatchThreadID.x);
     gOutput[tid] = gInput[tid] + bindless[tid];
 }

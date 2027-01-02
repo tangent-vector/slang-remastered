@@ -27,9 +27,9 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int
     var val : float = 0;
 
     // Do a format converting write2!
-    rwt2D[uint2(idx, idx)] = idx - 1;
-    rwt2D_2[uint2(idx, idx)] = float2(idx + idx, idx * idx);
-    rwt2D_4[uint2(idx, idx)] = float4(idx + 97, idx + 8, idx + 16, idx + 24);
+    rwt2D[uint2(uint(idx), uint(idx))] = idx - 1;
+    rwt2D_2[uint2(uint(idx), uint(idx))] = float2(float(idx + idx), float(idx * idx));
+    rwt2D_4[uint2(uint(idx), uint(idx))] = float4(float(idx + 97), float(idx + 8), float(idx + 16), float(idx + 24));
 
     // May not be strictly necessary
     AllMemoryBarrierWithGroupSync();
@@ -37,9 +37,9 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int
     // Do read converting
     // There is *only* CUDA support for half/float *converting* reads for 1d, 2d, 3d shapes for RWTexture/surface
 
-    var v4 : float4 = rwt2D_4[uint2(idx, idx)];
-    var v2 : float2 = rwt2D_2[uint2(idx, idx)];
-    var v : float = rwt2D[uint2(idx, idx)];
+    var v4 : float4 = rwt2D_4[uint2(uint(idx), uint(idx))];
+    var v2 : float2 = rwt2D_2[uint2(uint(idx), uint(idx))];
+    var v : float = rwt2D[uint2(uint(idx), uint(idx))];
 
     val += v4.x + v2.x + v;
 

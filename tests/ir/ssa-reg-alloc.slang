@@ -47,7 +47,7 @@ func test3(p : uint) -> int
 
     // a and b are now register allocated.
     // The first block of the loop will have IRParams in the form of (a, b)
-    for (var i : int = 0; i <= p + 2; i++)
+    for (var i : int = 0; uint(i) <= p + 2; i++)
     {
         let tmp = a;
         a = b;
@@ -63,6 +63,6 @@ func test3(p : uint) -> int
 entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
     let rs1 = test1(dispatchThreadID.x) + test2(dispatchThreadID.x);
-    outputBuffer[0] = rs1;
-    outputBuffer[1] = test3(0);
+    outputBuffer[0] = uint(rs1);
+    outputBuffer[1] = uint(test3(0));
 }

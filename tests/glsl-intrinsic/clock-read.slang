@@ -18,5 +18,5 @@ entry_point computeMain([SystemValue("DispatchThreadID")] id : uint3)
     //GLSL: clockARB
     //SPIRV: OpReadClockKHR %ulong %uint_3
     var c : uint64_t = clockARB();
-    output[1] = c;
+    output[1] = float(c);
 }

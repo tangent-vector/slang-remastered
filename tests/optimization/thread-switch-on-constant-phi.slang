@@ -63,7 +63,7 @@ struct Lobe<let ID : int> : ILobe
         var result : SampleResult;
         result.value = tint * response * (0.75 + 0.25 * u.y);
         result.pdf = saturate(cosine * (0.5 + 0.008 * id) + roughness * 0.125);
-        result.tag = ID;
+        result.tag = uint(ID);
         return result;
     }
 }

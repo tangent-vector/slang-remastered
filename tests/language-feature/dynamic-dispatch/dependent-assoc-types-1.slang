@@ -88,7 +88,7 @@ func f(id : uint, q : float) -> float
     let obj = factoryAB(id);
     var d : obj.Data = obj.make(q);
     obj.DataSerializer.serialize(d, outputBuffer);
-    outputBuffer[2] = id;
+    outputBuffer[2] = float(id);
     return 0;
 }
 

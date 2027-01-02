@@ -2,12 +2,12 @@
 
 struct Buggy<let N : int>
 {
-    func m(x : float) -> float { return N * x; }
+    func m(x : float) -> float { return float(N) * x; }
 
     [BackwardDerivativeOf(m)]
     func mDiff(x : inout DifferentialPair<float>, dResult : float)
     {
-        updateDiff(x, N * dResult);
+        updateDiff(x, float(N) * dResult);
     }
 }
 

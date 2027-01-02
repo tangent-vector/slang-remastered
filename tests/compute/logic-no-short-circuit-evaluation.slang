@@ -39,7 +39,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : int
     //SM6:(or(vector<bool,2>(
     //WGS:(select({{.*}}, vec2<bool>(true), vec2<bool>(
     //MTL:(all(bool2({{.*}}||
-    if (all(int2(index >= 2) || !assignFunc(index)))
+    if (all(int2(int(index >= 2)) || !assignFunc(index)))
     {
         result++;
     }

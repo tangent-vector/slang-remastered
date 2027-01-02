@@ -19,5 +19,5 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
 {
     var val : TopStruct = TopStruct();
 // BUF: 1
-    outputBuffer[0] = val.nestedStruct.data == 0;
+    outputBuffer[0] = int(val.nestedStruct.data == 0);
 }

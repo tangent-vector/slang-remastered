@@ -31,7 +31,7 @@ func test(val : uint) -> uint
     if(uint(m.getType()) == uint(b)) result += 0x1000;
     if(uint(m.getType()) != uint(b)) result += 0x10000;
 
-    return result;
+    return uint(result);
 }
 
 //TEST_INPUT:ubuffer(data=[0 0 0 0], stride=4):out,name=outputBuffer

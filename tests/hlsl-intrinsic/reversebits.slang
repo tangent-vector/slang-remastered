@@ -14,7 +14,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
     result = result && reversebits(1u) == (1u<<31u);
     result = result && reversebits(1u<<31u) == 1u;
 
-    outputBuffer[0] = (result == true) ? 1 : 0;
+    outputBuffer[0] = uint((result == true) ? 1 : 0);
 }
 
 // CHECK: 1

@@ -4,7 +4,7 @@
 param outputBuffer : RWStructuredBuffer<int>;
 
 // Note, it appears that -2 works fine.
-@Compile let u32Const : uint32_t = uint(0xffffffff); // -1 or max
+@Compile let u32Const : uint32_t = uint32_t(uint(0xffffffff)); // -1 or max
 @Compile let i32Const : int32_t = 1;
 @Compile let u64Const : uint64_t = 0xffffffffffffffffULL; // -1 or max
 @Compile let i64Const : int64_t = 1;
@@ -17,14 +17,14 @@ func Test_CompileTimeMod() -> bool
         && ((1u % u32Const) == 1u)
         && ((1 % u32Const) == 1)
         && ((uint32_t(1) % u32Const) == uint32_t(1))
-        && ((int32_t(1) % u32Const) == uint32_t(1))
-        && ((i32Const % u32Const) == i32Const)
+        && ((uint32_t(int32_t(1)) % u32Const) == uint32_t(1))
+        && ((uint32_t(i32Const) % u32Const) == uint32_t(i32Const))
         && ((uint32_t(1) % u64Const) == uint64_t(1))
-        && ((int32_t(1) % u64Const) == uint64_t(1))
-        && ((i32Const % u64Const) == int64_t(1))
+        && ((uint64_t(int32_t(1)) % u64Const) == uint64_t(1))
+        && ((uint64_t(i32Const) % u64Const) == uint64_t(int64_t(1)))
         && ((uint64_t(1) % u64Const) == uint64_t(1))
-        && ((int64_t(1) % u64Const) == uint64_t(1))
-        && ((i32Const % u64Const) == int64_t(1))
+        && ((uint64_t(int64_t(1)) % u64Const) == uint64_t(1))
+        && ((uint64_t(i32Const) % u64Const) == uint64_t(int64_t(1)))
         ;
 }
 

@@ -36,7 +36,7 @@ func test(p : uint) -> uint
             break;
         }
     }
-    return result;
+    return uint(result);
 }
 
 [shader("compute")]

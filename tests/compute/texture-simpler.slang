@@ -14,6 +14,6 @@ param outputBuffer : RWStructuredBuffer<float>;
 [numthreads(4, 1, 1)]
 entry_point computeMain([SystemValue("GroupIndex")] i : uint)
 {
-    var u : float = i * 0.25;
+    var u : float = float(i) * 0.25;
     outputBuffer[i] = t2D.SampleLevel(samplerState, float2(u, u), 0);
 }

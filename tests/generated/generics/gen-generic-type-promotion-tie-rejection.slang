@@ -43,7 +43,7 @@ entry_point main()
     }
 
     {
-        var a : uint32_t = 3u;
+        var a : uint32_t = uint32_t(3u);
         var b : intptr_t = intptr_t(7);
         joinArgs(a, b);
 /*CHECK: cannot deduce generic argument for 'T': conflicting requirements 'uint32_t' and 'intptr_t'

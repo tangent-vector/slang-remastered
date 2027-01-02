@@ -31,7 +31,7 @@ entry_point rayGenerationMain()
     var idx : int = DispatchRaysIndex().x;
 
     var ray : RayDesc;
-    ray.Origin = float3(idx, 0, 0);
+    ray.Origin = float3(float(idx), 0, 0);
     ray.TMin = 0.01f;
     ray.Direction = float3(0, 1, 0);
     ray.TMax = 1e4f;

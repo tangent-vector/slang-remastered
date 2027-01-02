@@ -59,7 +59,7 @@ func f(obj : inout IReserver, res : uint, x : float) -> float
     var y : uint = obj.reserve(res + 1);
     // REPORT: note[E50102]: generated dynamic dispatch code
 
-    return x * y;
+    return x * float(y);
 }
 
 [shader("compute")]

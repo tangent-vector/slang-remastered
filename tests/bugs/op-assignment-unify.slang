@@ -25,8 +25,8 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
     var idx : int = int(dispatchThreadID.x);
     var uidx : uint = uint(idx);
 
-    v += uidx;
-    u += idx;
+    v += int(uidx);
+    u += uint(idx);
 
     silly(u, v);
     silly(v, u);
@@ -39,5 +39,5 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
     //silly(u, undef1);
     silly2(u, undef2);
 
-    outputBuffer[idx] = u + v + undef2;
+    outputBuffer[idx] = u + uint(v) + uint(undef2);
 }

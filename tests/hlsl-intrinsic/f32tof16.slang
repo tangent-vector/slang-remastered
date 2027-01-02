@@ -14,7 +14,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
     // Produces some somewhat interesting numbers
     if (idx != 0)
     {
-        value = (3 << idx);
+        value = (float(3 << idx));
 
         if ((idx & 1) != 0)
         {

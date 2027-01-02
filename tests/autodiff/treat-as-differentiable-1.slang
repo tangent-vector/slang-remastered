@@ -17,7 +17,7 @@ struct B : IFoo
     [TreatAsDifferentiable]
     func f(v : float) -> float
     {
-        return factor * v;
+        return float(factor) * v;
     }
 }
 

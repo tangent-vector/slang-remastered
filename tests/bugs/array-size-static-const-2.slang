@@ -30,5 +30,5 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
 {
     var arr : int[2] = int[2](1, 2);
     var obj : GenType<int, B, 4>;
-    outputBuffer[0] = obj.sum(arr);
+    outputBuffer[0] = uint(obj.sum(arr));
 }

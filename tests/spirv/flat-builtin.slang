@@ -8,5 +8,5 @@ struct PerPrimitive {
 // CHECK: OpDecorate %gl_Layer Flat
 [shader("fragment")]
 entry_point main(data : PerPrimitive, [SystemValue("Target")] result : out uint) {
-    { result = data.primitive_id + data.layer; return; }
+    { result = uint(data.primitive_id + data.layer); return; }
 }

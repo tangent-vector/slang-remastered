@@ -47,6 +47,6 @@ entry_point computeMain()
 {
     var foo : FooImpl;
 
-    outputBuffer[0] = helper(foo);
+    outputBuffer[0] = float(helper(foo));
     // CHECK: 1.0
 }

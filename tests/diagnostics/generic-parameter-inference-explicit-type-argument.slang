@@ -20,7 +20,7 @@ entry_point main()
 {
     // The explicit type still accepts the mixed arguments, with the usual
     // implicit-conversion warning for the `bool` argument.
-    let v = makevec3<float>(1.0f, false, 2U);
+    let v = makevec3<float>(1.0f, float(false), float(2U));
 /*CHECK: implicit conversion from 'bool' to 'float' is not recommended
 */
 
@@ -30,7 +30,7 @@ entry_point main()
     let w = makevec3(1.0f, false, 2U);
     var c : bool = true;
     var x : float = select(c, 0.5f, false);
-    var y : float = c ? 0.5f : false;
+    var y : float = c ? 0.5f : float(false);
     joinArgs(float3(0.0f), false);
     joinArgs(float3(0.0f), bool3(true));
 

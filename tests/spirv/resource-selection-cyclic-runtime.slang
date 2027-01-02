@@ -57,12 +57,12 @@ entry_point computeMain([SystemValue("DispatchThreadID")] threadID : uint3)
     // A total of six requires every comparison to pass. The initial pairwise comparisons
     // prevent indistinguishable texture contents from hiding an incorrect permutation.
     var passedChecks : uint = 0;
-    passedChecks += any(originalA != originalB) ? 1 : 0;
-    passedChecks += any(originalA != originalC) ? 1 : 0;
-    passedChecks += any(originalB != originalC) ? 1 : 0;
-    passedChecks += all(selectedA.SampleLevel(sampler, uv, 0) == expectedA) ? 1 : 0;
-    passedChecks += all(selectedB.SampleLevel(sampler, uv, 0) == expectedB) ? 1 : 0;
-    passedChecks += all(selectedC.SampleLevel(sampler, uv, 0) == expectedC) ? 1 : 0;
+    passedChecks += uint(any(originalA != originalB) ? 1 : 0);
+    passedChecks += uint(any(originalA != originalC) ? 1 : 0);
+    passedChecks += uint(any(originalB != originalC) ? 1 : 0);
+    passedChecks += uint(all(selectedA.SampleLevel(sampler, uv, 0) == expectedA) ? 1 : 0);
+    passedChecks += uint(all(selectedB.SampleLevel(sampler, uv, 0) == expectedB) ? 1 : 0);
+    passedChecks += uint(all(selectedC.SampleLevel(sampler, uv, 0) == expectedC) ? 1 : 0);
     outputBuffer[threadID.x] = passedChecks;
 }
 

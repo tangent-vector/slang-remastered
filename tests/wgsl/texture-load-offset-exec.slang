@@ -26,8 +26,8 @@ entry_point computeMain()
     // CHECK-NEXT: 1
     // CHECK-NEXT: 1
     // CHECK-NEXT: 1
-    outputBuffer[0] = same2D ? 1 : 0;
-    outputBuffer[1] = differs2D ? 1 : 0;
-    outputBuffer[2] = sameArray ? 1 : 0;
-    outputBuffer[3] = same3D ? 1 : 0;
+    outputBuffer[0] = uint(same2D ? 1 : 0);
+    outputBuffer[1] = uint(differs2D ? 1 : 0);
+    outputBuffer[2] = uint(sameArray ? 1 : 0);
+    outputBuffer[3] = uint(same3D ? 1 : 0);
 }

@@ -13,5 +13,5 @@
 [shader("vertex")]
 entry_point main([SystemValue("ViewID")] viewId : uint, [SystemValue("Position")] p : out float4)
 {
-  p = float4(viewId, 0, 0, 0);
+  p = float4(float(viewId), 0, 0, 0);
 }

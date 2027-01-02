@@ -12,5 +12,5 @@ entry_point main([SystemValue("Target")] result : out float4)
 {
 	var u : uint;
 	InterlockedAdd(t[uint2(0)], 1, u);
-	{ result = u; return; }
+	{ result = float4(float(u)); return; }
 }

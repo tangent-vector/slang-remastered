@@ -12,7 +12,7 @@ param outputBuffer : RWStructuredBuffer<int>;
 [numthreads(1, 1, 1)]
 entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    outputBuffer[dispatchThreadID.x] = dispatchThreadID.x;
+    outputBuffer[dispatchThreadID.x] = int(dispatchThreadID.x);
 }
 
 // CHECK-NOT: Shader64BitIndexingEXT

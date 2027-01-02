@@ -17,7 +17,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
 {
     let topBitSet : uint64_t = 0x8000000000000000ull;
     let bottomBitSet : uint64_t = topBitSet >> 63;
-    let allBitsSet : uint64_t = int64_t(topBitSet) >> 63; // expect sign-extending which will set all bits.
+    let allBitsSet : uint64_t = uint64_t(int64_t(topBitSet) >> 63); // expect sign-extending which will set all bits.
 
     outputBuffer[0] = topBitSet;
     outputBuffer[1] = bottomBitSet;

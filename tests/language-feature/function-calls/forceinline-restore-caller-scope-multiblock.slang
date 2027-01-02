@@ -26,7 +26,7 @@ func multiBlockInline(a : int, b : int) -> int
 [numthreads(4, 1, 1)]
 entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uint3)
 {
-    var i : int = dispatchThreadID.x;
+    var i : int = int(dispatchThreadID.x);
     var result : int = multiBlockInline(16, 10);
     outputBuffer[i] = result;
 }

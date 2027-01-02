@@ -12,5 +12,5 @@ struct VertexIn
 [shader("vertex")]
 entry_point vsMain(vin : VertexIn, [SystemValue("Position")] result : out float4)
 {
-    { result = float4(vin.position, vin.drawIndex); return; }
+    { result = float4(vin.position, float(vin.drawIndex)); return; }
 }

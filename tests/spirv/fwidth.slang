@@ -45,7 +45,7 @@ entry_point main()
 
     {
         // CHECK: OpFwidth
-        var w : float3 = 1.0;
+        var w : float3 = float3(1.0);
         var b : float3 = fwidth(w);
         output[9] = b.x;
 
