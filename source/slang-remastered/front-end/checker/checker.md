@@ -45,15 +45,17 @@ It declares four generic structs as well: `Array`, `Vector`, `RWStructuredBuffer
 The compiler knows some of the types of the core module by their names, and [the HIR](../hir/hir.md#core-types) calls such a type a _core type_.
 The core module also declares aliases of its types under the names that the legacy language gives them, such as `int`, `uint`, `float`, `bool` and `float3`, so that a source file can name the types in a way that both front ends accept.
 `Float`, `Half` and `Double` are aliases of `Float32`, `Float16` and `Float64`.
-It is written in the language, and `slang-remastered-core-module.cpp` holds its text.
+The core module is written in the language, and `slang-remastered-core-module.cpp` holds its text.
 `checkModule` checks the core module from that text, with the same steps and in the same compile scope, before the module, and makes the module import the result.
 A declaration of a module that is not overloadable therefore hides a declaration of the core module with the same name, and a function of a module adds to the functions of the core module with its name, as [lookup](#lookup) says for any imported module.
 This core module is not the builtin module of the same name that the global session of the legacy library holds, and no global session knows of it.
 A function of the core module has no body: what it computes is for the later stages of the compiler to know.
-A function that carries the attribute `[KnownSemantics(...)]`, as each arithmetic operator of the scalar types does, is the exception: the attribute names the operation of the function for the checker, which [evaluates](#generic-arguments) a call of such a function at the type `Int` whose arguments are constants.
-Each operator of the scalar types is one generic function, whose type parameter takes each scalar type that has the operator.
+A function that carries the attribute `[KnownSemantics(...)]`, as each arithmetic operator of the scalar types does, is the exception: the attribute names the operation of the function for the checker, which [evaluates](#generic-arguments) a call of such a function when the call is at the type `Int` and its arguments are constants.
+Each operator of the scalar types of numbers is one generic function, whose type parameter takes each of those types that has the operator, and `Bool` has the comparisons `==` and `!=` as two functions of its own.
 The constraint of that parameter is one of two interfaces without requirements: `__BuiltinArithmeticType`, to which each scalar type of numbers conforms, and `__BuiltinIntegerType`, to which each integer type conforms.
-Both state the attribute `[sealed]`: only a declaration of the module of such an interface states a conformance to it, and the checker reports any other one.
+`__BuiltinIntegerType` states `__BuiltinArithmeticType` as its base, so a value whose type has the first constraint is an operand of an operator whose type parameter has the second.
+Each scalar type of numbers declares one constructor, which is generic in the type of its argument: `init<T : __BuiltinArithmeticType>(value: T)`.
+Both state the attribute `[sealed]`: only a declaration of the module of such an interface can state a conformance to it or state it as a base of an interface, and the checker reports any other declaration that does.
 An operator of vectors is generic in the element type, with the same constraint, and in the element count.
 Each scalar type of numbers declares a constructor without a body for a value of each such type, and a call of such a constructor, as in `Float(count)`, converts the value.
 
@@ -231,7 +233,7 @@ The code of the checker keeps to four rules, so that another way of ordering the
 - An analysis gets a fact through `requireFact`, and in no other way.
 - An analysis stores nothing but its own result, which `requireFact` writes to the tables when the run ends.
 - An analysis reads nothing that another run has computed and not yet stored.
-- A run reports its diagnostics to a buffer of its own, and `requireFact` passes them on to the sink when the run ends.
+- A run reports its diagnostics to its current [universe](#type-terms), and `requireFact` passes the diagnostics that the outermost universe of the run holds on to the sink when the run ends.
 
 The following state of the checker is an exception to the second and the third rule, because it holds something that a run has computed and that is no fact:
 
@@ -246,7 +248,8 @@ The following state of the checker is an exception to the second and the third r
 - While an extension application is in progress, the checker holds the number of extension applications that have begun since the outermost one did, so that it can report a number above its limit, and it holds from then on that it has made that report.
 
 An entry for a computation in progress says that a computation further up the chain of requests is in progress, as the state of a fact that is being computed does, and the checker removes the entry when that computation ends.
-The checker drops the answers of extension applications when no extension application is in progress, and keeps what it has reported for as long as it checks the module.
+The checker drops the answers of extension applications when no extension application is in progress.
+The record of a report lies in the universe of the report until the run ends, and the checker keeps the records of the outermost universe of a run that has ended for as long as it checks the module.
 
 Two results of the checker do depend on the order of the runs: whether a fact and an extension application [need each other](#conformances-that-extensions-state), and whether a program reaches one of the limits on extension applications, because a fact that the checker has computed earlier begins no extension application again.
 Another way of ordering the runs can give a program with such a pair, or one near such a limit, another report, or none.
@@ -300,7 +303,7 @@ A _classifier_ classifies what a term denotes:
 - The classifier of a _proper value_ is its type, which is a proper type.
 - The classifier of a type is a kind: the kind of proper types for a type that a variable can have, and the kind of interfaces for an interface.
 - The classifier of a module is the type of modules.
-- The classifier of a generic declaration that a term names without generic arguments is a classifier of its own, which classifies that declaration alone.
+- The classifier of a generic declaration that a term names without generic arguments is the `GenericClassifier` of the path to the declaration, a [value](../hir/hir.md#values) that classifies that path alone.
 
 The _expected classifier_ of a term is the classifier that the code around the term requires of what the term denotes.
 Where the code states the type of a variable, the expected classifier of the term is the kind of proper types.
@@ -310,21 +313,26 @@ The result of the check is a _checked term_: an expression of the HIR that recor
 A checked term that denotes a type is a `ValueExpr` that holds the type, as a checked literal is a `ValueExpr` that holds its constant.
 A tuple is the tuple type of its elements where the kind of proper types is expected, and each of its elements is then checked against that kind.
 No tuple is an interface, so the checker reports a tuple as a whole where the kind of interfaces is expected, and checks none of its elements.
-A term that names a generic declaration without generic arguments is a checked term as well: a `ValueExpr` that holds the path to the declaration.
-No position expects the classifier of a generic declaration, so the checker reports such a term wherever a classifier is expected, and the term serves only as what generic arguments follow, or as the container of a member.
+The checked term of a term that names a generic declaration without generic arguments is a `ValueExpr` as well, which holds the path to the declaration.
+No position expects the classifier of a generic declaration, so the checker reports such a term wherever a classifier is expected.
+Such a term is of use only before generic arguments, or as the container of a member.
 An _error term_ is a checked term whose classifier is the error value, and stands for a term with a mistake that a diagnostic has reported.
 
 A term whose classifier does not depend on what is expected of it checks against a classifier by the _subsumption rule_, which `coerceCheckedTerm` implements.
-The function finds the _implicit conversion_ from the classifier of the term to the expected classifier, which is a way in which the language lets a value of the one stand where a value of the other is expected, and applies it to the value of the term.
+An _implicit conversion_ is a way in which the language lets a value of one classifier stand where a value of another is expected.
+The function finds the implicit conversion from the classifier of the term to the expected classifier, and applies that conversion to the value of the term.
 A term that denotes a place is read first, because a conversion works on a value.
 The identity, from a classifier to itself, is the one implicit conversion that the front end has so far, so such a term checks against its own classifier alone.
 
 Some code has to know whether a term checks against a classifier before it can say what the code around the term means: which candidate of a call takes an argument, which declaration takes a generic argument, whether an index is an `Int` or a `UInt`, and whether a tuple before brackets is a tuple type.
 The checker asks by checking the term in a _universe_ of its own.
-A universe holds what a stretch of checking produces beside its result, which is the diagnostics that the checking reports, so checking in a universe reports nothing to the user.
+This sense of the word is the checker's own: it has nothing to do with the [universes of values](../hir/hir.md#values) of the HIR, which are the collections of the values of one level.
+A universe holds what a stretch of checking produces beside its result: the diagnostics that the checking reports, and a record of each of those diagnostics that the checker reports once for many requests, such as the key of a fact whose cycle it has reported.
+The user therefore sees what checking in a universe reports only when the universe is committed, and a report that is discarded with its universe leaves no record that would keep a later request from reporting.
 The code that entered the universe then decides what becomes of it: to _commit_ a universe is to pass what it holds to the universe around it, as if the checking had run there, and to _discard_ a universe is to drop what it holds.
-The code can also leave a universe and keep what it holds, in order to commit or to drop it later: [a call](#calls) keeps what the check of each of its candidates has reported until it knows which candidate the code means.
-A check whose universe holds no diagnostic has succeeded.
+The code can also leave a universe and keep what it holds, in order to commit or to discard it later: [a call](#calls) keeps what the check of each of its candidates has reported until it knows which candidate the code means.
+A check whose universe holds no error has succeeded.
+A warning is no failure: its universe holds it like any other diagnostic, and the user sees it when the universe is committed.
 `tryCheckPreparedTerm` checks a prepared term in a universe, and commits the universe and gives the checked term only when the check has succeeded.
 The rules of a check are therefore stated once, in the functions that check, and the question has no rules of its own.
 An analysis that a check asks for in a universe is [a run of its own](#how-the-analyses-run), whose diagnostics are about another declaration, so they are no part of the universe.
@@ -360,7 +368,7 @@ The checker reports a term that does not check against its expected classifier, 
 
 | Expected classifier                    | Term                                                  | Report                                                                 |
 | -------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------- |
-| The kind of proper types               | Anything but a type                                   | "expected a type", as in "expected a type, got an expression"          |
+| The kind of proper types               | Anything but a proper type                            | "expected a type", as in "expected a type, got an expression"          |
 | The kind of interfaces                 | Anything but an interface                             | "expected an interface", as in "expected an interface, got struct 'S'" |
 | A type, which classifies proper values | A type, an interface, a module, a generic declaration | "expected a value", as in "expected a value, got struct 'S'"           |
 | A type, which classifies proper values | A name of functions that is no callee of a call       | Not supported                                                          |
@@ -368,6 +376,7 @@ The checker reports a term that does not check against its expected classifier, 
 
 A classifier with an error, which a diagnostic has reported, does not say what converts to it or from it.
 A term that is checked against such a classifier, or whose own classifier has an error, gets no report about the two classifiers, and its checked term is an error term.
+The one exception is a term that is checked against its own classifier, which stands there whatever the classifier is.
 The checker still reports a mistake inside the term itself.
 
 A term can name a member of a generic type parameter or a requirement of an interface, which [Members through a witness](#members-through-a-witness) describes.
@@ -412,7 +421,7 @@ The language requires that an element count is not negative, and the checker doe
 Nothing after the checker enforces the requirement either.
 The pass `checkForOutOfBoundAccess` over the IR reports an index into an array of such a type only when the index is a constant, and the compiler runs that pass only when its options ask for non-essential validation.
 A subscript term whose base has an error does not say whether it is an array type or [an element of an array](#expressions), so the checker judges nothing about the terms between its brackets, and reports only a mistake that it finds in one of those terms by itself, such as an undefined name.
-A tuple before the brackets is a tuple type when each of its elements denotes a proper type, which the checker finds out by settling the tuple as a tuple type in a [universe](#type-terms) that it commits only when the settling reports nothing, and a tuple of values otherwise.
+A tuple before the brackets is a tuple type when each of its elements denotes a proper type, which the checker finds out by checking the tuple against the kind of proper types in a [universe](#type-terms) that it commits only when the check has succeeded, and a tuple of values otherwise.
 The checker decides that from the tuple alone, before it knows what the position of the subscript term expects, so it reports `(Int, 3)[2]` as a tuple of values with an element that is a type, even where a type is expected.
 
 A term names a _proper type_, which a variable can have, when its value is a struct, an enum, an associated type, a generic type parameter, the conforming type of an interface, a tuple type or a function type.
@@ -429,7 +438,7 @@ Such a term names a generic declaration _at_ those arguments, and its value is t
 A reference to a generic declaration without arguments is no type: the checker reports `Box` alone, where a type is needed, as no type.
 A term leaves a generic function _partially specialized_ when it states a generic argument for fewer declared parameters than the function has: for none of them, as a name alone does, or for the first of them, as `convert<Int>` does for `func convert<To, From>(value: From) -> To`.
 The stated arguments stand for the first declared parameters of the function, in their order.
-[A call](#calls) whose callee term leaves a function partially specialized calls the function at the generic arguments that the term states, and at those that the checker [infers](#inference-of-generic-arguments) for the other declared parameters from the arguments of the call.
+[A call](#calls) whose callee term leaves a function partially specialized calls the function at the generic arguments that the term states, and at those that the checker [infers](#inference-of-generic-arguments) for the other declared parameters from the arguments of the call and from the type that is expected of it.
 The checker leaves only a function partially specialized: where it takes generic arguments for any other generic declaration, the term must state all of them, and a call of a generic nominal type without its generic arguments is not supported yet.
 
 The checker _takes_ generic arguments for a generic declaration when all of the following hold:
@@ -442,19 +451,21 @@ A declared parameter _accepts_ a generic argument that checks against the classi
 The checker reports the arguments that it does not take, an argument that its declared parameter does not accept, and the generic arguments of a term that names no generic declaration.
 When several rows of the following table apply to one term, the checker gives the report of the first of them:
 
-| Term                                                                                                                                                                                                           | Report                                                                        |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Arguments in a number that the declaration does not allow: more arguments than declared parameters, or, for a declaration that is no function, fewer when a parameter without an argument has no default value | The number of the declared parameters and the number of the arguments         |
-| Arguments for a declaration with a pack parameter                                                                                                                                                              | Not supported                                                                 |
-| Arguments for a declaration that states a `where` clause whose proposition is no conformance                                                                                                                   | Not supported                                                                 |
-| Fewer arguments than declared parameters for a declaration that is no function, when each parameter without an argument has a default value                                                                    | Not supported                                                                 |
-| An argument that is no proper type, for a type parameter                                                                                                                                                       | That a type is expected, with what the argument is instead                    |
-| An argument that is no expression, for a value parameter                                                                                                                                                       | That a value is expected, with what the argument is instead                   |
-| An argument that is an expression of another type than its value parameter has                                                                                                                                 | The type of the parameter and the type of the argument                        |
-| An argument for a value parameter whose value is known only later than at link time                                                                                                                            | That the value of the term must be known at link time                         |
-| An argument for a value parameter that divides by a constant that is zero                                                                                                                                      | That the argument divides by zero                                             |
-| An argument for a value parameter that is known at link time and that the checker does not evaluate yet                                                                                                        | Not supported                                                                 |
-| A type argument for which a constraint that a type parameter states after its name does not hold                                                                                                               | The type argument, its generic parameter, and the interface of the constraint |
+| Term                                                                                                                                                                                                           | Report                                                                                                      |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Generic arguments after a term that names no generic declaration                                                                                                                                               | That generic arguments need a generic declaration, with what the term names instead                         |
+| Arguments in a number that the declaration does not allow: more arguments than declared parameters, or, for a declaration that is no function, fewer when a parameter without an argument has no default value | The number of the declared parameters and the number of the arguments                                       |
+| Arguments for a declaration with a pack parameter                                                                                                                                                              | Not supported                                                                                               |
+| Arguments for a declaration that states a `where` clause whose proposition is no conformance                                                                                                                   | Not supported                                                                                               |
+| Fewer arguments than declared parameters for a declaration that is no function, when each parameter without an argument has a default value                                                                    | Not supported                                                                                               |
+| An argument that is no proper type, for a type parameter                                                                                                                                                       | That a type is expected, with what the argument is instead                                                  |
+| An argument that is no expression, for a value parameter                                                                                                                                                       | That a value is expected, with what the argument is instead                                                 |
+| An argument that is an expression of another type than its value parameter has                                                                                                                                 | The type of the parameter and the type of the argument                                                      |
+| An argument for a value parameter whose value is known only later than at link time                                                                                                                            | That the value of the term must be known at link time                                                       |
+| An argument for a value parameter that divides by a constant that is zero                                                                                                                                      | That the argument divides by zero                                                                           |
+| An argument for a value parameter that is known at link time and that the checker does not evaluate yet                                                                                                        | Not supported                                                                                               |
+| A type argument for which a constraint that a type parameter states after its name does not hold                                                                                                               | The type argument, its generic parameter, and the interface of the constraint                               |
+| Generic arguments for which the constraint of a `where` clause does not hold                                                                                                                                   | The type that does not conform, the interface of the constraint, and the declaration that states the clause |
 
 A pack parameter can have any number of arguments, so a declaration that has one allows every number of arguments that leaves an argument for each of its other parameters without a default value.
 
@@ -471,6 +482,8 @@ It therefore takes two steps:
 2. `evaluateExpr` gives the value of the checked term at the rate `Link`, and says what keeps the term from having one, without a report.
 
 `reportGenericArgumentWithoutValue` reports an argument that does not check by committing what its check has reported.
+
+What an argument must be in order to check depends on the classifier of its parameter:
 
 - Against a kind, the argument must denote a type of that kind, and a tuple is the tuple type of its elements.
   A type is known at every rate.
@@ -516,7 +529,7 @@ A function for which the checker does not support an argument, or for which an e
 
 The type of a generic value parameter is the fact of `Signature` about it: the type that it states after its name.
 The language allows an integer type or an enum type there.
-Of the integer types of the core module, the checker allows `Int` there, and reports `UInt` as not supported yet.
+Of the integer types of the core module, the checker allows `Int` there, and reports each other one as not supported yet.
 The checker reports a value parameter of any other type that is no enum type with the diagnostic of the language for a type that a value parameter cannot have.
 It reports the type of an enum that is generic, or that a generic declaration holds, as not supported: such a type states generic arguments, which can name a generic parameter that the declaration declares before the value parameter, and the check of a generic argument does not yet compute the classifier at the arguments before it.
 The fact is the error value in both cases.
@@ -809,22 +822,23 @@ A base of a struct or of an extension states a conformance and nothing else, so 
 The checker reports a base that names anything else, such as a struct, a function, or a generic interface without generic arguments, as "expected an interface", and the fact about the conformance of such a base is the error value.
 A base whose term has a diagnostic of its own, such as a name that no declaration has, gets no second one.
 An interface whose declaration states the attribute `[sealed]` takes a conformance only from a declaration of its own module, and the checker reports a conformance that a declaration of another module states to it.
+It reports an interface of another module that states such an interface as a base as well, because each type that conforms to an interface conforms to its bases.
 
 A base of an enum that names a type which is no interface names the _tag type_ of the enum: the type whose values stand for the cases.
 The syntax of a base does not say which of the two a base names, so collection gives such a base the binding of a conformance as well, and `ConformanceTarget` tells the two apart.
 No one classifier is expected of a base of an enum, so `checkTermOfAnyClassifier` checks its term.
-That function reports a term that is no checked term, which is a name of functions or a generic declaration without generic arguments, as "expected a type".
+That function reports a term that is no checked term, which is a name of functions, as "expected a type".
 The checker does not read a tag type yet, so an enum that it accepts has the tag type `Int`, which is the tag type of an enum that states none.
 It reports a base of an enum that names no interface, with the first row of the following table that applies, and the fact about such a base is the error value:
 
-| Base                                          | Report                                                    |
-| --------------------------------------------- | --------------------------------------------------------- |
-| A base that names no type, such as a constant | That the base is neither an interface nor an integer type |
-| A type that is not the first base of the enum | That the tag type of an enum is the first of its bases    |
-| A type other than `Int`, `UInt` and `Bool`    | That the type is no tag type                              |
-| `Int`, `UInt` or `Bool`                       | Not supported                                             |
+| Base                                                                                             | Report                                                    |
+| ------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| A base that names no type, such as a constant or a generic declaration without generic arguments | That the base is neither an interface nor an integer type |
+| A type that is not the first base of the enum                                                    | That the tag type of an enum is the first of its bases    |
+| A type that is neither an integer type nor `Bool`                                                | That the type is no tag type                              |
+| An integer type or `Bool`                                                                        | Not supported                                             |
 
-The language allows an integer type and `Bool` as a tag type, and `Int` and `UInt` are the integer types of the core module.
+The language allows an integer type and `Bool` as a tag type, and the integer types are the scalar types of integers that the core module declares, such as `Int`, `UInt8` and `Int64`.
 
 Each base is judged alone, so a nominal type with one base that names no interface still conforms to the interfaces of its other bases.
 
@@ -917,7 +931,7 @@ A requirement whose own type has an error, which a diagnostic has reported, gets
 
 ### Expressions
 
-What a term means can depend on where it stands: the literal `1` is an `Int` where no other type is expected of it, and a `Float` where a `Float` is expected.
+What a term means can depend on where it stands: the literal `1` is an `Int` where no other type is expected of it, and a `Float32` where a `Float32` is expected.
 The checker therefore checks a term in two steps, and the description of the steps uses the following terms:
 
 - The _expected classifier_ of a term is the classifier that the code around the term requires of what the term denotes, as [Type terms](#type-terms) defines it.
@@ -941,20 +955,34 @@ A prepared term has one of the following kinds:
 | Tuple        | A tuple of prepared terms                                                                                                                                                                                                                                                           | Makes the tuple of the values of its elements: each element is checked against the corresponding element type of an expected tuple type with as many elements, and settled otherwise. Where a type is expected, the term is the tuple type of its elements |
 | Pending call | A call whose arguments leave several [candidates](#calls) to choose among, or leave a generic argument of its one candidate to their default types                                                                                                                                  | Chooses the callee, as [the section on calls](#calls) describes                                                                                                                                                                                            |
 
-The default type of an integer literal without a suffix is `Int` when that type holds its integer on every target, and otherwise the first of `Int64` and `UInt64` that holds it.
-A literal that is not decimal can have the default type `UInt` before it has a type of 64 bits.
-Such a literal can have each integer type of the core module that holds its integer on every target, and each floating-point type.
+The default type of a decimal integer literal without a suffix is the first of `Int`, `Int64` and `UInt64` that holds its integer on every target.
+The default type of such a literal that is not decimal is the first of `Int`, `UInt`, `Int64` and `UInt64` that does.
+An integer literal without a suffix can have each integer type of the core module that holds its integer on every target, and each floating-point type.
 The default type of a floating-point literal without a suffix is `Float32`, and such a literal can have each floating-point type.
-The checker tests the number of a floating-point literal against the range of `Float32` before it knows the expected type, so it reports a literal that `Float32` cannot hold even where a `Float64` that could hold it is expected.
-A literal with a suffix states its type: it is a constant of that type, and a prepared term of the kind Checked, whatever type is expected of it.
+The checker tests the number of a floating-point literal against the range of the type that the literal takes, which is its default type or the type that is expected of it.
+It warns about a number that the type cannot hold, and the literal is then the infinity of the type, or zero for a number that is too small.
+A literal whose digits state a number above zero that no floating-point type holds gets that warning when it is prepared, once.
+A literal with a suffix has a type that no expected type changes: it is a constant of that type, and a prepared term of the kind Checked.
 The suffixes are those of the legacy language:
 
 - In the suffix of an integer literal, `u` states that the integer is unsigned, `ll` states a type of 64 bits, and `z` states a type of the width of a pointer.
-  The letter `l` alone states no width.
-- The suffix `f` of a floating-point literal states `Float32`, `h` or `hf` states `Float16`, and `l` or `lf` states `Float64`.
+  The letter `l` alone changes no type: it states the width that an integer literal has without it.
+  An integer literal with a suffix has the first type that holds its integer on every target, among the types that the table below gives for the suffix.
+- The suffix `f` of a floating-point literal states `Float32`, each of `h`, `hf` and `fh` states `Float16`, and each of `l`, `lf` and `fl` states `Float64`.
 
-The checker reports a literal with any other suffix, and an integer literal that no type of its suffix holds, as not supported.
-The checker finds those types, and the type `Bool` of the literals `true` and `false` and of a condition, as the declarations with those names in the core module.
+| Suffix of an integer literal | Types, in order                     |
+| ---------------------------- | ----------------------------------- |
+| `l`                          | Those of a literal without a suffix |
+| `u` or `ul`                  | `UInt`, `UInt64`                    |
+| `ll`                         | `Int64`, `UInt64`                   |
+| `ull`                        | `UInt64`                            |
+| `z`                          | `IntPtr`                            |
+| `uz`                         | `UIntPtr`                           |
+
+The letters of a suffix stand in either case, and the letter `u` stands before or after the letters of a width.
+The checker reports a literal with any other suffix, and an integer literal that is too large for every type that its suffix allows.
+It reports a hexadecimal floating-point literal as not supported.
+The checker finds the types of literals, and the type `Bool` of the literals `true` and `false` and of a condition, as the declarations with those names in the core module.
 
 The accesses of a place are reading, writing, which replaces the value that the place holds, and modifying, which changes that value where it is.
 The declaration of a variable decides which accesses the variable allows, and a field of an instance is a variable that is reached through the instance:
@@ -1088,18 +1116,26 @@ The description of how a call chooses its callee uses the following terms:
   A generic function that the term leaves [partially specialized](#generic-arguments) is a candidate as the term names it: the reference to its generic declaration, with the generic arguments that the term states.
 - The _callee of a candidate_ is the reference that the call calls when it chooses the candidate.
   It is the candidate itself, except for a partially specialized function.
-  The callee of that candidate is the function at the generic arguments that the term states, and at those that the checker [infers](#inference-of-generic-arguments) for the other declared parameters from the arguments of the call, with the witness of each constraint of the function for those arguments.
+  The callee of that candidate is the function at the generic arguments that the term states, and at those that the checker [infers](#inference-of-generic-arguments) for the other declared parameters from the arguments of the call and from the type that is expected of it, with the witness of each constraint of the function for those arguments.
   The candidate has no callee when the checker infers no generic argument for one of those parameters, or when a constraint of the function does not hold for the generic arguments.
 - A candidate is _applicable_ when it has a callee, the callee declares a parameter for each argument of the call, each argument can be passed to its parameter, and the call can leave out the argument of each parameter that the callee declares after those.
   A call can leave out the argument of a parameter that has a default value and takes a value: the mode `in` or `borrow`.
-  `judgeCandidate` judges a candidate by checking the call as a call of that candidate alone, in a [universe](#type-terms) of its own, and the candidate is applicable when that check reports nothing.
-  The check has three steps, in this order: the number of arguments, the generic arguments of a generic function, and the arguments.
+  `judgeCandidate` judges a candidate by checking the call as a call of that candidate alone, in a [universe](#type-terms) of its own, and the candidate is applicable when that check reports no error.
+  The check has three steps, in this order:
+
+  - The call has a number of arguments that the candidate takes.
+  - The arguments have types that the candidate takes: a generic candidate has a generic argument for each of its generic parameters, each of its constraints holds for those generic arguments, and each argument has a type that its parameter takes.
+  - Each argument that a parameter takes as a place denotes a place that allows what the candidate does to it.
+
+  No step is one that only a generic candidate can fail at, or only a candidate that is not generic, so a candidate of neither kind is closer to being applicable for being of its kind.
+
 - The _instance_ of a call is what the callee works on when the callee is [called on an instance](../hir/hir.md#analyses), as a function that a nominal type declares without `static` is.
   It is the base when the callee term is a member of an expression, as in `s.f()`, and the instance of the body when the callee term is a name alone.
   A callee term that names a function through its type, as in `S.f()`, gives no instance.
 
 `passArgument` passes an argument to a parameter, and reports an argument that the parameter does not take.
-`canPass` asks whether an argument can be passed by passing it in a universe that it discards.
+It checks the type of the argument first, with `checkTypeOfArgument`, and then, with `checkPlaceOfArgument`, that an argument which the parameter takes as a place denotes a place that allows what the mode of the parameter needs.
+`canPass` passes an argument in a universe that it then discards, and answers whether the passing has reported no error.
 An argument can be passed to a parameter in the following cases:
 
 - A parameter of the mode `in` or `borrow` takes an argument that checks against the type of the parameter.
@@ -1114,10 +1150,16 @@ The number of applicable candidates decides what the call is:
 
 - With no applicable candidate, the checker reports the call.
   A candidate that fails at a later step of its check is _closer_ to being applicable than one that fails at an earlier step.
-  When one candidate is closer than every other, the checker commits what the check of that candidate has reported, so the call reports what it reports when that candidate is its only one: the number of its arguments, the generic arguments that its arguments do not imply or the constraint that does not hold for them, or each argument that its parameter does not take.
-  When several candidates are equally close, the checker reports that no candidate is applicable, with the default types of the arguments.
-- With one, the call calls the callee of that candidate.
-- With several, the checker drops each candidate that another applicable candidate is _better_ than, and when exactly one candidate is left, the call calls its callee.
+  When one candidate is closer than every other, the checker commits what the check of that candidate has reported, so the reports of the call are those of a call whose only candidate is that one:
+
+  - That the call passes a number of arguments that the candidate does not take
+  - The generic arguments that the arguments of the call do not imply, or the constraint that does not hold for them
+  - Each argument that its parameter does not take
+
+  When several candidates tie as the closest, the checker reports that no candidate is applicable, with the default types of the arguments.
+
+- With one, the call calls the callee of that candidate, unless the type that is expected of the call can still change that callee, as the last item of this list describes.
+- With several, the checker drops each candidate that another applicable candidate is _better_ than, and when exactly one candidate is left, the call calls its callee, with the same exception.
   A candidate is better than another when it is less general: the other would be applicable to arguments that have the types of its parameters, and it would not be applicable to arguments that have the types of the parameters of the other.
   The comparison takes each candidate as the callee term names it.
   A generic parameter of a partially specialized function whose generic argument the callee term states is that argument there.
@@ -1134,11 +1176,17 @@ The number of applicable candidates decides what the call is:
   The specification states no rule for this choice yet, so the preference for a less general candidate is the checker's own.
 - With several candidates left, the call is a pending call, and what finishes it chooses among the callees of those candidates.
   With one candidate left, the call is a pending call as well when only the default types of its arguments decide a generic argument of that candidate, as they decide the `T` of `func identity<T>(a: T) -> T` for the call `identity(1)`.
-  A check against a type first gives each such candidate the callee that it has when that type is expected of the call: `getCalleeOfCandidateAtExpectedClassifier` judges the candidate again with the expected type, which [the inference](#inference-of-generic-arguments) uses, and the candidate keeps the callee of its defaults when it is not applicable then.
+  Such a call calls its one candidate whatever is expected of it, and a judgment does not see every mistake of a call: a call of a function that throws needs a `try`, for one.
+  The checker therefore settles the call once when it makes it, in a [universe](#type-terms).
+  It commits the universe of a settling that reports an error, and the call is then an error term, and it discards any other universe, so that the call stays pending.
+  A check against a type first gives each candidate for which default types decided a generic argument the callee that it has when that type is expected of the call: `getCalleeOfCandidateAtExpectedClassifier` judges the candidate again with the expected type, which [the inference](#inference-of-generic-arguments) uses, and the candidate keeps the callee that it had without an expected type when it is not applicable then.
+  When the checker cannot tell whether the candidate is applicable then, because of an error that a diagnostic has reported or of something that it does not support yet, which it reports, the call is an error term.
   The check keeps the callees with the expected result type, and when exactly one is kept, the call calls it.
   Settling takes the one callee whose parameter types are the default types of the arguments, and so does a check that keeps several callees, among those that it keeps.
   The default type of a pending call is the result type of the callee that settling takes.
   The checker reports a call that this leaves without one callee as ambiguous.
+  The code around a pending call can settle or check it more than once, as a call with several candidates does with an argument.
+  The run keeps the checked term of each settling and of each check that has reported nothing, with the classifier that was expected, and a later settling or check with the same classifier gives that term.
   A pending call with an argument that has an error is not reported again: it is an error term.
 
 The instance of a call is not among its arguments, and does not help to choose the callee.
@@ -1167,8 +1215,13 @@ When the candidates that are left declare the same types for those parameters, o
 The types of the parameters and of the result of a candidate, and of its callee, are those of [the type of the reference](#generic-arguments).
 For a generic function with generic arguments, and for a function of a generic type, they are the types that the declaration states, with each generic parameter replaced by its generic argument.
 
-`1 + 2` is therefore a call of `+` at the type `Int` where no type is expected of it, and a call of `+` at `Float` where a `Float` is expected.
+`1 + 2` is therefore a call of `+` at the type `Int` where no type is expected of it, and a call of `+` at `Float32` where a `Float32` is expected.
 The rule about default types stands in for something that is missing: the checker does not rank the applicable candidates by the conversions that their arguments need, because it converts no value from one type to another yet.
+
+A call whose callee is a proper type, with one argument that checks against that type, is an _explicit coercion_: the call is that argument, as a value of the type.
+`Double(0.1)` is the literal `0.1` as a `Double`, and `Int(x)` is the value of `x` when `x` holds an `Int`.
+`tryPrepareCallAsExplicitCoercion` checks the argument against the type in a [universe](#type-terms), which it commits when the check has succeeded.
+Any other call of a type creates a value, as the rest of this section describes, and so does a call after a `try`, which the checker reports as it reports a `try` before a call of a constructor that does not throw.
 
 A call whose callee is an array type creates an array, and states the value of each element as an argument: `Int[3](1, 2, 3)` is a `MakeArray` of the three values.
 The element type is expected of each argument.
@@ -1206,11 +1259,12 @@ A call with an argument that has an error gets no report of its own, because the
 ### Inference of generic arguments
 
 A call can name a generic function without stating all of its generic arguments: `identity(1)` states none for `func identity<T>(value: T) -> T`, and `convert<Int>(x)` states the first of two for `func convert<To, From>(value: From) -> To`.
-The callee of such a [partially specialized](#generic-arguments) candidate is the function at the generic arguments that the callee term states, and at those that the arguments of the call imply for the other declared parameters, which the checker _infers_.
+The callee of such a [partially specialized](#generic-arguments) candidate is the function at the generic arguments that the callee term states, and at those that the arguments of the call, and the type that is expected of it, imply for the other declared parameters, which the checker _infers_.
 A call that chooses the candidate holds the reference to the function at those generic arguments, as a call that states all of them does.
 
-The checker infers from the arguments of the call alone.
-Its rules apply to each _part_ of an argument, and each part has a declared type that _takes_ it:
+The checker infers from the arguments of the call, and from the type that is expected of the call where the arguments leave a generic argument to their default types.
+A candidate can therefore have two callees: the one that the defaults give it, and the one that it has when a type is expected of the call.
+The rules apply to each _part_ of an argument, and each part has a declared type that _takes_ it:
 
 - An argument that is a tuple, and whose parameter has a tuple type with as many elements as the tuple, has the parts of its elements as its parts.
   The declared type that takes an element is the element type at the position of the element.
@@ -1230,12 +1284,13 @@ The checker infers by the following rules:
   A stuck call in the type of a parameter gives no declared parameter a generic argument, because the checker does not invert the operation of the call, so the match lets the stuck call agree with whatever stands in its place.
   For `func next<let N : Int>(a: Fixed<N>, b: Fixed<N + 1>)`, the first argument gives `N` its generic argument, and the candidate is applicable when the second argument has the type `Fixed<N + 1>` at that generic argument.
 - A literal, a pending call and a tuple that is a part wait for the type that is expected of them.
+  A part that a parameter of the mode `out`, `inout` or `ref` takes does not wait, because no expected type makes such a part a place: the checker matches its default type as it matches the type of a part that has one of its own, and the check of the call then reports that the argument is no place.
   Such a part gives a declared parameter a generic argument only when the type that takes the part is that declared parameter alone, and when no part with a type of its own gives the declared parameter one.
   The generic argument of the declared parameter is then a default type of one of its parts that wait: the first, in the order of the arguments of the call, that each of those parts can have.
-  `pair(1, 2.5)` therefore gives the `T` of `func pair<T>(a: T, b: T)` the generic argument `Float`.
+  `pair(1, 2.5)` therefore gives the `T` of `func pair<T>(a: T, b: T)` the generic argument `Float32`.
   The default type of a tuple is the tuple type of the default types of its elements, so `identity((1, 2.5))` gives the `T` of `func identity<T>(a: T) -> T` the generic argument `(Int, Float)`.
   A value parameter is the type of no parameter, so a value parameter gets its generic argument from a match alone.
-- The type that is expected of the call, when the check of a pending call knows it, comes before the default types: the result type of the function is that type.
+- The type that is expected of the call, when the check of a pending call knows it, comes before the default types: the inference matches the declared result type of the function with it.
   A match of the expected type with the declared result type gives generic arguments to the declared parameters that the types of the arguments leave without one, so `let x: Float = identity(1)` calls `identity<Float>`.
   The match gives its generic arguments together or not at all. It gives none when the result type cannot be the expected type, and when a part that waits cannot have the type that the match gives its declared parameter, as the literal of `let x: Int = identity(1.5)` cannot be an `Int`.
   The expected type decides nothing more: a candidate is applicable whatever its result type is, and the [subsumption rule](#type-terms) says whether the built call stands where the type is expected.
@@ -1279,7 +1334,7 @@ The checker handles the following statements:
 | `if`, `while`, `do`-`while` | A condition that is an expression of the type `Bool`                                                                                                                                                                                                         |
 | A C-style `for`             | A condition, when it has one, that is an expression of the type `Bool`; an initializer and a step that meet what their statements require                                                                                                                    |
 | `for`-`in`                  | A pattern that is a name; a sequence that is an array; when the pattern states a type, the element type of the array                                                                                                                                         |
-| `switch`                    | A subject of the type `Int`, of the type `UInt` or of an enum; in each `case` label, a constant of that type that no other label of the statement states; at most one `default` label                                                                        |
+| `switch`                    | A subject of an integer type or of an enum; in each `case` label, a constant of that type that no other label of the statement states; at most one `default` label                                                                                           |
 | `return`                    | A value of the result type of the function, or no value in a function that returns nothing                                                                                                                                                                   |
 | `break`, `continue`         | For `break`, a loop or a `switch` statement around it, and for `continue`, a loop; with a label, a statement around it that has the label and is of such a kind                                                                                              |
 | `throw`                     | A thrown error that has [somewhere to go](#error-handling)                                                                                                                                                                                                   |
@@ -1308,6 +1363,7 @@ The statements of a case of a `switch` statement are the statements of a block o
 The language requires the value of a `case` label by the rate `Link`.
 The checker reports a label whose expression reads something that the program computes, such as a variable, as a term whose value must be known at link time.
 The value of any other label is the compile-time value of its expression, which [the evaluator of generic arguments](#generic-arguments) computes, so a label can state `1 + 2` or name a constant that a `@Compile let` declares.
+The evaluator computes a call of an operator only at the type `Int`, so the checker reports such a call in a label of another integer type as not supported.
 The checker reports a label whose value depends on a generic value parameter as not supported, because that value is no constant of the declaration, and reports a pattern that is no expression as not supported as well.
 A reference to a generic value parameter is such an expression: its value is known for each use of the generic declaration, and not for the declaration itself.
 

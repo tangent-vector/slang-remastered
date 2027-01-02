@@ -23,8 +23,8 @@
 // - `prepareTerm` looks at the term alone. The result is a *prepared term*. Most terms
 //   have their classifier whatever is expected of them, and the prepared term then
 //   wraps the checked term. Three forms wait for the classifier that is expected of the
-//   term: a literal, a tuple, and a pending call. An overload set waits for a call,
-//   whatever is expected of it.
+//   term: a literal without a suffix, a tuple, and a pending call. An overload set
+//   waits for a call, whatever is expected of it.
 // - `checkPreparedTerm`, in `slang-remastered-term-checking.cpp`, finishes a prepared
 //   term against the *classifier* that is expected of it: the type that is expected of
 //   a proper value, or the kind that is expected of a type or of an interface.
@@ -39,8 +39,8 @@
 // of the generic declaration. An *error term* is a checked term whose classifier is the
 // error value, and stands for a term with a mistake that a diagnostic has reported. A
 // term that denotes a place records the accesses that the place allows, and a use of
-// the place as a value is a read of it, which `coerceCheckedTerm` and
-// `settleTermAsProperValue` make explicit as a `Read` node.
+// the place as a value is a read of it, which `readIfPlace` makes explicit as a `Read`
+// node.
 //
 // The file holds the rule that prepares each form of term, and the code that resolves a
 // call. It also holds the parts of the second step that belong to one form of term: the
@@ -67,16 +67,18 @@
 //   generic function that the callee term leaves partially specialized, because the
 //   term states a generic argument for fewer declared parameters than the function has,
 //   is applicable when three things hold. `inferGenericArguments` infers a generic
-//   argument for each of the other declared parameters from the arguments of the call.
-//   The function at the stated and the inferred generic arguments takes the arguments
-//   of the call in the way that the first sentence describes. Each constraint of the
-//   function holds for those generic arguments. The callee of such a candidate states a
-//   witness for each constraint, which `specializeGenericAtArguments` finds.
-// - When exactly one candidate is applicable, the call calls it.
+//   argument for each of the other declared parameters from the arguments of the call,
+//   and from the type that is expected of the call when one is known. The function at
+//   the stated and the inferred generic arguments takes the arguments of the call in
+//   the way that the first sentence describes. Each constraint of the function holds
+//   for those generic arguments. The callee of such a candidate states a witness for
+//   each constraint, which `specializeGenericAtArguments` finds.
+// - When exactly one candidate is applicable, the call calls it, unless the last item
+//   of this list applies.
 // - Among several applicable candidates, one is *better* than another when it is less
 //   general: `f(a: Int)` is better than `f<T>(a: T)`. The checker drops each
 //   candidate that another is better than, and when exactly one candidate is left,
-//   the call calls it.
+//   the call calls it, with the same exception.
 // - Several candidates that are left make the call a pending call, and the type that
 //   is expected of the call chooses among them. Without such a type, the call calls
 //   the one candidate whose parameters have the default types of the arguments.
@@ -259,42 +261,56 @@ bool parseFloatingPointLiteral(UnownedStringSlice spelling, double& outValue)
     return true;
 }
 
-/// Is `character` a letter of the suffixes of an integer literal: the letter `u`, which
-/// states that the integer is unsigned, or one of the letters `l` and `z`, which state
-/// a width, in either case?
+/// What keeps the checker from reading a numeric literal that is not malformed.
 ///
-bool isLetterOfIntegerSuffix(char character)
+enum class ObstacleToReadingLiteral
 {
-    switch (character)
-    {
-    case 'u':
-    case 'U':
-    case 'l':
-    case 'L':
-    case 'z':
-    case 'Z':
+    /// Nothing does: the checker has read the literal.
+    ///
+    None,
+
+    /// The suffix of the literal is no suffix of the language.
+    ///
+    InvalidSuffix,
+
+    /// The literal is an integer literal, and none of the types that its suffix allows
+    /// holds the integer that it states.
+    ///
+    IntegerFitsNoType,
+
+    /// The literal is a hexadecimal floating-point literal. The language has such
+    /// literals, and the checker does not read them yet.
+    ///
+    HexadecimalFloatingPoint,
+};
+
+/// Is `character` a digit of a number with the radix `radix`, or the separator `_`,
+/// which can stand among the digits of a literal?
+///
+bool isDigitOrSeparator(char character, uint64_t radix)
+{
+    if (character == '_')
         return true;
-    default:
-        return false;
-    }
+    return getValueOfDigit(character, radix) != radix;
 }
 
-/// Get the length of the suffix of `spelling`, the spelling of an integer literal, when
-/// the suffix is made of the letters that `isLetterOfIntegerSuffix` accepts: the number
-/// of those letters that end the spelling.
+/// Get the number of characters of `spelling`, the spelling of an integer literal that
+/// is not malformed, that stand before its suffix: the specifier of its radix, when it
+/// has one, and its digits with the separators among them.
 ///
-/// None of the letters is a digit of a radix that an integer literal can have, so the
-/// characters before those letters are the specifier of the radix and the digits,
-/// unless the literal has a suffix with another letter. The lexer takes any identifier
-/// as a suffix, and this function counts no letter of a suffix that ends with another
-/// letter, as the suffix of `1i32` does.
+/// The scanner takes any identifier that follows the digits as the suffix, so the
+/// suffix begins with the first character that is neither a digit of the radix nor a
+/// separator.
 ///
-Index getLengthOfIntegerSuffix(UnownedStringSlice spelling)
+Index getLengthOfIntegerLiteralBeforeSuffix(UnownedStringSlice spelling)
 {
+    const uint64_t radix = getRadixOfSpecifier(spelling);
     Index length = 0;
+    if (radix != 10)
+        length = 2;
     while (length < spelling.getLength())
     {
-        if (!isLetterOfIntegerSuffix(spelling[spelling.getLength() - 1 - length]))
+        if (!isDigitOrSeparator(spelling[length], radix))
             break;
         length++;
     }
@@ -309,7 +325,11 @@ enum class WidthOfIntegerSuffix : uint8_t
     ///
     None,
 
-    /// The suffix states the width with one letter `l`.
+    /// The suffix holds one letter `l`, which stands for the width of the type `long`
+    /// in the legacy language. That width is the width of `Int`, so the letter changes
+    /// no type: a literal with it has the types of a literal whose suffix states no
+    /// width. The enumerator is apart from `None` so that a suffix states a width once
+    /// at most, and `1lz` is no suffix.
     ///
     Long,
 
@@ -335,8 +355,8 @@ struct SuffixOfIntegerLiteral
     WidthOfIntegerSuffix width = WidthOfIntegerSuffix::None;
 };
 
-/// Is the character of `text` at `index` the character `character`? No character of
-/// `text` is at an index that is not less than the length of `text`.
+/// Is the character of `text` at `index` the character `character`? The answer is no
+/// when `index` is at the end of `text` or past it.
 ///
 bool isCharacterAt(UnownedStringSlice text, Index index, char character)
 {
@@ -345,8 +365,8 @@ bool isCharacterAt(UnownedStringSlice text, Index index, char character)
     return text[index] == character;
 }
 
-/// Read `letters`, letters that `isLetterOfIntegerSuffix` accepts, as the suffix of an
-/// integer literal. An empty `letters` is the suffix of a literal without one.
+/// Read `letters`, the suffix of an integer literal. An empty `letters` is the suffix
+/// of a literal without one.
 ///
 /// Returns true, and sets `outSuffix`, when the letters are a suffix of the language:
 /// at most one letter `u`, and at most one statement of a width, in either order.
@@ -362,7 +382,7 @@ bool tryReadSuffixOfIntegerLiteral(UnownedStringSlice letters, SuffixOfIntegerLi
         index++;
         switch (letter)
         {
-        // A suffix states once that the integer is unsigned.
+        // A suffix states at most once that the integer is unsigned.
         //
         case 'u':
         case 'U':
@@ -371,8 +391,8 @@ bool tryReadSuffixOfIntegerLiteral(UnownedStringSlice letters, SuffixOfIntegerLi
             suffix.isUnsigned = true;
             break;
 
-        // A suffix states one width. Two letters `l` of the same case, one after the
-        // other, state one width together.
+        // A suffix states at most one width. Two letters `l` of the same case, one
+        // after the other, state one width together.
         //
         case 'l':
         case 'L':
@@ -393,6 +413,8 @@ bool tryReadSuffixOfIntegerLiteral(UnownedStringSlice letters, SuffixOfIntegerLi
             suffix.width = WidthOfIntegerSuffix::Pointer;
             break;
 
+        // No other character stands in a suffix of the language.
+        //
         default:
             return false;
         }
@@ -405,9 +427,10 @@ bool tryReadSuffixOfIntegerLiteral(UnownedStringSlice letters, SuffixOfIntegerLi
 /// type: the literal has the first of them that holds its integer on every target.
 /// `isDecimal` tells whether the literal is decimal.
 ///
-/// The types are those that the legacy language gives such a literal. A literal whose
-/// suffix states no width, or the width `l`, is an `Int` when that type holds it, and a
-/// literal that is not decimal can be a `UInt` before it is an integer of 64 bits.
+/// The types are those that the legacy language gives such a literal. A literal that is
+/// not unsigned and whose suffix states no width, or the one letter `l`, is an `Int`
+/// when that type holds it, and such a literal that is not decimal can be a `UInt`
+/// before it is an integer of 64 bits.
 ///
 ConstArrayView<CoreType> getTypesOfIntegerLiteralWithSuffix(
     const SuffixOfIntegerLiteral& suffix,
@@ -456,37 +479,41 @@ struct IntegerLiteral
     ///
     uint64_t value = 0;
 
-    /// The scalar core type that the literal has when no other type is expected of it.
+    /// The scalar core type that the literal has: its type, for a literal with a
+    /// suffix, and otherwise its default type, which it has when no other type is
+    /// expected of it.
     ///
     CoreType coreType = CoreType::Int;
 
-    /// Does the literal have a suffix, which states its type?
+    /// Does the literal have a suffix? A literal with a suffix has the type `coreType`
+    /// whatever is expected of it, also where the suffix changes no type, as `l` does.
     ///
     bool hasSuffix = false;
 };
 
 /// Read `spelling`, the spelling of an integer literal that is not malformed.
 ///
-/// Returns true, and sets `outLiteral`, for a literal whose suffix, when it has one, is
-/// a suffix of the language, and whose integer one of the types of
-/// `getTypesOfIntegerLiteralWithSuffix` holds. Otherwise returns false and leaves
-/// `outLiteral` as it is.
+/// Returns `ObstacleToReadingLiteral::None`, and sets `outLiteral`, for a literal whose
+/// suffix, when it has one, is a suffix of the language, and whose integer one of the
+/// types of `getTypesOfIntegerLiteralWithSuffix` holds. Otherwise returns what keeps
+/// the checker from reading the literal, and leaves `outLiteral` as it is.
 ///
-bool tryReadIntegerLiteral(UnownedStringSlice spelling, IntegerLiteral& outLiteral)
+ObstacleToReadingLiteral readIntegerLiteral(UnownedStringSlice spelling, IntegerLiteral& outLiteral)
 {
-    // The suffix that we read is made of the letters `u`, `l` and `z`. A suffix with
-    // another letter stays among the digits, where `parseIntegerLiteral` rejects it.
-    //
-    const Index suffixLength = getLengthOfIntegerSuffix(spelling);
-    const UnownedStringSlice digits = spelling.head(spelling.getLength() - suffixLength);
+    const Index lengthBeforeSuffix = getLengthOfIntegerLiteralBeforeSuffix(spelling);
+    const UnownedStringSlice digits = spelling.head(lengthBeforeSuffix);
     SuffixOfIntegerLiteral suffix;
-    if (!tryReadSuffixOfIntegerLiteral(spelling.tail(spelling.getLength() - suffixLength), suffix))
-        return false;
+    if (!tryReadSuffixOfIntegerLiteral(spelling.tail(lengthBeforeSuffix), suffix))
+        return ObstacleToReadingLiteral::InvalidSuffix;
 
+    // Each character of `digits` after the specifier is a digit of the radix or a
+    // separator, so the parse fails only for an integer that 64 bits do not hold, and
+    // no type holds such an integer.
+    //
     IntegerLiteral literal;
-    literal.hasSuffix = suffixLength != 0;
+    literal.hasSuffix = lengthBeforeSuffix != spelling.getLength();
     if (!parseIntegerLiteral(digits, literal.value))
-        return false;
+        return ObstacleToReadingLiteral::IntegerFitsNoType;
 
     // The literal has the first type, among those of its suffix, that holds its
     // integer.
@@ -498,51 +525,68 @@ bool tryReadIntegerLiteral(UnownedStringSlice spelling, IntegerLiteral& outLiter
             continue;
         literal.coreType = coreType;
         outLiteral = literal;
-        return true;
+        return ObstacleToReadingLiteral::None;
     }
-    return false;
+    return ObstacleToReadingLiteral::IntegerFitsNoType;
 }
 
-/// Is `character` a letter of the suffixes of a floating-point literal: one of the
-/// letters `f`, `h` and `l`, in either case?
+/// Is `character` a letter of the Latin alphabet, in either case?
 ///
-bool isLetterOfFloatingPointSuffix(char character)
+bool isLetter(char character)
 {
-    switch (character)
-    {
-    case 'f':
-    case 'F':
-    case 'h':
-    case 'H':
-    case 'l':
-    case 'L':
+    if (isCharacterInRange(character, 'a', 'z'))
         return true;
-    default:
-        return false;
-    }
+    return isCharacterInRange(character, 'A', 'Z');
 }
 
-/// Get the length of the suffix of `spelling`, the spelling of a decimal floating-point
-/// literal, when the suffix is made of the letters that `isLetterOfFloatingPointSuffix`
-/// accepts: the number of those letters that end the spelling.
+/// Get the index of the first letter of `text` at the index `start` or after it, or the
+/// length of `text` when no letter stands there. `start` is at most that length.
 ///
-/// None of the letters stands among the digits or in the exponent of a decimal literal.
-///
-Index getLengthOfFloatingPointSuffix(UnownedStringSlice spelling)
+Index getIndexOfFirstLetterFrom(UnownedStringSlice text, Index start)
 {
-    Index length = 0;
-    while (length < spelling.getLength())
+    Index index = start;
+    while (index < text.getLength())
     {
-        if (!isLetterOfFloatingPointSuffix(spelling[spelling.getLength() - 1 - length]))
+        if (isLetter(text[index]))
             break;
-        length++;
+        index++;
     }
-    return length;
+    return index;
 }
 
-/// Find the scalar core type that `letters`, letters that
-/// `isLetterOfFloatingPointSuffix` accepts, state as the suffix of a floating-point
-/// literal. `letters` is not empty.
+/// Does the letter that marks the exponent of a decimal literal, an `e` in either case,
+/// stand at `index` in `text`? The answer is no when `index` is at the end of `text`.
+///
+bool isMarkOfExponentAt(UnownedStringSlice text, Index index)
+{
+    if (isCharacterAt(text, index, 'e'))
+        return true;
+    return isCharacterAt(text, index, 'E');
+}
+
+/// Get the number of characters of `spelling`, the spelling of a decimal floating-point
+/// literal that is not malformed, that stand before its suffix: its digits, with the
+/// point and the separators among them, and its exponent, when it has one.
+///
+Index getLengthOfDecimalFloatingPointLiteralBeforeSuffix(UnownedStringSlice spelling)
+{
+    // The digits, the separators, and the point are no letters, so the first letter of
+    // the literal begins its exponent or its suffix. The scanner takes an `e` that
+    // follows the digits as the start of an exponent, so only another letter begins the
+    // suffix there.
+    //
+    const Index indexOfFirstLetter = getIndexOfFirstLetterFrom(spelling, 0);
+    if (!isMarkOfExponentAt(spelling, indexOfFirstLetter))
+        return indexOfFirstLetter;
+
+    // The sign and the digits of the exponent are no letters either, so the next letter
+    // begins the suffix.
+    //
+    return getIndexOfFirstLetterFrom(spelling, indexOfFirstLetter + 1);
+}
+
+/// Read `letters`, the suffix of a floating-point literal, which states a scalar core
+/// type. `letters` is not empty.
 ///
 /// Returns true, and sets `outCoreType`, when the letters are a suffix of the language.
 /// The suffixes are those of the legacy language: `f` states `Float32`, each of `h`,
@@ -550,12 +594,13 @@ Index getLengthOfFloatingPointSuffix(UnownedStringSlice spelling)
 /// either case of the letters. Otherwise returns false and leaves `outCoreType` as it
 /// is.
 ///
-bool tryGetTypeOfFloatingPointSuffix(UnownedStringSlice letters, CoreType& outCoreType)
+bool tryReadSuffixOfFloatingPointLiteral(UnownedStringSlice letters, CoreType& outCoreType)
 {
     // A suffix has one or two letters. The letter `f` alone states `Float32`, and a
     // suffix with the letter `h` or `l` states the type of that letter, alone or beside
     // one letter `f`.
     //
+    SLANG_ASSERT(letters.getLength() != 0);
     bool hasLetterF = false;
     bool hasLetterOfOtherType = false;
     CoreType coreType = CoreType::Float32;
@@ -586,6 +631,8 @@ bool tryGetTypeOfFloatingPointSuffix(UnownedStringSlice letters, CoreType& outCo
             coreType = CoreType::Float64;
             break;
 
+        // No other character stands in a suffix of the language.
+        //
         default:
             return false;
         }
@@ -601,6 +648,8 @@ double getLargestNumberOfFloatingPointCoreType(CoreType coreType)
 {
     switch (coreType)
     {
+    // The largest finite number of 16 bits is (2 - 2^-10) * 2^15.
+    //
     case CoreType::Float16:
         return 65504.0;
     case CoreType::Float32:
@@ -659,42 +708,96 @@ struct FloatingPointLiteral
     ///
     double number = 0;
 
-    /// The scalar core type that the literal has when no other type is expected of it.
+    /// The scalar core type that the literal has: its type, for a literal with a
+    /// suffix, and otherwise its default type, which it has when no other type is
+    /// expected of it.
     ///
     CoreType coreType = CoreType::Float32;
 
     /// Does the literal have a suffix, which states its type?
     ///
     bool hasSuffix = false;
+
+    /// Does the literal state a number above zero that is closer to zero than every
+    /// `double` above zero? `number` is zero for such a literal.
+    ///
+    bool isTooSmallForEveryType = false;
 };
+
+/// Do `digits`, the digits of a decimal floating-point literal, state a number above
+/// zero? They do when a digit other than `0` stands before the exponent.
+///
+bool doDigitsStateNumberAboveZero(UnownedStringSlice digits)
+{
+    for (const char character : digits)
+    {
+        switch (character)
+        {
+        // The exponent begins here, and its digits do not say whether the number is
+        // zero.
+        //
+        case 'e':
+        case 'E':
+            return false;
+
+        case '1':
+        case '2':
+        case '3':
+        case '4':
+        case '5':
+        case '6':
+        case '7':
+        case '8':
+        case '9':
+            return true;
+
+        default:
+            break;
+        }
+    }
+    return false;
+}
 
 /// Read `spelling`, the spelling of a floating-point literal that is not malformed.
 ///
-/// Returns true, and sets `outLiteral`, for a decimal literal whose suffix, when it has
-/// one, is a suffix of the language. Otherwise returns false and leaves `outLiteral` as
+/// Returns `ObstacleToReadingLiteral::None`, and sets `outLiteral`, for a decimal
+/// literal whose suffix, when it has one, is a suffix of the language. Otherwise
+/// returns what keeps the checker from reading the literal, and leaves `outLiteral` as
 /// it is.
 ///
-bool tryReadFloatingPointLiteral(UnownedStringSlice spelling, FloatingPointLiteral& outLiteral)
+ObstacleToReadingLiteral readFloatingPointLiteral(
+    UnownedStringSlice spelling,
+    FloatingPointLiteral& outLiteral)
 {
-    // The suffix that we read is made of the letters `f`, `h` and `l`. A suffix with
-    // another letter stays among the digits, where `parseFloatingPointLiteral` rejects
-    // it.
+    // We read no hexadecimal literal yet.
     //
+    if (getRadixOfSpecifier(spelling) == 16)
+        return ObstacleToReadingLiteral::HexadecimalFloatingPoint;
+
     FloatingPointLiteral literal;
-    const Index suffixLength = getLengthOfFloatingPointSuffix(spelling);
-    const UnownedStringSlice digits = spelling.head(spelling.getLength() - suffixLength);
-    if (suffixLength != 0)
+    const Index lengthBeforeSuffix = getLengthOfDecimalFloatingPointLiteralBeforeSuffix(spelling);
+    const UnownedStringSlice digits = spelling.head(lengthBeforeSuffix);
+    const UnownedStringSlice letters = spelling.tail(lengthBeforeSuffix);
+    if (letters.getLength() != 0)
     {
         literal.hasSuffix = true;
-        const UnownedStringSlice letters = spelling.tail(spelling.getLength() - suffixLength);
-        if (!tryGetTypeOfFloatingPointSuffix(letters, literal.coreType))
-            return false;
+        if (!tryReadSuffixOfFloatingPointLiteral(letters, literal.coreType))
+            return ObstacleToReadingLiteral::InvalidSuffix;
     }
 
-    if (!parseFloatingPointLiteral(digits, literal.number))
-        return false;
+    // What stands before the suffix is a decimal literal without a suffix, which the
+    // parse reads.
+    //
+    const bool hasParsedDigits = parseFloatingPointLiteral(digits, literal.number);
+    SLANG_RELEASE_ASSERT(hasParsedDigits);
+
+    // The parse gives zero for a number above zero that no `double` above zero is as
+    // close to zero as.
+    //
+    if (literal.number == 0)
+        literal.isTooSmallForEveryType = doDigitsStateNumberAboveZero(digits);
     outLiteral = literal;
-    return true;
+    return ObstacleToReadingLiteral::None;
 }
 
 /// Can the function of `binding` implement the operator of a term of the class
@@ -834,10 +937,12 @@ bool isGroupOfLogicalOperator(InfixOperatorGroup operatorGroup)
     }
 }
 
-/// Does `prepared` have a *fixed type*: a type that no expected type can change?
+/// Does `prepared` have a *fixed type*: is it a checked term, whose classifier nothing
+/// that is expected of the term can change?
 ///
-/// A term that preparing has settled has one. A term of any other kind takes its type
-/// from the type that is expected of it, as a literal does, or has no type.
+/// A term of any other kind takes its type from the type that is expected of it, as a
+/// literal does, or has no type. The classifier of a checked term that is no proper
+/// value is no type, and the code that uses such a term as a value reports it.
 ///
 bool doesTermHaveFixedType(const PreparedTerm& prepared)
 {
@@ -936,6 +1041,7 @@ bool isEveryFunctionCalledOnInstance(ConstArrayView<const DeclBinding*> function
 ///
 InstanceOfCall makeInstanceOfCallFromBase(BodyNode* base)
 {
+    SLANG_ASSERT(isProperValue(base));
     InstanceOfCall instance;
     instance.expr = base;
     return instance;
@@ -1112,6 +1218,7 @@ bool Checker::isDeclarationOfCoreModule(const DeclBinding* binding)
 
 PreparedTerm Checker::makeCheckedTerm(const CSTTerm* term, BodyNode* expr)
 {
+    SLANG_ASSERT(expr);
     PreparedTerm prepared;
     prepared.kind = PreparedTerm::Kind::Checked;
     prepared.syntax = term;
@@ -1918,9 +2025,9 @@ PreparedTerm Checker::prepareReferenceToBinding(
         return makeTermThatDenotesValue(context, term, getReferenceFromInside(context, binding));
     }
 
-    // A property is a proper value, and we do not build the expression for it yet. Nor
-    // do we build one for an entry point that code names. A generic pack parameter
-    // stands for several types, and no classifier stands for a pack yet.
+    // A use of a property is a proper value, and we do not build the expression for it
+    // yet. Nor do we build one for an entry point that code names. A generic pack
+    // parameter stands for several types, and no classifier stands for a pack yet.
     //
     switch (leafClass)
     {
@@ -2154,14 +2261,12 @@ PreparedTerm Checker::prepareLiteralTerm(const CheckContext& context, const CSTL
         return makeErrorTerm(term);
 
     // We read the type that the literal has when no other type is expected of it, the
-    // constant of that type that it is, and whether it has a suffix.
+    // number that it states, as a constant of that type, and whether it has a suffix.
     //
-    // We test the number of a literal against the range of that type here, before the
-    // expected type is known and without regard to a `-` before the literal, which is
-    // an operator that applies to it. The smallest `Int` can therefore not be written
-    // as a literal, because its magnitude is no `Int`. A floating-point literal without
-    // a suffix that `Float32` cannot hold is reported even where a `Float64` that could
-    // hold it is expected.
+    // A `-` before a literal is an operator that applies to the literal, so the number
+    // that a literal states is never negative. The smallest value of a signed integer
+    // type can therefore not be written as a literal, because its magnitude is no value
+    // of the type.
     //
     const SourceRange range = getRangeOfNode(*context.tree, term);
     const Value* type = nullptr;
@@ -2171,18 +2276,31 @@ PreparedTerm Checker::prepareLiteralTerm(const CheckContext& context, const CSTL
     {
     case LexemeKind::IntegerLiteral:
         {
-            // One report serves every literal that we do not read: one whose suffix is
-            // no suffix of the language, and one whose integer its type does not hold.
-            //
+            const UnownedStringSlice spelling = token.getSpelling();
             IntegerLiteral literal;
-            if (!tryReadIntegerLiteral(token.getSpelling(), literal))
+            switch (readIntegerLiteral(spelling, literal))
             {
-                diagnoseNotSupportedYet(
+            case ObstacleToReadingLiteral::None:
+                break;
+
+            case ObstacleToReadingLiteral::InvalidSuffix:
+                diagnose(
                     context,
-                    "an integer literal with a suffix that the language does not have, or "
-                    "one that does not fit its type",
-                    range);
+                    Diagnostics::InvalidIntegerLiteralSuffix{
+                        .suffix = spelling.tail(getLengthOfIntegerLiteralBeforeSuffix(spelling)),
+                        .location = range});
                 return makeErrorTerm(term);
+
+            case ObstacleToReadingLiteral::IntegerFitsNoType:
+                diagnose(
+                    context,
+                    Diagnostics::IntegerLiteralFitsNoType{.literal = spelling, .location = range});
+                return makeErrorTerm(term);
+
+            // Only a floating-point literal has this form.
+            //
+            case ObstacleToReadingLiteral::HexadecimalFloatingPoint:
+                SLANG_UNREACHABLE("an integer literal with the form of a floating-point one");
             }
             type = getCoreType(literal.coreType);
             constant = m_values.getIntValue(type, int64_t(literal.value));
@@ -2192,49 +2310,66 @@ PreparedTerm Checker::prepareLiteralTerm(const CheckContext& context, const CSTL
 
     case LexemeKind::FloatingPointLiteral:
         {
+            const UnownedStringSlice spelling = token.getSpelling();
             FloatingPointLiteral literal;
-            if (!tryReadFloatingPointLiteral(token.getSpelling(), literal))
+            switch (readFloatingPointLiteral(spelling, literal))
             {
-                diagnoseNotSupportedYet(
-                    context,
-                    "a floating-point literal with a suffix that the language does not "
-                    "have, or one that is not decimal",
-                    range);
-                return makeErrorTerm(term);
-            }
+            case ObstacleToReadingLiteral::None:
+                break;
 
-            // A literal that is larger than every value of its type becomes an
-            // infinity, and a literal that is closer to zero than every other value of
-            // the type becomes zero. Both are warnings, as they are in the legacy front
-            // end.
-            //
-            double number = literal.number;
-            const String nameOfType = getNameOfCoreType(literal.coreType);
-            if (number > getLargestNumberOfFloatingPointCoreType(literal.coreType))
-            {
-                number = double(INFINITY);
+            case ObstacleToReadingLiteral::InvalidSuffix:
                 diagnose(
                     context,
-                    Diagnostics::FloatLiteralUnrepresentable{
-                        .type = nameOfType,
-                        .literal = token.getSpelling(),
-                        .convertedValue = "infinity",
+                    Diagnostics::InvalidFloatingPointLiteralSuffix{
+                        .suffix = spelling.tail(
+                            getLengthOfDecimalFloatingPointLiteralBeforeSuffix(spelling)),
                         .location = range});
+                return makeErrorTerm(term);
+
+            case ObstacleToReadingLiteral::HexadecimalFloatingPoint:
+                diagnoseNotSupportedYet(context, "a hexadecimal floating-point literal", range);
+                return makeErrorTerm(term);
+
+            // Only an integer literal states an integer.
+            //
+            case ObstacleToReadingLiteral::IntegerFitsNoType:
+                SLANG_UNREACHABLE("a floating-point literal that states an integer");
             }
-            else if (isPositiveNumberTooSmallForType(number, literal.coreType))
+
+            // A number that no `double` above zero is as close to zero as is zero at
+            // every type that the literal can take, so we report it here, once, for the
+            // type that the literal has when no other type is expected of it.
+            //
+            if (literal.isTooSmallForEveryType)
             {
-                number = 0;
                 diagnose(
                     context,
                     Diagnostics::FloatLiteralTooSmall{
                         .literal = token.getSpelling(),
-                        .type = nameOfType,
+                        .type = getNameOfCoreType(literal.coreType),
                         .convertedValue = "0",
                         .location = range});
             }
+
+            // A literal with a suffix has its type, so it is the constant of that type
+            // for its number. A literal without one takes its type later, and
+            // `createExprOfLiteral` then makes that constant, so it holds its number as
+            // it states it until then.
+            //
             type = getCoreType(literal.coreType);
-            constant = m_values.getFloatValue(type, number);
             hasSuffix = literal.hasSuffix;
+            if (hasSuffix)
+            {
+                constant = getFloatingPointConstantOfLiteral(
+                    context,
+                    term,
+                    literal.number,
+                    literal.coreType);
+            }
+            else
+            {
+                constant = m_values.getFloatValue(type, literal.number);
+            }
             break;
         }
 
@@ -2285,7 +2420,7 @@ PreparedTerm Checker::prepareTupleTerm(const CheckContext& context, const CSTTup
 /// Settle `tuple`, a term of the kind `Tuple`, as a value: the tuple of the values of
 /// its elements, each of which is settled as a value.
 ///
-BodyNode* Checker::settleTupleAsValue(const CheckContext& context, const PreparedTerm& tuple)
+BodyNode* Checker::settleTupleAsProperValue(const CheckContext& context, const PreparedTerm& tuple)
 {
     SLANG_ASSERT(tuple.kind == PreparedTerm::Kind::Tuple);
     List<const BodyNode*> elements;
@@ -2673,7 +2808,7 @@ BodyNode* Checker::settleBaseOfSubscript(const CheckContext& context, const CSTT
 }
 
 /// Prepare the subscript term `term`, as `prepareSubscriptTerm` does, where `base` is
-/// the checked term of the settled base of the term.
+/// the settled base of the term.
 ///
 PreparedTerm Checker::prepareSubscriptTermWithBase(
     const CheckContext& context,
@@ -3051,6 +3186,20 @@ PreparedTerm Checker::prepareCallTerm(
             //
             const Value* type = getValueOfTerm(context, callee.expr, Rate::Link);
 
+            // A call with one argument that already is a value of the type creates
+            // nothing: it is that value.
+            //
+            PreparedTerm explicitCoercion;
+            const bool isExplicitCoercion = tryPrepareCallAsExplicitCoercion(
+                context,
+                term,
+                type,
+                arguments,
+                tryTerm,
+                explicitCoercion);
+            if (isExplicitCoercion)
+                return explicitCoercion;
+
             // A call of an array type creates an array from the values of its
             // elements. The struct `Array` declares no constructor for that, because
             // no constructor can declare a number of parameters that depends on the
@@ -3116,6 +3265,44 @@ PreparedTerm Checker::prepareCallTerm(
         "a call whose callee is neither a function nor a struct or enum type",
         range);
     return makeErrorTerm(term);
+}
+
+bool Checker::tryPrepareCallAsExplicitCoercion(
+    const CheckContext& context,
+    const CSTCallTerm* term,
+    const Value* type,
+    const List<PreparedTerm>& arguments,
+    const CSTTryTerm* tryTerm,
+    PreparedTerm& outTerm)
+{
+    // An explicit coercion states the one value that it coerces.
+    //
+    if (arguments.getCount() != 1)
+        return false;
+
+    // An explicit coercion cannot throw, and a `try` term reports an operand that
+    // cannot. We leave that report to the call of a constructor, which makes it.
+    //
+    if (tryTerm)
+        return false;
+
+    // Only a proper type classifies proper values, so no argument checks against a
+    // callee that denotes anything else, such as an interface or a module.
+    //
+    if (!ProperType::contains(type))
+        return false;
+
+    // The call is an explicit coercion when the check of its argument against the type
+    // reports no error. We discard what any other check reports, because the call then
+    // creates a value, and reports as such a call.
+    //
+    Universe universe(context);
+    BodyNode* value = checkPreparedTerm(context, arguments[0], type);
+    if (universe.hasReportedError())
+        return false;
+    universe.commit();
+    outTerm = makeCheckedTerm(term, value);
+    return true;
 }
 
 /// Prepare `callee`, the callee term of a call that states `argumentCount` arguments.
@@ -3223,18 +3410,18 @@ PreparedTerm Checker::prepareCallOfArrayType(
     for (const PreparedTerm& argument : arguments)
         elements.add(checkPreparedTerm(context, argument, elementType));
     setChildren(expr, elements);
-    return makeValueTermOfCreationAndReportTry(context, term, expr, tryTerm);
+    return makeCheckedTermOfCreationAndReportTry(context, term, expr, tryTerm);
 }
 
-/// Make the value term of the call `term`, whose callee is an array type or a vector
-/// type and whose expression is `expr`, which creates a value of that type. `tryTerm`
-/// is as `prepareCallTerm` takes it.
+/// Make the prepared term of the kind `Checked` for the call `term`, whose callee is an
+/// array type or a vector type and whose checked term is `expr`, which creates a value
+/// of that type. `tryTerm` is as `prepareCallTerm` takes it.
 ///
 /// Where the call is the operand of a `try` term, the function reports that term,
-/// because the creation throws nothing, and the value term that it returns has the
+/// because the creation throws nothing, and the prepared term that it returns has the
 /// `try` term as its syntax.
 ///
-PreparedTerm Checker::makeValueTermOfCreationAndReportTry(
+PreparedTerm Checker::makeCheckedTermOfCreationAndReportTry(
     const CheckContext& context,
     const CSTCallTerm* term,
     BodyNode* expr,
@@ -3437,7 +3624,7 @@ PreparedTerm Checker::prepareCallOfVectorType(
     for (Index i = 0; i < arguments.getCount(); i++)
         parts.add(checkPreparedTerm(context, arguments[i], expectedTypes[i]));
     setChildren(expr, parts);
-    return makeValueTermOfCreationAndReportTry(context, term, expr, tryTerm);
+    return makeCheckedTermOfCreationAndReportTry(context, term, expr, tryTerm);
 }
 
 /// Prepare `term`, an application of an operator: an infix term, a prefix operator
@@ -3645,7 +3832,17 @@ void Checker::appendDefaultTypeOrDescriptionOfTerm(
         builder << "<function '" << term.name << "'>";
         return;
 
+    // A pending call whose defaults choose a callee has no default type only when the
+    // call of that callee has a mistake, and we name the type that the call would have.
+    // Any other pending call is one that its defaults do not decide.
+    //
     case PreparedTerm::Kind::PendingCall:
+        if (term.calleeWithoutExpectedType)
+        {
+            const Value* funcType = getTypeOfReference(context, term.calleeWithoutExpectedType);
+            appendValue(builder, getResultTypeOfFuncType(funcType));
+            return;
+        }
         builder << "<ambiguous call of '" << term.name << "'>";
         return;
 
@@ -3724,14 +3921,15 @@ const Value* Checker::findCandidateOfDefaultTypes(
 const Value* Checker::findDefaultType(const CheckContext& context, const PreparedTerm& prepared)
 {
     // The default type of a term is the type of the term as `settleTerm` settles it, so
-    // we settle the term. We do so in a universe, and discard the report of a term that
-    // its defaults do not settle: such a term has no default type.
+    // we settle the term. We do so in a universe that we discard, because the question
+    // reports nothing: the term is settled or checked again where the code uses it, and
+    // reports there. A term whose settling reports an error is one that its defaults do
+    // not settle, and such a term has no default type.
     //
     Universe universe(context);
     const BodyNode* settled = settleTerm(context, prepared);
-    if (universe.hasReported())
+    if (universe.hasReportedError())
         return nullptr;
-    universe.commit();
 
     // A term that is no proper value has no proper type as its classifier, and no
     // default type. An error term, which a diagnostic has reported, has the error value
@@ -3746,7 +3944,8 @@ bool Checker::doesTermHaveError(const PreparedTerm& prepared) const
 {
     switch (prepared.kind)
     {
-    // A checked term has the errors of its classifier, and an error term is one.
+    // A checked term has the errors of its classifier. An error term is a checked term
+    // whose classifier is the error value, so this case covers it.
     //
     case PreparedTerm::Kind::Checked:
         return doesValueHaveError(prepared.expr->classifier);
@@ -3761,9 +3960,23 @@ bool Checker::doesTermHaveError(const PreparedTerm& prepared) const
         }
         return false;
 
+    // A literal and a name of functions hold nothing that could have an error, and a
+    // pending call holds no argument with an error: `makeTermOfCallWithCandidatesLeft`
+    // makes an error term of a call with such an argument.
+    //
     default:
         return false;
     }
+}
+
+bool Checker::doesAnyTermHaveError(const List<PreparedTerm>& terms) const
+{
+    for (const PreparedTerm& term : terms)
+    {
+        if (doesTermHaveError(term))
+            return true;
+    }
+    return false;
 }
 
 /// Can the literal `literal` have the type `type`?
@@ -3824,46 +4037,36 @@ BodyNode* Checker::passArgument(
     const PreparedTerm& argument,
     const ParamOfCallee& param)
 {
-    // A parameter that takes a value takes the argument as a value of its type.
+    // A parameter takes an argument of a type that it takes, and a parameter that takes
+    // a place takes only a place.
     //
+    BodyNode* argumentOfType = checkTypeOfArgument(context, argument, param);
     if (!doesPassingModeTakePlace(param.passingMode))
-        return checkPreparedTerm(context, argument, param.type);
-    return passArgumentAsPlace(context, argument, param);
+        return argumentOfType;
+    return checkPlaceOfArgument(context, argumentOfType, param);
 }
 
-BodyNode* Checker::passArgumentAsPlace(
+BodyNode* Checker::checkTypeOfArgument(
     const CheckContext& context,
     const PreparedTerm& argument,
     const ParamOfCallee& param)
 {
-    SLANG_ASSERT(doesPassingModeTakePlace(param.passingMode));
+    // A parameter that takes a value takes the argument as a value of its type.
+    //
+    if (!doesPassingModeTakePlace(param.passingMode))
+        return checkPreparedTerm(context, argument, param.type);
 
-    // The parameter takes the place that the argument denotes. A place holds a value of
-    // one type, so the type of the parameter decides nothing about an argument that
-    // waits for a type, and we settle the argument.
+    // A parameter that takes a place takes the place that the argument denotes. A place
+    // holds a value of one type, so the type of the parameter decides nothing about an
+    // argument that waits for a type, and we settle the argument.
     //
     BodyNode* settled = settleTerm(context, argument);
 
-    // A diagnostic has reported an error term, and we cannot tell whether the term that
-    // the code means denotes a place.
+    // A diagnostic has reported an error term, and we cannot tell which type the term
+    // that the code means has.
     //
     if (isErrorTerm(settled))
         return settled;
-
-    // The callee does to the place what the passing mode of the parameter says, so the
-    // argument must denote a place that allows it. A term that denotes no place, as a
-    // call does, allows no access.
-    //
-    const Access::Enum neededAccess = getAccessThatPassingModeNeeds(param.passingMode);
-    if ((settled->accesses & neededAccess) == 0)
-    {
-        diagnose(
-            context,
-            Diagnostics::ArgumentExpectedLvalue{
-                .param = param.name,
-                .arg = getRangeOfNode(*context.tree, settled->syntaxNode)});
-        return createErrorExpr(settled->syntaxNode);
-    }
 
     // The callee uses the place as one that holds a value of the type of the parameter,
     // so the place must hold a value of exactly that type.
@@ -3875,19 +4078,53 @@ BodyNode* Checker::passArgumentAsPlace(
         return settled;
 
     // A diagnostic has reported the error that keeps us from telling whether the place
-    // holds a value of the type of the parameter.
+    // holds a value of the type of the parameter. Whether the argument denotes a place
+    // does not depend on that type, so the argument stands as it is, and
+    // `checkPlaceOfArgument` can still report an argument that is no place.
     //
     case ImplicitConversion::Kind::BlockedByError:
-        return createErrorExpr(settled->syntaxNode);
+        return settled;
 
-    // A conversion of any other kind would give the callee a new value, and not the
-    // place, so we report the place as we report a value that has no conversion to the
-    // type of the parameter.
+    // The place holds a value of another type, which we report as we report a value
+    // that has no conversion to the type of the parameter. A conversion of a kind that
+    // is not the identity would give the callee a new value, and not the place, so a
+    // new kind of conversion gets a case here that reports the place as well.
     //
-    default:
+    case ImplicitConversion::Kind::None:
         reportTermWithoutImplicitConversion(context, settled, param.type);
         return createErrorExpr(settled->syntaxNode);
     }
+    SLANG_UNREACHABLE("a conversion has no kind");
+}
+
+BodyNode* Checker::checkPlaceOfArgument(
+    const CheckContext& context,
+    BodyNode* argumentOfType,
+    const ParamOfCallee& param)
+{
+    SLANG_ASSERT(doesPassingModeTakePlace(param.passingMode));
+
+    // A diagnostic has reported an error term, and we cannot tell whether the term that
+    // the code means denotes a place.
+    //
+    if (isErrorTerm(argumentOfType))
+        return argumentOfType;
+
+    // The callee does to the place what the passing mode of the parameter says, so the
+    // argument must denote a place that allows it. A term that denotes no place, as a
+    // call does, allows no access.
+    //
+    const Access::Enum neededAccess = getAccessThatPassingModeNeeds(param.passingMode);
+    if ((argumentOfType->accesses & neededAccess) == 0)
+    {
+        diagnose(
+            context,
+            Diagnostics::ArgumentExpectedLvalue{
+                .param = param.name,
+                .arg = getRangeOfNode(*context.tree, argumentOfType->syntaxNode)});
+        return createErrorExpr(argumentOfType->syntaxNode);
+    }
+    return argumentOfType;
 }
 
 bool Checker::canPass(
@@ -3900,7 +4137,7 @@ bool Checker::canPass(
     //
     Universe universe(context);
     passArgument(context, argument, param);
-    return !universe.hasReported();
+    return !universe.hasReportedError();
 }
 
 /// Get the callees of `candidates`, in their order.
@@ -3943,7 +4180,7 @@ static void noteInapplicableCandidate(
     //
     ioClosest.count = 1;
     ioClosest.failedStep = judgment.failedStep;
-    ioClosest.reportsOfCallOfFirst = static_cast<UniverseContents&&>(judgment.reportsOfCall);
+    ioClosest.reportsOfCallOfFirst = _Move(judgment.reportsOfCall);
 }
 
 /// Resolve the call `term`: choose its callee among `candidates`, the candidates of the
@@ -3980,10 +4217,11 @@ PreparedTerm Checker::resolveCall(
     const InstanceOfCall& instance,
     const CSTTryTerm* tryTerm)
 {
-    // We collect the applicable candidates, and note the candidates of which we
-    // cannot tell whether they are applicable. The instance of the call is not among
-    // its arguments, and does not help to choose: `buildCall` passes it to the
-    // candidate that the call chooses.
+    // We collect the applicable candidates, and note the candidates of which we cannot
+    // tell whether they are applicable, and the closest of the candidates that are not
+    // applicable, for the report of a call without an applicable one. The instance of
+    // the call is not among its arguments, and does not help to choose: `buildCall`
+    // passes it to the candidate that the call chooses.
     //
     List<ApplicableCandidate> applicableCandidates;
     ClosestInapplicableCandidates closestInapplicableCandidates;
@@ -3991,7 +4229,11 @@ PreparedTerm Checker::resolveCall(
     const char* unsupportedConstruct = nullptr;
     for (const CandidateOfCall& candidate : candidates)
     {
-        // The type that is expected of the call is not known yet.
+        // The type that is expected of the call is not known yet. A candidate with a
+        // generic parameter to which only that type could give a generic argument, as
+        // `T` of `func make<T>() -> T`, is therefore not applicable here, and the
+        // checker has no way to keep such a candidate until the type is known. A call
+        // of such a function must state the generic argument.
         //
         JudgmentOfCandidate judgment = judgeCandidate(context, term, candidate, arguments, nullptr);
         switch (judgment.kind)
@@ -4001,8 +4243,8 @@ PreparedTerm Checker::resolveCall(
                 ApplicableCandidate applicable;
                 applicable.candidate = candidate;
                 applicable.callee = judgment.callee;
-                applicable.doDefaultsDecideGenericArgument =
-                    judgment.doDefaultsDecideGenericArgument;
+                applicable.hasGenericArgumentFromDefaultTypes =
+                    judgment.hasGenericArgumentFromDefaultTypes;
                 applicableCandidates.add(applicable);
                 break;
             }
@@ -4066,6 +4308,8 @@ PreparedTerm Checker::resolveCall(
                 .expr = range});
         return makeErrorTerm(term);
     }
+    // One applicable candidate leaves nothing to choose, whatever the arguments are.
+    //
     if (applicableCandidates.getCount() == 1)
     {
         return makeTermOfCallWithCandidatesLeft(
@@ -4085,14 +4329,12 @@ PreparedTerm Checker::resolveCall(
     // and a report that follows from that choice would be false. The mistake of the
     // argument has been reported, so the call gets no callee and no report of its own.
     //
-    for (const PreparedTerm& argument : arguments)
-    {
-        if (doesTermHaveError(argument))
-            return makeErrorTerm(term);
-    }
+    if (doesAnyTermHaveError(arguments))
+        return makeErrorTerm(term);
 
     // We drop each candidate that another applicable candidate is better than. When
-    // exactly one candidate is left, nothing that we could not compare matters.
+    // exactly one candidate is left, each other candidate has lost a comparison, so a
+    // comparison that we could not make changes nothing.
     //
     List<ApplicableCandidate> bestCandidates;
     ObstacleToComparison obstacle;
@@ -4140,14 +4382,6 @@ PreparedTerm Checker::resolveCall(
         tryTerm);
 }
 
-/// Make the prepared term of the call `term`, whose applicable candidates the checker
-/// has narrowed down to `candidatesLeft`, which holds at least one candidate. The other
-/// parameters are those of `resolveCall`.
-///
-/// Returns the built call when one candidate is left whose callee the type that is
-/// expected of the call cannot change, and a pending call that holds `candidatesLeft`
-/// otherwise.
-///
 PreparedTerm Checker::makeTermOfCallWithCandidatesLeft(
     const CheckContext& context,
     const CSTTerm* term,
@@ -4165,9 +4399,18 @@ PreparedTerm Checker::makeTermOfCallWithCandidatesLeft(
     if (candidatesLeft.getCount() == 1)
     {
         const ApplicableCandidate& candidate = candidatesLeft[0];
-        if (!candidate.doDefaultsDecideGenericArgument)
+        if (!candidate.hasGenericArgumentFromDefaultTypes)
             return buildCall(context, term, candidate.callee, arguments, instance, tryTerm);
     }
+
+    // Any other call waits for the type that is expected of it, unless one of its
+    // arguments has an error. That type could then give the call a callee that the
+    // corrected call does not have, and a report that follows from that callee would be
+    // false. The mistake of the argument has been reported, so the call gets no callee
+    // and no report of its own.
+    //
+    if (doesAnyTermHaveError(arguments))
+        return makeErrorTerm(term);
 
     PreparedTerm pending;
     pending.kind = PreparedTerm::Kind::PendingCall;
@@ -4179,15 +4422,36 @@ PreparedTerm Checker::makeTermOfCallWithCandidatesLeft(
     pending.tryTerm = tryTerm;
     pending.calleeWithoutExpectedType =
         findCalleeWithoutExpectedType(context, candidatesLeft, arguments);
-    return pending;
+    pending.indexOfPendingCall = context.run->keptChecksOfPendingCalls.getCount();
+    context.run->keptChecksOfPendingCalls.add(List<KeptCheckOfPendingCall>());
+
+    // Several candidates wait for the type that is expected of the call, which decides
+    // which of them the call calls, so we cannot say yet what the call reports.
+    //
+    if (candidatesLeft.getCount() != 1)
+        return pending;
+
+    // The call calls the one candidate that is left whatever is expected of it, and the
+    // expected type can only change the generic arguments of that candidate. A judgment
+    // does not see every mistake of a call: a call of a function that throws needs a
+    // `try`, for one. Such a mistake does not depend on the generic arguments, so we
+    // look for it now, by settling the call in a universe. A pending call that an outer
+    // call takes as an argument is settled only in universes that the outer call
+    // discards, and the mistake would otherwise be reported as a mistake of the outer
+    // call.
+    //
+    // We commit the universe of a settling that reports an error, and the call is then
+    // an error term. We discard any other universe: the call is settled or checked
+    // again where the code uses it, and a warning of its settling is reported there.
+    //
+    Universe universe(context);
+    settlePendingCall(context, pending);
+    if (!universe.hasReportedError())
+        return pending;
+    universe.commit();
+    return makeErrorTerm(term);
 }
 
-/// Find the callee that a call with the arguments `arguments` calls when no type is
-/// expected of it, among the callees of `candidates`, the candidates that the call has
-/// left, of which there is at least one.
-///
-/// Returns null when the defaults choose none of several candidates.
-///
 const Value* Checker::findCalleeWithoutExpectedType(
     const CheckContext& context,
     const List<ApplicableCandidate>& candidates,
@@ -4205,13 +4469,6 @@ const Value* Checker::findCalleeWithoutExpectedType(
     return findCandidateOfDefaultTypes(context, getCalleesOfCandidates(candidates), arguments);
 }
 
-/// Check that the call `term`, which has `argumentCount` arguments, passes a number of
-/// arguments that `function`, the function of a candidate of the call, takes.
-///
-/// Returns false, after a report, for a call that passes more arguments than the
-/// function declares parameters, and for one that leaves out an argument that a call of
-/// the function cannot leave out.
-///
 bool Checker::checkArgumentCountOfCall(
     const CheckContext& context,
     const CSTTerm* term,
@@ -4235,8 +4492,8 @@ bool Checker::checkArgumentCountOfCall(
     }
 
     // A call passes the default value of each parameter whose argument it leaves out,
-    // and it can leave out only the arguments that `getLeastArgumentCountOfCall` does
-    // not count.
+    // so it must pass at least as many arguments as `getLeastArgumentCountOfCall`
+    // gives.
     //
     const Index leastArgumentCount = getLeastArgumentCountOfCall(function);
     if (argumentCount < leastArgumentCount)
@@ -4252,33 +4509,19 @@ bool Checker::checkArgumentCountOfCall(
     return true;
 }
 
-/// Judge whether `candidate`, a candidate of the call `term`, is applicable to
-/// `arguments`, the arguments of the call.
-///
-/// The function judges the candidate by checking the call as a call of the candidate
-/// alone, in a universe of its own, and the candidate is applicable when that check
-/// reports nothing. A judgment of the kind `NotApplicable` holds what the check has
-/// reported, which the caller can commit. The function itself reports only an error
-/// that keeps it from telling whether the candidate is applicable.
-///
-/// `expectedType` is the type that is expected of the call, or null when none is known.
-/// It can decide a generic argument of the candidate, as `inferGenericArguments`
-/// describes, and it decides nothing else: a candidate can be applicable when its
-/// result has another type.
-///
 JudgmentOfCandidate Checker::judgeCandidate(
     const CheckContext& context,
     const CSTTerm* term,
     const CandidateOfCall& candidate,
     const List<PreparedTerm>& arguments,
-    const Value* expectedType)
+    const Value* expectedResultType)
 {
     // The universe holds what the check of the call reports, so that the call can go on
     // to its other candidates whatever this one reports.
     //
     Universe universe(context);
     JudgmentOfCandidate judgment =
-        judgeCandidateInUniverse(context, term, candidate, arguments, expectedType, universe);
+        judgeCandidateInUniverse(context, term, candidate, arguments, expectedResultType, universe);
 
     // What the check has reported says why the candidate is not applicable, and the
     // judgment keeps it, because it is a mistake of the call only when the call means
@@ -4290,29 +4533,28 @@ JudgmentOfCandidate Checker::judgeCandidate(
         return judgment;
     }
 
-    // The check of an applicable candidate has reported nothing. A check that could not
-    // tell whether the candidate is applicable has reported, at most, an error that it
-    // met on the way, as the search for a witness reports an extension that it cannot
-    // decide. Such an error is there whichever candidate the call means, so its report
-    // stands.
+    // The check of an applicable candidate has reported no error. It can have reported
+    // a warning, which the call reports again when it is built with the candidate, so
+    // we discard the universe.
+    //
+    if (judgment.kind == JudgmentOfCandidate::Kind::Applicable)
+        return judgment;
+
+    // A check that could not tell whether the candidate is applicable has reported, at
+    // most, an error that it met on the way, as the search for a witness reports an
+    // extension that it cannot decide. Such an error is there whichever candidate the
+    // call means, so its report stands.
     //
     universe.commit();
     return judgment;
 }
 
-/// Judge `candidate` as `judgeCandidate` does, by checking the call `term` as a call of
-/// the candidate alone. `universe` must be the current universe of the run, and the
-/// function reports in it.
-///
-/// The judgment that the function returns holds no reports: the caller takes them from
-/// the universe.
-///
 JudgmentOfCandidate Checker::judgeCandidateInUniverse(
     const CheckContext& context,
     const CSTTerm* term,
     const CandidateOfCall& candidate,
     const List<PreparedTerm>& arguments,
-    const Value* expectedType,
+    const Value* expectedResultType,
     const Universe& universe)
 {
     // A candidate is a function or a constructor. A subscript can share its name with
@@ -4320,6 +4562,7 @@ JudgmentOfCandidate Checker::judgeCandidateInUniverse(
     //
     const DeclBinding* function = getBindingOfPath(candidate.reference);
     SLANG_ASSERT(isFunction(function));
+    SLANG_ASSERT(universe.isCurrent());
 
     // The check has three steps, and the candidate is not applicable when it fails at
     // one of them. At each step, we report what the call reports when the candidate is
@@ -4336,17 +4579,20 @@ JudgmentOfCandidate Checker::judgeCandidateInUniverse(
     if (!checkArgumentCountOfCall(context, term, function, argumentCount))
         return judgment;
 
-    // Second, a generic function must have its generic arguments. The types of the
-    // parameters of a generic function depend on its generic arguments. The callee of a
-    // generic function that the callee term leaves partially specialized is the
-    // function at the generic arguments that the callee term states, at those that the
-    // arguments of the call imply for its other declared parameters, and at the witness
-    // of each of its constraints for those generic arguments. The candidate has no
-    // callee, and is not applicable, when the arguments of the call imply no generic
-    // argument for one of those parameters, or when one of its constraints does not
-    // hold for the generic arguments.
+    // Second, the arguments must have types that the candidate takes, which has two
+    // parts.
     //
-    judgment.failedStep = StepOfJudgingCandidate::GenericArguments;
+    // A generic function must have its generic arguments. The types of the parameters
+    // of a generic function depend on its generic arguments. The callee of a generic
+    // function that the callee term leaves partially specialized is the function at the
+    // generic arguments that the callee term states, at those that
+    // `inferGenericArguments` finds for its other declared parameters, and at the
+    // witness of each of its constraints for those generic arguments. The candidate has
+    // no callee, and is not applicable, when the inference finds no generic argument
+    // for one of those parameters, or when one of its constraints does not hold for the
+    // generic arguments.
+    //
+    judgment.failedStep = StepOfJudgingCandidate::ArgumentTypes;
     const SourceRange range = getRangeOfNode(*context.tree, term);
     const Value* callee = candidate.reference;
     if (const DeclRef<GenericDeclContent> generic = as<GenericDeclContent>(candidate.reference))
@@ -4359,9 +4605,9 @@ JudgmentOfCandidate Checker::judgeCandidateInUniverse(
                 candidate.statedGenericArguments.getBuffer(),
                 candidate.statedGenericArguments.getCount()),
             arguments,
-            expectedType,
+            expectedResultType,
             declaredArguments,
-            judgment.doDefaultsDecideGenericArgument);
+            judgment.hasGenericArgumentFromDefaultTypes);
         switch (outcomeOfInference)
         {
         case OutcomeOfInference::Inferred:
@@ -4422,16 +4668,38 @@ JudgmentOfCandidate Checker::judgeCandidateInUniverse(
         }
     }
 
-    // Third, each argument must be one that its parameter takes. We pass every
-    // argument, and do not stop at the first that its parameter does not take, so that
-    // each such argument gets its report.
+    // Then, each argument must have a type that its parameter takes. We check every
+    // argument, and do not stop at the first without such a type, so that each such
+    // argument gets its report.
     //
-    judgment.failedStep = StepOfJudgingCandidate::Arguments;
     const Value* funcType = getTypeOfReference(context, callee);
     const ConstArrayView<const Value*> params = getDeclaredParamsOfFuncType(funcType, function);
+    List<BodyNode*> argumentsOfTypes;
     for (Index i = 0; i < argumentCount; i++)
-        passArgument(context, arguments[i], getParamOfCallee(function, params, i));
-    if (universe.hasReported())
+    {
+        argumentsOfTypes.add(
+            checkTypeOfArgument(context, arguments[i], getParamOfCallee(function, params, i)));
+    }
+
+    // The function returns as soon as a step has reported an error, so an error that
+    // the universe holds here is one of an argument without such a type.
+    //
+    if (universe.hasReportedError())
+        return judgment;
+
+    // Third, each argument that a parameter takes as a place must denote a place that
+    // allows what the candidate does to it. The two steps together pass each argument
+    // as `passArgument` does.
+    //
+    judgment.failedStep = StepOfJudgingCandidate::ArgumentPlaces;
+    for (Index i = 0; i < argumentCount; i++)
+    {
+        const ParamOfCallee param = getParamOfCallee(function, params, i);
+        if (!doesPassingModeTakePlace(param.passingMode))
+            continue;
+        checkPlaceOfArgument(context, argumentsOfTypes[i], param);
+    }
+    if (universe.hasReportedError())
         return judgment;
 
     judgment.kind = JudgmentOfCandidate::Kind::Applicable;
@@ -5037,11 +5305,6 @@ bool Checker::checkDestinationOfThrownError(
     return false;
 }
 
-/// Build the call of `pending`, a term of the kind `PendingCall`, with the callee
-/// `callee`, which is the callee of one of the candidates that the call has left.
-///
-/// Returns the checked term of the call.
-///
 BodyNode* Checker::buildCallOfPendingCall(
     const CheckContext& context,
     const PreparedTerm& pending,
@@ -5060,13 +5323,10 @@ BodyNode* Checker::buildCallOfPendingCall(
             pending.tryTerm));
 }
 
-/// Report that `pending`, a term of the kind `PendingCall`, is ambiguous among
-/// `candidates`, the callees of the candidates that nothing chooses among.
-///
 void Checker::reportAmbiguousPendingCall(
     const CheckContext& context,
     const PreparedTerm& pending,
-    const List<const Value*>& candidates)
+    const List<const Value*>& callees)
 {
     StringBuilder argumentTypes;
     appendTypesOfArguments(context, argumentTypes, pending.arguments);
@@ -5074,18 +5334,63 @@ void Checker::reportAmbiguousPendingCall(
         .name = pending.name,
         .args = argumentTypes.produceString(),
         .expr = getRangeOfNode(*context.tree, pending.syntax)};
-    for (const Value* candidate : candidates)
+    for (const Value* callee : callees)
     {
         StringBuilder signature;
-        appendValue(signature, getTypeOfReference(context, candidate));
+        appendValue(signature, getTypeOfReference(context, callee));
         diagnostic.candidates.add(Diagnostics::AmbiguousOverloadForNameWithArgs::Candidate{
             .candidateSignature = signature.produceString(),
-            .candidate = getRangeToReport(getBindingOfPath(candidate))});
+            .candidate = getRangeToReport(getBindingOfPath(callee))});
     }
     diagnose(context, diagnostic);
 }
 
+BodyNode* Checker::findKeptCheckOfPendingCall(
+    const CheckContext& context,
+    const PreparedTerm& pending,
+    const Value* expectedClassifier)
+{
+    SLANG_ASSERT(pending.kind == PreparedTerm::Kind::PendingCall);
+    for (const KeptCheckOfPendingCall& check :
+         context.run->keptChecksOfPendingCalls[pending.indexOfPendingCall])
+    {
+        if (check.expectedClassifier == expectedClassifier)
+            return check.checkedTerm;
+    }
+    return nullptr;
+}
+
+void Checker::keepCheckOfPendingCall(
+    const CheckContext& context,
+    const PreparedTerm& pending,
+    const Value* expectedClassifier,
+    BodyNode* checkedTerm)
+{
+    SLANG_ASSERT(pending.kind == PreparedTerm::Kind::PendingCall);
+    KeptCheckOfPendingCall check;
+    check.expectedClassifier = expectedClassifier;
+    check.checkedTerm = checkedTerm;
+    context.run->keptChecksOfPendingCalls[pending.indexOfPendingCall].add(check);
+}
+
 BodyNode* Checker::settlePendingCall(const CheckContext& context, const PreparedTerm& pending)
+{
+    if (BodyNode* kept = findKeptCheckOfPendingCall(context, pending, nullptr))
+        return kept;
+
+    // A settling that reports belongs to the universe in which it runs, so we keep its
+    // checked term only when it reports nothing.
+    //
+    Universe universe(context);
+    BodyNode* settled = settlePendingCallAnew(context, pending);
+    const bool hasReported = universe.hasReported();
+    universe.commit();
+    if (!hasReported)
+        keepCheckOfPendingCall(context, pending, nullptr, settled);
+    return settled;
+}
+
+BodyNode* Checker::settlePendingCallAnew(const CheckContext& context, const PreparedTerm& pending)
 {
     SLANG_ASSERT(pending.kind == PreparedTerm::Kind::PendingCall);
 
@@ -5101,21 +5406,14 @@ BodyNode* Checker::settlePendingCall(const CheckContext& context, const Prepared
     return createErrorExpr(pending.syntax);
 }
 
-/// Get the callee of `candidate`, a candidate of the pending call `pending`, when
-/// `expectedClassifier` is expected of the call.
-///
-/// The callee of a candidate whose generic arguments the arguments of the call decide
-/// without their default types does not depend on what is expected of the call. For any
-/// other candidate, the function judges the candidate again with the expected type,
-/// which can give it other generic arguments.
-///
 const Value* Checker::getCalleeOfCandidateAtExpectedClassifier(
     const CheckContext& context,
     const PreparedTerm& pending,
     const ApplicableCandidate& candidate,
-    const Value* expectedClassifier)
+    const Value* expectedClassifier,
+    bool& outIsBlockedByError)
 {
-    if (!candidate.doDefaultsDecideGenericArgument)
+    if (!candidate.hasGenericArgumentFromDefaultTypes)
         return candidate.callee;
 
     // The result of a call is a proper value, so only a proper type can be the result
@@ -5127,23 +5425,63 @@ const Value* Checker::getCalleeOfCandidateAtExpectedClassifier(
     if (!ProperType::contains(expectedClassifier))
         return candidate.callee;
 
-    // The candidate need not be applicable at the generic arguments that the expected
-    // type gives it: the type `Bool` that is expected of `1 + 2` is no type of numbers.
-    // The expected type then decides nothing about the candidate, which keeps the
-    // callee that the defaults give it.
-    //
     const JudgmentOfCandidate judgment = judgeCandidate(
         context,
         pending.syntax,
         candidate.candidate,
         pending.arguments,
         expectedClassifier);
-    if (judgment.kind != JudgmentOfCandidate::Kind::Applicable)
+    switch (judgment.kind)
+    {
+    case JudgmentOfCandidate::Kind::Applicable:
+        return judgment.callee;
+
+    // The candidate need not be applicable at the generic arguments that the expected
+    // type gives it: the type `Bool` that is expected of `1 + 2` is no type of numbers.
+    // The expected type then decides nothing about the candidate, which keeps the
+    // callee that the defaults give it.
+    //
+    case JudgmentOfCandidate::Kind::NotApplicable:
         return candidate.callee;
-    return judgment.callee;
+
+    // The judgment has reported the error that kept it from telling.
+    //
+    case JudgmentOfCandidate::Kind::BlockedByError:
+        outIsBlockedByError = true;
+        return candidate.callee;
+
+    case JudgmentOfCandidate::Kind::NotSupported:
+        diagnoseNotSupportedYet(
+            context,
+            judgment.unsupportedConstruct,
+            getRangeOfNode(*context.tree, pending.syntax));
+        outIsBlockedByError = true;
+        return candidate.callee;
+    }
+    SLANG_UNREACHABLE("a judgment of a candidate has no kind");
 }
 
 BodyNode* Checker::checkPendingCall(
+    const CheckContext& context,
+    const PreparedTerm& pending,
+    const Value* expectedClassifier)
+{
+    if (BodyNode* kept = findKeptCheckOfPendingCall(context, pending, expectedClassifier))
+        return kept;
+
+    // A check that reports belongs to the universe in which it runs, so we keep its
+    // checked term only when it reports nothing.
+    //
+    Universe universe(context);
+    BodyNode* checkedTerm = checkPendingCallAnew(context, pending, expectedClassifier);
+    const bool hasReported = universe.hasReported();
+    universe.commit();
+    if (!hasReported)
+        keepCheckOfPendingCall(context, pending, expectedClassifier, checkedTerm);
+    return checkedTerm;
+}
+
+BodyNode* Checker::checkPendingCallAnew(
     const CheckContext& context,
     const PreparedTerm& pending,
     const Value* expectedClassifier)
@@ -5154,35 +5492,46 @@ BodyNode* Checker::checkPendingCall(
     // expected, each as the callee that it has when that classifier is expected of the
     // call.
     //
-    List<const Value*> candidatesOfExpectedType;
+    List<const Value*> calleesOfExpectedType;
+    bool isBlockedByError = false;
     for (const ApplicableCandidate& candidate : pending.applicableCandidates)
     {
         const Value* callee = getCalleeOfCandidateAtExpectedClassifier(
             context,
             pending,
             candidate,
-            expectedClassifier);
+            expectedClassifier,
+            isBlockedByError);
         const Value* resultType = getResultTypeOfFuncType(getTypeOfReference(context, callee));
         if (doesImplicitConversionExist(findImplicitConversion(resultType, expectedClassifier)))
-            candidatesOfExpectedType.add(callee);
+            calleesOfExpectedType.add(callee);
     }
+
+    // A candidate of which we cannot tell which callee it has with the expected type
+    // could be the one that the call means, so the call has no callee that we can name.
+    // What kept us from telling has been reported, and the call gets no report of its
+    // own.
+    //
+    if (isBlockedByError)
+        return createErrorExpr(pending.syntax);
 
     // Where the expected classifier keeps no candidate, it decides nothing about the
     // call. The call is then what its defaults make it, and the subsumption rule
     // reports the type that it has.
     //
-    if (candidatesOfExpectedType.getCount() == 0)
+    if (calleesOfExpectedType.getCount() == 0)
         return coerceCheckedTerm(context, settlePendingCall(context, pending), expectedClassifier);
 
-    // One candidate that is kept is the callee. Among several, the defaults decide: the
-    // call takes the one whose parameters have the default types of the arguments.
+    // One callee that is kept is the callee of the call. Among several, the defaults
+    // decide: the call takes the one whose parameters have the default types of the
+    // arguments.
     //
-    const Value* callee = candidatesOfExpectedType[0];
-    if (candidatesOfExpectedType.getCount() != 1)
-        callee = findCandidateOfDefaultTypes(context, candidatesOfExpectedType, pending.arguments);
+    const Value* callee = calleesOfExpectedType[0];
+    if (calleesOfExpectedType.getCount() != 1)
+        callee = findCandidateOfDefaultTypes(context, calleesOfExpectedType, pending.arguments);
     if (!callee)
     {
-        reportAmbiguousPendingCall(context, pending, candidatesOfExpectedType);
+        reportAmbiguousPendingCall(context, pending, calleesOfExpectedType);
         return createErrorExpr(pending.syntax);
     }
     return coerceCheckedTerm(
@@ -5191,44 +5540,100 @@ BodyNode* Checker::checkPendingCall(
         expectedClassifier);
 }
 
-/// Create the constant of the type `type` that the literal `literal` is. The literal
-/// must be able to have that type, as `canLiteralHaveType` tells.
+/// Get the number that `literal`, a term of the kind `Literal`, states.
 ///
-BodyNode* Checker::createExprOfLiteral(const PreparedTerm& literal, const Value* type)
+static double getNumberOfLiteral(const PreparedTerm& literal)
 {
-    SLANG_ASSERT(canLiteralHaveType(literal, type));
-
-    // At its default type, the literal is the constant that it already holds.
-    //
-    BodyNode* expr = createNode(BodyNodeClass::ValueExpr, literal.syntax);
-    expr->classifier = type;
-    expr->value = literal.value;
-    if (literal.defaultType == type)
-        return expr;
-
-    // At another type, the literal is the constant of that type for the same number. A
-    // floating-point literal has another type only when that type is a floating-point
-    // type too.
-    //
     if (isValueOfClass(literal.value, ValueClass::FloatValue))
-    {
-        expr->value = m_values.getFloatValue(type, getNumberOfFloatValue(literal.value));
-        return expr;
-    }
+        return getNumberOfFloatValue(literal.value);
 
     // An `IntValue` holds the bits of the integer of a literal, which is never
     // negative.
+    //
+    return double(uint64_t(getIntegerOfIntValue(literal.value)));
+}
+
+/// Create the expression of the constant that the literal `literal` is at the type
+/// `type`. The literal must be able to have that type, as `canLiteralHaveType` tells.
+///
+/// The function reports a literal that `getFloatingPointConstantOfLiteral` reports.
+///
+BodyNode* Checker::createExprOfLiteral(
+    const CheckContext& context,
+    const PreparedTerm& literal,
+    const Value* type)
+{
+    SLANG_ASSERT(canLiteralHaveType(literal, type));
+    const CSTLiteralTerm* term = as<CSTLiteralTerm>(literal.syntax);
+    SLANG_ASSERT(term);
+
+    BodyNode* expr = createNode(BodyNodeClass::ValueExpr, literal.syntax);
+    expr->classifier = type;
+
+    // Every type that a literal can have is a scalar type of the core module.
     //
     CoreType coreType = CoreType::Count;
     const bool isScalarType = tryGetScalarCoreTypeOfType(type, coreType);
     SLANG_ASSERT(isScalarType);
     SLANG_UNUSED(isScalarType);
-    const int64_t bitsOfInteger = getIntegerOfIntValue(literal.value);
-    if (getSortOfScalarCoreType(coreType) == ScalarSort::FloatingPoint)
-        expr->value = m_values.getFloatValue(type, double(uint64_t(bitsOfInteger)));
-    else
-        expr->value = m_values.getIntValue(type, bitsOfInteger);
+
+    // Only an integer literal can have an integer type, and only one that holds its
+    // integer, so the literal is the constant of that type for the same integer.
+    //
+    if (isIntegerSort(getSortOfScalarCoreType(coreType)))
+    {
+        expr->value = m_values.getIntValue(type, getIntegerOfIntValue(literal.value));
+        return expr;
+    }
+
+    // A floating-point type need not hold the number of a literal that it takes.
+    //
+    expr->value =
+        getFloatingPointConstantOfLiteral(context, term, getNumberOfLiteral(literal), coreType);
     return expr;
+}
+
+/// Get the constant of the floating-point scalar core type `coreType` that the literal
+/// `term` is, where `number` is the number that the literal states, which is not
+/// negative.
+///
+/// A number that is larger than every value of the type becomes an infinity, and a
+/// number above zero that is closer to zero than every other value of the type becomes
+/// zero. The function reports each of the two with a warning, as the legacy front end
+/// does.
+///
+const Value* Checker::getFloatingPointConstantOfLiteral(
+    const CheckContext& context,
+    const CSTLiteralTerm* term,
+    double number,
+    CoreType coreType)
+{
+    const SourceRange range = getRangeOfNode(*context.tree, term);
+    const Token& token = context.tree->tokenList->tokens[term->literal];
+    const Value* type = getCoreType(coreType);
+    if (number > getLargestNumberOfFloatingPointCoreType(coreType))
+    {
+        diagnose(
+            context,
+            Diagnostics::FloatLiteralUnrepresentable{
+                .type = getNameOfCoreType(coreType),
+                .literal = token.getSpelling(),
+                .convertedValue = "infinity",
+                .location = range});
+        return m_values.getFloatValue(type, double(INFINITY));
+    }
+    if (isPositiveNumberTooSmallForType(number, coreType))
+    {
+        diagnose(
+            context,
+            Diagnostics::FloatLiteralTooSmall{
+                .literal = token.getSpelling(),
+                .type = getNameOfCoreType(coreType),
+                .convertedValue = "0",
+                .location = range});
+        return m_values.getFloatValue(type, 0);
+    }
+    return m_values.getFloatValue(type, number);
 }
 
 } // namespace SlangRemastered

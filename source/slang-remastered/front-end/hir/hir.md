@@ -174,7 +174,9 @@ The description of values uses the following terms:
   Value classes are concrete or abstract, as content classes are.
 - An _operand_ of a value is a value that it is made of, and its _payload_ is what it holds that is not a value: a binding, a number, a text, or a few flags.
 - The _level_ of a value says what it is: 0 for an ordinary value, 1 for a type or a proposition, 2 for a kind.
+  A type of the level 1 need not be a proper type: the type of modules and the classifier of a generic function have that level, and no value of a program has either as its type.
 - A _universe_ is the collection of the values of one level: `Universe(n)` holds every value of the level `n`, and is itself a value of the level `n + 1`.
+  The checker uses the word in another sense as well, for a scope of its checking, which [its description](../checker/checker.md#type-terms) defines.
 - The _classifier_ of a value says what the value is an instance of, and it is a value one level above: the classifier of a constant is its type, and the classifier of a struct type is the kind of proper types.
 - A _path_ is a value that refers to a declaration.
 - A _proposition_ is a value of the level 1 that says something that can hold of types, such as that a type conforms to an interface.
@@ -213,7 +215,7 @@ Where the classifier of a value comes from depends on its value class:
 
 - Most classes _store_ their classifier, as the first operand of the value.
 - The classifier of a universe is the next universe, the classifier of a `GenericClassifier` is the universe of its level, and the classifier of a path follows from facts about the declaration that it reaches, such as its type.
-  Neither is stored, because both can be _derived_ from the value, and a path would otherwise hold a value that can hold the path in turn.
+  None of them is stored, because each can be _derived_ from the value, and a path would otherwise hold a value that can hold the path in turn.
 - A `FuncTypeParam` and the error value have no classifier.
   A `FuncTypeParam` is a part of the encoding of a function type and no value in its own right.
   The error value stands in for a value of any level, and the schema gives it the level "any".
@@ -336,8 +338,14 @@ The core module declares its types in the language, as structs without fields, a
 A _core type_ is a struct of the core module that the compiler knows by its name, and `slang-remastered-core-types.h` lists the core types as the enumeration `CoreType`:
 
 - The _scalar core types_ are the struct `Bool` and the structs of numbers, each of which is a type.
-  The structs of signed integers are `Int8`, `Int16`, `Int32`, `Int`, `IntPtr` and `Int64`, those of unsigned integers have the same names after a `U`, and those of floating-point numbers are `Float16`, `Float32` and `Float64`.
+  The structs of numbers are the following:
+
+  - Signed integers: `Int8`, `Int16`, `Int32`, `Int`, `IntPtr` and `Int64`
+  - Unsigned integers: `UInt8`, `UInt16`, `UInt32`, `UInt`, `UIntPtr` and `UInt64`
+  - Floating-point numbers: `Float16`, `Float32` and `Float64`
+
   A value of `Int`, `UInt`, `IntPtr` or `UIntPtr` has at least 32 bits, and can have more on a target.
+
 - The _generic core types_ are the generic structs `Array`, `Vector`, `RWStructuredBuffer` and `StructuredBuffer`.
   A generic struct is no type, and a reference to it at generic arguments is one, as `Vector<Int, 3>` is.
 
@@ -366,7 +374,7 @@ The description of body nodes uses the following terms:
 A body node is a `BodyNode`, which `slang-remastered-bodies.h` declares, and the schema `slang-remastered-body-defs.lua` lists the node classes.
 Nothing changes a body node once the analysis that created it has stored its result.
 Every node names the node of the syntax tree that it came from.
-While it checks a term, the checker also makes an expression for a term that denotes a type, an interface or a module, as [the description of the checker](../checker/checker.md#type-terms) describes: a `ValueExpr` whose classifier is a kind, or the type of modules.
+While it checks a term, the checker also makes an expression for a term that denotes a type, an interface, a module or a generic declaration, as [the description of the checker](../checker/checker.md#type-terms) describes: a `ValueExpr` whose classifier is no proper type, which is a kind, the type of modules, or the classifier of the generic declaration.
 No body holds such an expression, and the verifier rejects an expression of a body whose classifier is no proper type.
 
 The node classes of expressions are the following:

@@ -24,35 +24,35 @@ module core;
 //
 // The interfaces of the scalar types
 //
-// Each operator of the scalar types is one generic function, whose type parameter takes
-// each scalar type that has the operator. An interface below names those types, as the
-// constraint of such a parameter. It states no requirement, because the compiler knows
-// what each operator does for each of the types.
+// Each operator of the scalar types of numbers is one generic function, whose type
+// parameter takes each of those types that has the operator. An interface below names
+// those types, as the constraint of such a parameter. Neither interface declares a
+// member, because the compiler knows what each operator does for each of the types.
 //
 // The attribute `[sealed]` says that only a declaration of this module states a
-// conformance to the interface.
+// conformance to the interface, or states the interface as a base of another one.
 //
 
 /// The interface of the scalar types of numbers, which have the arithmetic operators
-/// and the comparisons.
+/// other than the remainder, and the comparisons.
 ///
 [sealed]
 public interface __BuiltinArithmeticType {}
 
-/// The interface of the scalar types of integers, which also have the remainder, the
-/// bitwise operators and the shifts.
+/// The interface of the scalar types of integers, which have the remainder, the bitwise
+/// operators and the shifts beside what its base gives every scalar type of numbers.
 ///
 [sealed]
-public interface __BuiltinIntegerType {}
+public interface __BuiltinIntegerType : __BuiltinArithmeticType {}
 
 //
 // The scalar types
 //
-// Each scalar type but `Bool` declares a constructor from a value of each of those
-// types, itself included. Such a constructor has no body, because it stands for a
-// conversion that the compiler knows. `Bool` declares no constructor, and no
-// constructor takes a `Bool`: the compiler does not support a conversion to or from
-// `Bool` yet.
+// Each scalar type of numbers declares one generic constructor, which takes a value of
+// each of those types, itself included. Such a constructor has no body, because it
+// stands for a conversion that the compiler knows. `Bool` declares no constructor, and
+// no constructor takes a `Bool`, which conforms to neither interface: the compiler does
+// not support a conversion to or from `Bool` yet.
 //
 
 /// The type of the truth values `true` and `false`.
@@ -61,318 +61,108 @@ public struct Bool {}
 
 /// The type of the signed integers of 8 bits.
 ///
-public struct Int8 : __BuiltinArithmeticType, __BuiltinIntegerType
+public struct Int8 : __BuiltinIntegerType
 {
-    init(value: Int8);
-    init(value: Int16);
-    init(value: Int32);
-    init(value: Int);
-    init(value: IntPtr);
-    init(value: Int64);
-    init(value: UInt8);
-    init(value: UInt16);
-    init(value: UInt32);
-    init(value: UInt);
-    init(value: UIntPtr);
-    init(value: UInt64);
-    init(value: Float16);
-    init(value: Float32);
-    init(value: Float64);
+    init<T : __BuiltinArithmeticType>(value: T);
 }
 
 /// The type of the signed integers of 16 bits.
 ///
-public struct Int16 : __BuiltinArithmeticType, __BuiltinIntegerType
+public struct Int16 : __BuiltinIntegerType
 {
-    init(value: Int8);
-    init(value: Int16);
-    init(value: Int32);
-    init(value: Int);
-    init(value: IntPtr);
-    init(value: Int64);
-    init(value: UInt8);
-    init(value: UInt16);
-    init(value: UInt32);
-    init(value: UInt);
-    init(value: UIntPtr);
-    init(value: UInt64);
-    init(value: Float16);
-    init(value: Float32);
-    init(value: Float64);
+    init<T : __BuiltinArithmeticType>(value: T);
 }
 
 /// The type of the signed integers of 32 bits.
 ///
-public struct Int32 : __BuiltinArithmeticType, __BuiltinIntegerType
+public struct Int32 : __BuiltinIntegerType
 {
-    init(value: Int8);
-    init(value: Int16);
-    init(value: Int32);
-    init(value: Int);
-    init(value: IntPtr);
-    init(value: Int64);
-    init(value: UInt8);
-    init(value: UInt16);
-    init(value: UInt32);
-    init(value: UInt);
-    init(value: UIntPtr);
-    init(value: UInt64);
-    init(value: Float16);
-    init(value: Float32);
-    init(value: Float64);
+    init<T : __BuiltinArithmeticType>(value: T);
 }
 
 /// The type of the signed integers of the width with which a target computes by
 /// default. The width is at least that of `Int32` and at most that of `IntPtr`.
 ///
-public struct Int : __BuiltinArithmeticType, __BuiltinIntegerType
+public struct Int : __BuiltinIntegerType
 {
-    init(value: Int8);
-    init(value: Int16);
-    init(value: Int32);
-    init(value: Int);
-    init(value: IntPtr);
-    init(value: Int64);
-    init(value: UInt8);
-    init(value: UInt16);
-    init(value: UInt32);
-    init(value: UInt);
-    init(value: UIntPtr);
-    init(value: UInt64);
-    init(value: Float16);
-    init(value: Float32);
-    init(value: Float64);
+    init<T : __BuiltinArithmeticType>(value: T);
 }
 
 /// The type of the signed integers of the width of a pointer of the target.
 ///
-public struct IntPtr : __BuiltinArithmeticType, __BuiltinIntegerType
+public struct IntPtr : __BuiltinIntegerType
 {
-    init(value: Int8);
-    init(value: Int16);
-    init(value: Int32);
-    init(value: Int);
-    init(value: IntPtr);
-    init(value: Int64);
-    init(value: UInt8);
-    init(value: UInt16);
-    init(value: UInt32);
-    init(value: UInt);
-    init(value: UIntPtr);
-    init(value: UInt64);
-    init(value: Float16);
-    init(value: Float32);
-    init(value: Float64);
+    init<T : __BuiltinArithmeticType>(value: T);
 }
 
 /// The type of the signed integers of 64 bits.
 ///
-public struct Int64 : __BuiltinArithmeticType, __BuiltinIntegerType
+public struct Int64 : __BuiltinIntegerType
 {
-    init(value: Int8);
-    init(value: Int16);
-    init(value: Int32);
-    init(value: Int);
-    init(value: IntPtr);
-    init(value: Int64);
-    init(value: UInt8);
-    init(value: UInt16);
-    init(value: UInt32);
-    init(value: UInt);
-    init(value: UIntPtr);
-    init(value: UInt64);
-    init(value: Float16);
-    init(value: Float32);
-    init(value: Float64);
+    init<T : __BuiltinArithmeticType>(value: T);
 }
 
 /// The type of the unsigned integers of 8 bits.
 ///
-public struct UInt8 : __BuiltinArithmeticType, __BuiltinIntegerType
+public struct UInt8 : __BuiltinIntegerType
 {
-    init(value: Int8);
-    init(value: Int16);
-    init(value: Int32);
-    init(value: Int);
-    init(value: IntPtr);
-    init(value: Int64);
-    init(value: UInt8);
-    init(value: UInt16);
-    init(value: UInt32);
-    init(value: UInt);
-    init(value: UIntPtr);
-    init(value: UInt64);
-    init(value: Float16);
-    init(value: Float32);
-    init(value: Float64);
+    init<T : __BuiltinArithmeticType>(value: T);
 }
 
 /// The type of the unsigned integers of 16 bits.
 ///
-public struct UInt16 : __BuiltinArithmeticType, __BuiltinIntegerType
+public struct UInt16 : __BuiltinIntegerType
 {
-    init(value: Int8);
-    init(value: Int16);
-    init(value: Int32);
-    init(value: Int);
-    init(value: IntPtr);
-    init(value: Int64);
-    init(value: UInt8);
-    init(value: UInt16);
-    init(value: UInt32);
-    init(value: UInt);
-    init(value: UIntPtr);
-    init(value: UInt64);
-    init(value: Float16);
-    init(value: Float32);
-    init(value: Float64);
+    init<T : __BuiltinArithmeticType>(value: T);
 }
 
 /// The type of the unsigned integers of 32 bits.
 ///
-public struct UInt32 : __BuiltinArithmeticType, __BuiltinIntegerType
+public struct UInt32 : __BuiltinIntegerType
 {
-    init(value: Int8);
-    init(value: Int16);
-    init(value: Int32);
-    init(value: Int);
-    init(value: IntPtr);
-    init(value: Int64);
-    init(value: UInt8);
-    init(value: UInt16);
-    init(value: UInt32);
-    init(value: UInt);
-    init(value: UIntPtr);
-    init(value: UInt64);
-    init(value: Float16);
-    init(value: Float32);
-    init(value: Float64);
+    init<T : __BuiltinArithmeticType>(value: T);
 }
 
 /// The type of the unsigned integers of the width of `Int`.
 ///
-public struct UInt : __BuiltinArithmeticType, __BuiltinIntegerType
+public struct UInt : __BuiltinIntegerType
 {
-    init(value: Int8);
-    init(value: Int16);
-    init(value: Int32);
-    init(value: Int);
-    init(value: IntPtr);
-    init(value: Int64);
-    init(value: UInt8);
-    init(value: UInt16);
-    init(value: UInt32);
-    init(value: UInt);
-    init(value: UIntPtr);
-    init(value: UInt64);
-    init(value: Float16);
-    init(value: Float32);
-    init(value: Float64);
+    init<T : __BuiltinArithmeticType>(value: T);
 }
 
 /// The type of the unsigned integers of the width of a pointer of the target.
 ///
-public struct UIntPtr : __BuiltinArithmeticType, __BuiltinIntegerType
+public struct UIntPtr : __BuiltinIntegerType
 {
-    init(value: Int8);
-    init(value: Int16);
-    init(value: Int32);
-    init(value: Int);
-    init(value: IntPtr);
-    init(value: Int64);
-    init(value: UInt8);
-    init(value: UInt16);
-    init(value: UInt32);
-    init(value: UInt);
-    init(value: UIntPtr);
-    init(value: UInt64);
-    init(value: Float16);
-    init(value: Float32);
-    init(value: Float64);
+    init<T : __BuiltinArithmeticType>(value: T);
 }
 
 /// The type of the unsigned integers of 64 bits.
 ///
-public struct UInt64 : __BuiltinArithmeticType, __BuiltinIntegerType
+public struct UInt64 : __BuiltinIntegerType
 {
-    init(value: Int8);
-    init(value: Int16);
-    init(value: Int32);
-    init(value: Int);
-    init(value: IntPtr);
-    init(value: Int64);
-    init(value: UInt8);
-    init(value: UInt16);
-    init(value: UInt32);
-    init(value: UInt);
-    init(value: UIntPtr);
-    init(value: UInt64);
-    init(value: Float16);
-    init(value: Float32);
-    init(value: Float64);
+    init<T : __BuiltinArithmeticType>(value: T);
 }
 
 /// The type of the floating-point numbers of 16 bits.
 ///
 public struct Float16 : __BuiltinArithmeticType
 {
-    init(value: Int8);
-    init(value: Int16);
-    init(value: Int32);
-    init(value: Int);
-    init(value: IntPtr);
-    init(value: Int64);
-    init(value: UInt8);
-    init(value: UInt16);
-    init(value: UInt32);
-    init(value: UInt);
-    init(value: UIntPtr);
-    init(value: UInt64);
-    init(value: Float16);
-    init(value: Float32);
-    init(value: Float64);
+    init<T : __BuiltinArithmeticType>(value: T);
 }
 
 /// The type of the floating-point numbers of 32 bits.
 ///
 public struct Float32 : __BuiltinArithmeticType
 {
-    init(value: Int8);
-    init(value: Int16);
-    init(value: Int32);
-    init(value: Int);
-    init(value: IntPtr);
-    init(value: Int64);
-    init(value: UInt8);
-    init(value: UInt16);
-    init(value: UInt32);
-    init(value: UInt);
-    init(value: UIntPtr);
-    init(value: UInt64);
-    init(value: Float16);
-    init(value: Float32);
-    init(value: Float64);
+    init<T : __BuiltinArithmeticType>(value: T);
 }
 
 /// The type of the floating-point numbers of 64 bits.
 ///
 public struct Float64 : __BuiltinArithmeticType
 {
-    init(value: Int8);
-    init(value: Int16);
-    init(value: Int32);
-    init(value: Int);
-    init(value: IntPtr);
-    init(value: Int64);
-    init(value: UInt8);
-    init(value: UInt16);
-    init(value: UInt32);
-    init(value: UInt);
-    init(value: UIntPtr);
-    init(value: UInt64);
-    init(value: Float16);
-    init(value: Float32);
-    init(value: Float64);
+    init<T : __BuiltinArithmeticType>(value: T);
 }
 
 //
@@ -405,8 +195,8 @@ public struct StructuredBuffer<T> {}
 // Other names of the scalar types
 //
 
-/// The type of the floating-point numbers of 32 bits, which is the type of a
-/// floating-point literal without a suffix.
+/// The type of the floating-point numbers of 32 bits, which a floating-point literal
+/// without a suffix has when nothing expects another type of it.
 ///
 public typealias Float = Float32;
 
@@ -456,17 +246,25 @@ public typealias float3 = Vector<Float, 3>;
 public typealias float4 = Vector<Float, 4>;
 
 //
+// The operators
+//
+// The name of an operator function is the token of the operator. Without a space
+// between a name that ends with `<` and the `<` of the generic parameters, the lexer
+// would read the two as one token, so the declarations of `<` and of `<<` have a space
+// there.
+//
+
+//
 // The arithmetic operators
 //
 // The attribute `[KnownSemantics(...)]` names the operation that a function performs,
 // for the front end, which computes the result of a call of such a function when the
 // arguments of the call are constants.
 //
-// The front end relies on the following for a function with the attribute, and checks
-// none of it:
+// The front end reads the attribute on a function of this module alone: it means
+// nothing on a function of another module. The front end relies on the following for a
+// function with the attribute, and checks none of it:
 //
-// - The function is a function of this module. The attribute means nothing on a
-//   function of another module.
 // - The function has one type parameter, which is the type of each of its parameters
 //   and of its result, and it has as many parameters as its operation has operands.
 // - The function is called on no instance.
@@ -474,12 +272,10 @@ public typealias float4 = Vector<Float, 4>;
 //   `findKnownOperationOfFunction` lists. The front end evaluates no call of a function
 //   whose attribute states another name.
 //
-// The front end evaluates a call of such a function only at the generic argument `Int`:
-// no generic parameter takes a value of another scalar type yet.
-//
-// Without a space between an operator that ends with `<` and the `<` of its generic
-// parameters, the lexer would read the two characters as one operator, so we write a
-// space between them. We write one after each shift operator as well.
+// The front end evaluates a call of such a function only at the generic argument `Int`.
+// No generic parameter takes a value of another scalar type yet, but the label of a
+// `case` can have another integer type, and the front end reports a call in such a
+// label as not supported.
 //
 
 [KnownSemantics("add")]
@@ -507,7 +303,7 @@ public func &<T : __BuiltinIntegerType>(left: T, right: T) -> T;
 public func |<T : __BuiltinIntegerType>(left: T, right: T) -> T;
 public func ^<T : __BuiltinIntegerType>(left: T, right: T) -> T;
 public func << <T : __BuiltinIntegerType>(left: T, right: T) -> T;
-public func >> <T : __BuiltinIntegerType>(left: T, right: T) -> T;
+public func >><T : __BuiltinIntegerType>(left: T, right: T) -> T;
 public prefix func ~<T : __BuiltinIntegerType>(value: T) -> T;
 
 //
@@ -520,6 +316,10 @@ public func < <T : __BuiltinArithmeticType>(left: T, right: T) -> Bool;
 public func <=<T : __BuiltinArithmeticType>(left: T, right: T) -> Bool;
 public func ><T : __BuiltinArithmeticType>(left: T, right: T) -> Bool;
 public func >=<T : __BuiltinArithmeticType>(left: T, right: T) -> Bool;
+
+// `Bool` is no type of numbers, so it conforms to neither interface, and its two
+// comparisons are functions of their own.
+//
 
 public func ==(left: Bool, right: Bool) -> Bool;
 public func !=(left: Bool, right: Bool) -> Bool;

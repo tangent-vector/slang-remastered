@@ -1,0 +1,147 @@
+generic %1	: Generic
+{
+block %2(
+		[nameHint("T")]
+		param %T	: type_t,
+		param %3	: witness_table_t(%x5Fx5FBuiltinIntegerType)):
+	return_val(Func(%T, %T))
+}
+[nameHint("maskWithItself")]
+generic %maskWithItself	: %1
+{
+block %4(
+		[nameHint("T")]
+		param %T1	: type_t,
+		param %5	: witness_table_t(%x5Fx5FBuiltinIntegerType)):
+	[nameHint("maskWithItself")]
+		func %maskWithItself1	: Func(%T1, %T1)
+	{
+block %6(
+			[nameHint("a")]
+			param %a	: %T1):
+		let  %7	: %T1	= and(%a, %a)
+		return_val(%7)
+}
+	return_val(%maskWithItself1)
+}
+let  %8	: witness_table_t(%x5Fx5FBuiltinIntegerType)	= thisTypeWitness
+let  %9	: _	= interface_req_entry(%10, witness_table_t(%x5Fx5FBuiltinArithmeticType))
+[nameHint("__BuiltinIntegerType")]
+let  %x5Fx5FBuiltinIntegerType	: Type	= interface(%9)
+[export("_SR020__BuiltinIntegerType0")]
+let  %10	: _	= key
+let  %11	: witness_table_t(%x5Fx5FBuiltinArithmeticType)	= thisTypeWitness
+[nameHint("__BuiltinArithmeticType")]
+let  %x5Fx5FBuiltinArithmeticType	: Type	= interface
+generic %12	: Generic
+{
+block %13(
+		[nameHint("T")]
+		param %T2	: type_t,
+		param %14	: witness_table_t(%x5Fx5FBuiltinArithmeticType)):
+	return_val(Func(%T2, %T2, %T2, %T2))
+}
+[nameHint("sumOfThree")]
+generic %sumOfThree	: %12
+{
+block %15(
+		[nameHint("T")]
+		param %T3	: type_t,
+		param %16	: witness_table_t(%x5Fx5FBuiltinArithmeticType)):
+	[nameHint("sumOfThree")]
+		func %sumOfThree1	: Func(%T3, %T3, %T3, %T3)
+	{
+block %17(
+			[nameHint("a")]
+			param %a1	: %T3,
+			[nameHint("b")]
+			param %b	: %T3,
+			[nameHint("c")]
+			param %c	: %T3):
+		let  %18	: %T3	= add(%a1, %b)
+		let  %19	: %T3	= add(%18, %c)
+		return_val(%19)
+}
+	return_val(%sumOfThree1)
+}
+generic %20	: Generic
+{
+block %21(
+		[nameHint("T")]
+		param %T4	: type_t,
+		param %22	: witness_table_t(%x5Fx5FBuiltinIntegerType)):
+	return_val(Func(%T4, %T4, %T4))
+}
+[nameHint("addAndMask")]
+generic %addAndMask	: %20
+{
+block %23(
+		[nameHint("T")]
+		param %T5	: type_t,
+		param %24	: witness_table_t(%x5Fx5FBuiltinIntegerType)):
+	[nameHint("addAndMask")]
+		func %addAndMask1	: Func(%T5, %T5, %T5)
+	{
+block %25(
+			[nameHint("a")]
+			param %a2	: %T5,
+			[nameHint("b")]
+			param %b1	: %T5):
+		let  %26	: %T5	= add(%a2, %b1)
+		let  %27	: %T5	= and(%26, %a2)
+		return_val(%27)
+}
+	return_val(%addAndMask1)
+}
+[nameHint("Wrapper.value")]
+let  %Wrapperx5Fvalue	: _	= key
+[nameHint("Wrapper")]
+generic %Wrapper	: Type
+{
+block %28(
+		[nameHint("T")]
+		param %T6	: type_t,
+		param %29	: witness_table_t(%x5Fx5FBuiltinArithmeticType)):
+	[nameHint("Wrapper")]
+	struct %Wrapper1	: Type
+	{
+		field(%Wrapperx5Fvalue, %T6)
+	}
+
+	return_val(%Wrapper1)
+}
+[nameHint("useScalarInterfaces")]
+func %useScalarInterfaces	: Func(Float, Int, Float, specialize(%Wrapper, Float, %30))
+{
+block %31(
+		[nameHint("x")]
+		param %x	: Int,
+		[nameHint("y")]
+		param %y	: Float,
+		[nameHint("w")]
+		param %w	: specialize(%Wrapper, Float, %30)):
+	let  %32	: Int	= call specialize(%maskWithItself, Int, %33)(%x)
+	let  %34	: UInt	= call specialize(%maskWithItself, UInt, %35)(7 : UInt)
+	let  %36	: Int	= call specialize(%addAndMask, Int, %33)(%32, %x)
+	let  %37	: Float	= get_field(%w, %Wrapperx5Fvalue)
+	let  %38	: Float	= call specialize(%sumOfThree, Float, %30)(%y, 1 : Float, %37)
+	return_val(%38)
+}
+witness_table %30	: witness_table_t(%x5Fx5FBuiltinArithmeticType)(Float);
+
+witness_table %39	: witness_table_t(%x5Fx5FBuiltinArithmeticType)(Int);
+
+witness_table %33	: witness_table_t(%x5Fx5FBuiltinIntegerType)(Int)
+{
+	witness_table_entry(%10,%39)
+
+}
+
+witness_table %40	: witness_table_t(%x5Fx5FBuiltinArithmeticType)(UInt);
+
+witness_table %35	: witness_table_t(%x5Fx5FBuiltinIntegerType)(UInt)
+{
+	witness_table_entry(%10,%40)
+
+}
+

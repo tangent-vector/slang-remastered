@@ -439,8 +439,8 @@ private:
             // An expression of a body computes a value when the program runs, or
             // denotes a place that holds one, so its type is a proper type, or the
             // error value. The checker also makes an expression for a term that denotes
-            // a type, an interface or a module, whose classifier is no proper type, and
-            // it keeps no such expression in a body.
+            // a type, an interface, a module or a generic declaration, whose classifier
+            // is no proper type, and it keeps no such expression in a body.
             //
             if (!ProperType::contains(node->classifier))
                 return fail(node, "is an expression whose type is no proper type");
@@ -448,6 +448,20 @@ private:
         else if (node->isPlace)
         {
             return fail(node, "is no expression and is a place");
+        }
+
+        // Only a place allows an access, and every place allows reading. The checker
+        // relies on both: it takes a term that allows no access for a term that denotes
+        // no place, and it reads every place that the code uses as a value.
+        //
+        if (node->isPlace)
+        {
+            if ((node->accesses & Access::Read) == 0)
+                return fail(node, "is a place that does not allow reading");
+        }
+        else if (node->accesses != 0)
+        {
+            return fail(node, "is no place and allows an access");
         }
 
         // A `Try` marks each call that can end with a thrown error, so the node that

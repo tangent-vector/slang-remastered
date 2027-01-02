@@ -15,8 +15,8 @@
 // - A call can name a generic function without stating all of its generic arguments, as
 //   `identity(1)` does for `func identity<T>(value: T) -> T`. The call then calls the
 //   function at the generic arguments that its callee term states, and at those that
-//   its arguments imply for the other declared parameters, which
-//   `inferGenericArguments` finds.
+//   its arguments and the type that is expected of it imply for the other declared
+//   parameters, which `inferGenericArguments` finds.
 // - A generic extension applies to a type at the generic arguments that the type
 //   implies, as `extension<T> Box<T> : I {}` applies to `Box<Int>` at `Int`.
 //   `matchTypeWithExtendedTypeOfGenericExtension` finds them.
@@ -99,14 +99,15 @@
 //   the declared parameters, only a type parameter can be the whole declared type that
 //   takes a part, so a value parameter gets its generic argument from a match alone.
 //
-// The type that is expected of the call, when the caller knows it, comes between the
-// two: the result type of the function is that type. We match the expected type with
-// the declared result type, which gives a generic argument to each declared parameter
-// of the result type that no part with a type of its own has given one. The call `f(1)`
-// of `func f<T>(a: T) -> T`, of which a `Float` is expected, therefore calls the
-// function at `Float`, and the defaults of the literal decide nothing. The expected
-// type decides no more than that: the code that resolves the call tests whether the
-// result of the call stands where the type is expected.
+// When the caller knows the type that is expected of the call, we use it after the
+// matches of the parts that have a type and before the default types of the parts that
+// wait. We suppose that the result type of the function is that type, and match the
+// expected type with the declared result type, which gives a generic argument to each
+// declared parameter that the result type mentions and that no part with a type of its
+// own has given one. The call `f(1)` of `func f<T>(a: T) -> T`, of which a `Float` is
+// expected, therefore calls the function at `Float`, and the defaults of the literal
+// decide nothing. The expected type decides no more than that: the code that resolves
+// the call tests whether the result of the call stands where the type is expected.
 //
 // ## The Extended Type of an Extension
 //
@@ -362,35 +363,28 @@ OutcomeOfInference getOutcomeOfInference(const Inference& inference, bool hasMet
 
 } // namespace
 
-/// Can each part that waits for a type have the generic argument of its declared
-/// parameter in `newArguments`, for each declared parameter that has a generic argument
-/// there and none in `oldArguments`?
-///
-/// `parts` are parts of the arguments of a call. Each of the other lists holds one
-/// entry for each declared parameter of the function that the call calls:
-/// `waitingPartsOfDeclaredParameters` holds the indices into `parts` of the parts that
-/// wait for a type and that the declared parameter takes, and `oldArguments` and
-/// `newArguments` hold the generic argument of the declared parameter, or null.
-///
-bool Checker::canWaitingPartsHaveNewGenericArguments(
+bool Checker::canWaitingPartsHaveTypesFromMatch(
     const CheckContext& context,
     const List<PartOfArgument>& parts,
     const List<List<Index>>& waitingPartsOfDeclaredParameters,
-    const List<const Value*>& oldArguments,
-    const List<const Value*>& newArguments)
+    const List<const Value*>& genericArgumentsBeforeMatch,
+    const List<const Value*>& genericArgumentsAfterMatch)
 {
-    for (Index i = 0; i < newArguments.getCount(); i++)
+    for (Index i = 0; i < genericArgumentsAfterMatch.getCount(); i++)
     {
-        if (oldArguments[i])
+        // The match gives a generic argument only to a declared parameter that had
+        // none, and it need not give one to each of those.
+        //
+        if (genericArgumentsBeforeMatch[i])
             continue;
-        if (!newArguments[i])
+        if (!genericArgumentsAfterMatch[i])
             continue;
-        const bool canPartsHaveArgument = canEachPartHaveType(
+        const bool canPartsHaveType = canEachPartHaveType(
             context,
             parts,
             waitingPartsOfDeclaredParameters[i],
-            newArguments[i]);
-        if (!canPartsHaveArgument)
+            genericArgumentsAfterMatch[i]);
+        if (!canPartsHaveType)
             return false;
     }
     return true;
@@ -403,7 +397,7 @@ OutcomeOfInference Checker::inferGenericArguments(
     const List<PreparedTerm>& arguments,
     const Value* expectedResultType,
     List<const Value*>& outDeclaredArguments,
-    bool& outDoDefaultsDecide)
+    bool& outHasArgumentFromDefaultTypes)
 {
     // We infer nothing for a function for which the checker would not take stated
     // generic arguments. A `where` clause whose proposition is no conformance
@@ -514,14 +508,43 @@ OutcomeOfInference Checker::inferGenericArguments(
         case PreparedTerm::Kind::PendingCall:
         case PreparedTerm::Kind::Tuple:
             {
-                const Index indexOfDeclaredParameter =
-                    findIndexOfDeclaredParameter(inference, part.declaredType);
-                if (indexOfDeclaredParameter >= 0)
-                    waitingPartsOfDeclaredParameters[indexOfDeclaredParameter].add(i);
+                if (!doesPassingModeTakePlace(part.passingMode))
+                {
+                    const Index indexOfDeclaredParameter =
+                        findIndexOfDeclaredParameter(inference, part.declaredType);
+                    if (indexOfDeclaredParameter >= 0)
+                        waitingPartsOfDeclaredParameters[indexOfDeclaredParameter].add(i);
+                    break;
+                }
+
+                // A parameter that takes a place takes none of these terms, because
+                // none of them is a place, so no type that is expected of the part
+                // could make the parameter take it. The part then does not wait: it has
+                // its default type, as a term with a type of its own has its type. The
+                // function then gets its generic arguments, and the check of the call
+                // reports that the argument is no place. A part without a default type
+                // says nothing.
+                //
+                const Value* defaultType = findDefaultType(context, *part.term);
+                if (!defaultType)
+                    break;
+                if (doesValueHaveError(defaultType))
+                {
+                    hasMetError = true;
+                    break;
+                }
+                if (!matchPartOfTypeWithPartOfDeclaredType(
+                        inference,
+                        defaultType,
+                        part.declaredType))
+                {
+                    return OutcomeOfInference::NotApplicable;
+                }
                 break;
             }
 
-        // A name of functions is no proper value, so no parameter takes one.
+        // The checker cannot pass a function as a value yet, so no parameter takes a
+        // name of functions.
         //
         default:
             return OutcomeOfInference::NotApplicable;
@@ -542,28 +565,36 @@ OutcomeOfInference Checker::inferGenericArguments(
     //
     if (expectedResultType)
     {
-        const List<const Value*> argumentsBeforeMatch = inference.declaredArguments;
-        bool doesExpectedTypeDecide = matchPartOfTypeWithPartOfDeclaredType(
+        const List<const Value*> genericArgumentsBeforeMatch = inference.declaredArguments;
+        const bool canResultTypeBeExpectedType = matchPartOfTypeWithPartOfDeclaredType(
             inference,
             expectedResultType,
             getResultTypeOfFuncType(funcType));
-        if (doesExpectedTypeDecide)
+        if (!canResultTypeBeExpectedType)
         {
-            doesExpectedTypeDecide = canWaitingPartsHaveNewGenericArguments(
-                context,
-                parts,
-                waitingPartsOfDeclaredParameters,
-                argumentsBeforeMatch,
-                inference.declaredArguments);
+            // A match that fails can have given some generic arguments before it
+            // failed, and we drop them.
+            //
+            inference.declaredArguments = genericArgumentsBeforeMatch;
         }
-        if (!doesExpectedTypeDecide)
-            inference.declaredArguments = argumentsBeforeMatch;
+        else if (!canWaitingPartsHaveTypesFromMatch(
+                     context,
+                     parts,
+                     waitingPartsOfDeclaredParameters,
+                     genericArgumentsBeforeMatch,
+                     inference.declaredArguments))
+        {
+            // A part that waits cannot have the type that the match gives its declared
+            // parameter, so the match gives nothing.
+            //
+            inference.declaredArguments = genericArgumentsBeforeMatch;
+        }
     }
 
     // Last, each declared parameter that is still without a generic argument gets a
     // type from the parts that wait for it, when they agree on one.
     //
-    bool doDefaultsDecide = false;
+    bool hasArgumentFromDefaultTypes = false;
     for (Index i = 0; i < declaredParameterCount; i++)
     {
         if (inference.declaredArguments[i])
@@ -574,14 +605,14 @@ OutcomeOfInference Checker::inferGenericArguments(
             waitingPartsOfDeclaredParameters[i],
             hasMetError);
         if (inference.declaredArguments[i])
-            doDefaultsDecide = true;
+            hasArgumentFromDefaultTypes = true;
     }
 
     const OutcomeOfInference outcome = getOutcomeOfInference(inference, hasMetError);
     if (outcome != OutcomeOfInference::Inferred)
         return outcome;
     outDeclaredArguments.addRange(inference.declaredArguments);
-    outDoDefaultsDecide = doDefaultsDecide;
+    outHasArgumentFromDefaultTypes = hasArgumentFromDefaultTypes;
     return OutcomeOfInference::Inferred;
 }
 

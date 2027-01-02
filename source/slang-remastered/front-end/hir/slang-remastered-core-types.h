@@ -3,7 +3,10 @@
 
 ///
 /// This file names the structs of the core module that the compiler knows by name, and
-/// declares the functions that find such a struct behind a declaration or a type.
+/// declares the functions that find such a struct behind a declaration or a type. It
+/// also declares the functions that say what the compiler knows about a core type from
+/// its enumerator alone: whether it is a scalar type, which sort of values it has, and
+/// how many bits a value of it has at least.
 ///
 /// The core module declares its types in the language itself, as structs without
 /// fields. The compiler gives some of those structs a meaning that their declarations
@@ -165,10 +168,10 @@ ScalarSort getSortOfScalarCoreType(CoreType coreType);
 
 /// Is `sort` a sort of integers, signed or unsigned?
 ///
-bool isSortOfIntegers(ScalarSort sort);
+bool isIntegerSort(ScalarSort sort);
 
-/// Get the number of bits that a value of `coreType` has on every target. `coreType`
-/// must be a scalar core type whose values are numbers, and not `Bool`.
+/// Get the least number of bits that a value of `coreType` has on any target.
+/// `coreType` must be a scalar core type whose values are numbers, and not `Bool`.
 ///
 /// A value of `Int`, `UInt`, `IntPtr` or `UIntPtr` has at least that number of bits,
 /// and can have more on a target. A value of any other such type has exactly that

@@ -407,8 +407,10 @@ bool ProperType::contains(const Value* value)
     }
 
     // Any other value is a proper type when it stores the kind of proper types as its
-    // classifier. A universe stores no classifier, and neither does a `FuncTypeParam`,
-    // which is a part of the encoding of a function type, so neither is a proper type.
+    // classifier. Three classes store no classifier, and a value of none of them is a
+    // proper type: a universe, a `FuncTypeParam`, which is a part of the encoding of a
+    // function type, and a `GenericClassifier`, which classifies one generic
+    // declaration and no value of a program.
     //
     const Value* classifier = getStoredClassifier(value);
     if (!classifier)

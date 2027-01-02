@@ -526,6 +526,34 @@ const DeclBinding* Checker::findDeclaredParamThatExtendedTypeDoesNotDetermine(
     return nullptr;
 }
 
+bool Checker::checkBaseAgainstSealedInterface(
+    const CheckContext& context,
+    const DeclBinding* base,
+    ValueRef<Interface> interfaceOfBase)
+{
+    // An interface without the attribute is a base of any declaration.
+    //
+    const DeclBinding* interfaceBinding = getBindingOfPath(interfaceOfBase);
+    if (!doesInterfaceStateSealed(interfaceBinding))
+        return true;
+
+    // A declaration of the module of the interface states the interface as a base.
+    //
+    const DeclBinding* moduleOfInterface = getBindingOfModuleOfDeclaration(interfaceBinding);
+    if (getBindingOfModuleOfDeclaration(base) == moduleOfInterface)
+        return true;
+
+    StringBuilder textOfInterface;
+    appendValue(textOfInterface, interfaceOfBase);
+    diagnose(
+        context,
+        Diagnostics::CannotInheritFromExplicitlySealedDeclarationInAnotherModule{
+            .baseType = textOfInterface.produceString(),
+            .moduleName = moduleOfInterface->name,
+            .inheritanceDecl = getRangeOfNode(*context.tree, base->syntaxNode)});
+    return false;
+}
+
 //
 // ## The Analysis `ConformanceTarget`
 //
@@ -556,27 +584,10 @@ AnalysisResult Checker::computeConformanceTarget(AnalysisRun& run)
     if (isErrorValue(interfaceOfBase))
         return result;
 
-    // An interface that states the attribute `[sealed]` takes a conformance only from a
-    // declaration of its own module.
+    // A sealed interface takes a conformance only from a declaration of its own module.
     //
-    const DeclBinding* interfaceDeclaration = getBindingOfPath(interfaceOfBase);
-    if (doesInterfaceStateSealed(interfaceDeclaration))
-    {
-        const DeclBinding* moduleOfInterface =
-            getBindingOfModuleOfDeclaration(interfaceDeclaration);
-        if (getBindingOfModuleOfDeclaration(binding) != moduleOfInterface)
-        {
-            StringBuilder textOfInterface;
-            appendValue(textOfInterface, interfaceOfBase);
-            diagnose(
-                context,
-                Diagnostics::CannotInheritFromExplicitlySealedDeclarationInAnotherModule{
-                    .baseType = textOfInterface.produceString(),
-                    .moduleName = moduleOfInterface->name,
-                    .inheritanceDecl = getRangeOfNode(*context.tree, binding->syntaxNode)});
-            return result;
-        }
-    }
+    if (!checkBaseAgainstSealedInterface(context, binding, interfaceOfBase))
+        return result;
 
     // The conforming type of a conformance that an extension states is the extended
     // type of the extension. A diagnostic has reported an extended type that is the
@@ -1947,6 +1958,11 @@ const Value* Checker::getPropositionOfConformanceRequirement(
     const DeclContent* interfaceContent = binding->scope->owner;
     if (isConformanceRequirementOfBaseOfInterface(binding))
     {
+        // A sealed interface is a base only of an interface of its own module.
+        //
+        if (!checkBaseAgainstSealedInterface(context, binding, interfaceOfBase))
+            return m_values.getErrorValue();
+
         // An interface cannot be a base of itself, directly or by way of other
         // interfaces. The proposition of such a base is the error value, so that
         // a walk over the bases of an interface, as
@@ -3022,7 +3038,7 @@ const Value* Checker::findReferenceToGenericExtensionThatAppliesToType(
     application.extension = extension;
     application.type = type;
     application.scope = context.scope;
-    if (hasReportedExtensionApplication(application))
+    if (hasReportedExtensionApplication(context, application))
     {
         outIsBlockedByError = true;
         return nullptr;
@@ -3115,16 +3131,14 @@ const Value* Checker::findReferenceToGenericExtensionThatAppliesToType(
     return answer.reference;
 }
 
-/// Has a diagnostic reported that the checker cannot decide the extension application
-/// `application`, or one of the same extension and the same type for the code of
-/// another scope? The answer of `application` is then blocked by an error.
+/// Does `reportedApplications` hold `application`, or an extension application of the
+/// same extension and the same type for the code of another scope?
 ///
-/// Such a report names the extension and the type, and not the scope, so one report
-/// says everything about the applications of every scope.
-///
-bool Checker::hasReportedExtensionApplication(const ExtensionApplication& application) const
+static bool doReportedExtensionApplicationsCover(
+    const List<ExtensionApplication>& reportedApplications,
+    const ExtensionApplication& application)
 {
-    for (const ExtensionApplication& reported : m_reportedExtensionApplications)
+    for (const ExtensionApplication& reported : reportedApplications)
     {
         if (reported.extension != application.extension)
             continue;
@@ -3132,6 +3146,48 @@ bool Checker::hasReportedExtensionApplication(const ExtensionApplication& applic
             return true;
     }
     return false;
+}
+
+/// Has a diagnostic that stands for the run of `context` reported that the checker
+/// cannot decide the extension application `application`, or one of the same extension
+/// and the same type for the code of another scope? The answer of `application` is then
+/// blocked by an error.
+///
+/// A diagnostic stands for a run when a run that has ended reported it, or when the run
+/// itself reported it in its current universe or in a universe around that one. Such a
+/// report names the extension and the type, and not the scope, so one report says
+/// everything about the applications of every scope.
+///
+bool Checker::hasReportedExtensionApplication(
+    const CheckContext& context,
+    const ExtensionApplication& application) const
+{
+    for (const UniverseContents* universe = context.run->contentsOfCurrentUniverse; universe;
+         universe = universe->outer)
+    {
+        if (doReportedExtensionApplicationsCover(
+                universe->reportedExtensionApplications,
+                application))
+        {
+            return true;
+        }
+    }
+    return doReportedExtensionApplicationsCover(m_reportedExtensionApplications, application);
+}
+
+/// Has a diagnostic that stands for the run of `context`, in the sense of
+/// `hasReportedExtensionApplication`, reported that too many extension applications
+/// began while one was in progress?
+///
+bool Checker::hasReportedTooManyExtensionApplications(const CheckContext& context) const
+{
+    for (const UniverseContents* universe = context.run->contentsOfCurrentUniverse; universe;
+         universe = universe->outer)
+    {
+        if (universe->hasReportedTooManyExtensionApplications)
+            return true;
+    }
+    return m_hasReportedTooManyExtensionApplications;
 }
 
 /// Find the index of `application` among the extension applications in progress.
@@ -3245,7 +3301,7 @@ void Checker::reportFactThatNeedsExtensionApplicationInProgress(
         .neededFact = descriptionElsewhere,
         .dependent = rangeOfDependent});
     diagnose(context, diagnostic);
-    m_reportedExtensionApplications.add(application);
+    context.run->contentsOfCurrentUniverse->reportedExtensionApplications.add(application);
 }
 
 /// Carry out the extension application `application`, which must not be in progress and
@@ -3282,7 +3338,7 @@ AnswerOfExtensionApplication Checker::answerExtensionApplication(
     // After the report of too many applications, we look no further, as the comment
     // "The Conformances That Extensions State" explains.
     //
-    if (m_hasReportedTooManyExtensionApplications)
+    if (hasReportedTooManyExtensionApplications(context))
     {
         answer.isBlockedByError = true;
         return answer;
@@ -3298,7 +3354,7 @@ AnswerOfExtensionApplication Checker::answerExtensionApplication(
         const ExtensionApplication firstApplication =
             m_extensionApplicationsInProgress[0].application;
         answer.isBlockedByError = true;
-        if (hasReportedExtensionApplication(firstApplication))
+        if (hasReportedExtensionApplication(context, firstApplication))
             return answer;
         StringBuilder textOfType;
         appendValue(textOfType, firstApplication.type);
@@ -3308,7 +3364,7 @@ AnswerOfExtensionApplication Checker::answerExtensionApplication(
                 .type = textOfType.produceString(),
                 .limit = String(int64_t(kMaxCountOfExtensionApplicationsInProgress)),
                 .decl = getRangeToReport(firstApplication.extension)});
-        m_reportedExtensionApplications.add(firstApplication);
+        context.run->contentsOfCurrentUniverse->reportedExtensionApplications.add(firstApplication);
         return answer;
     }
 
@@ -3322,11 +3378,11 @@ AnswerOfExtensionApplication Checker::answerExtensionApplication(
     const Index limit = kMaxCountOfExtensionApplicationsOfOutermostOne;
     if (m_countOfExtensionApplicationsOfOutermostOne >= limit)
     {
-        m_hasReportedTooManyExtensionApplications = true;
+        context.run->contentsOfCurrentUniverse->hasReportedTooManyExtensionApplications = true;
         answer.isBlockedByError = true;
         const ExtensionApplication outermostApplication =
             m_extensionApplicationsInProgress[0].application;
-        if (hasReportedExtensionApplication(outermostApplication))
+        if (hasReportedExtensionApplication(context, outermostApplication))
             return answer;
         StringBuilder textOfType;
         appendValue(textOfType, outermostApplication.type);
@@ -3336,7 +3392,8 @@ AnswerOfExtensionApplication Checker::answerExtensionApplication(
                 .type = textOfType.produceString(),
                 .limit = String(int64_t(limit)),
                 .decl = getRangeToReport(outermostApplication.extension)});
-        m_reportedExtensionApplications.add(outermostApplication);
+        context.run->contentsOfCurrentUniverse->reportedExtensionApplications.add(
+            outermostApplication);
         return answer;
     }
     m_countOfExtensionApplicationsOfOutermostOne++;
@@ -3360,7 +3417,7 @@ AnswerOfExtensionApplication Checker::answerExtensionApplication(
     // answer of the application, which
     // `reportFactThatNeedsExtensionApplicationInProgress` has then reported.
     //
-    if (hasReportedExtensionApplication(application))
+    if (hasReportedExtensionApplication(context, application))
     {
         answer.reference = nullptr;
         answer.isBlockedByError = true;
@@ -3786,6 +3843,23 @@ static SourceRange getRangeToReportReduction(const Reduction& reduction)
         getBindingOfPath(getPathToStatedConformance(reduction.witnessOfConformance)));
 }
 
+/// Has a diagnostic that stands for the run of `context`, in the sense of
+/// `hasReportedExtensionApplication`, reported `reduction` as a reduction without a
+/// result?
+///
+bool Checker::hasReportedReductionWithoutResult(
+    const CheckContext& context,
+    const Reduction& reduction) const
+{
+    for (const UniverseContents* universe = context.run->contentsOfCurrentUniverse; universe;
+         universe = universe->outer)
+    {
+        if (universe->reportedReductionsWithoutResult.contains(reduction))
+            return true;
+    }
+    return m_reductionsWithoutResult.contains(reduction);
+}
+
 /// Add `reduction` to the reductions in progress, unless the reduction has no result.
 ///
 /// Returns false, and adds nothing, for a reduction without a result: one that a
@@ -3798,7 +3872,7 @@ bool Checker::beginReduction(const CheckContext& context, const Reduction& reduc
     // Several terms can ask for one reduction, and one report says everything about
     // it.
     //
-    if (m_reductionsWithoutResult.contains(reduction))
+    if (hasReportedReductionWithoutResult(context, reduction))
         return false;
 
     // Nothing in the language keeps a reduction from needing itself. With
@@ -3814,7 +3888,7 @@ bool Checker::beginReduction(const CheckContext& context, const Reduction& reduc
     if (indexOfSameReduction != -1)
     {
         reportReductionThatNeedsItself(context, indexOfSameReduction);
-        m_reductionsWithoutResult.add(reduction);
+        context.run->contentsOfCurrentUniverse->reportedReductionsWithoutResult.add(reduction);
         return false;
     }
 
@@ -3838,7 +3912,7 @@ bool Checker::beginReduction(const CheckContext& context, const Reduction& reduc
                 .fact = fact.produceString(),
                 .limit = String(int64_t(kMaxCountOfReductionsInProgress)),
                 .decl = getRangeToReportReduction(firstReduction)});
-        m_reductionsWithoutResult.add(reduction);
+        context.run->contentsOfCurrentUniverse->reportedReductionsWithoutResult.add(reduction);
         return false;
     }
 

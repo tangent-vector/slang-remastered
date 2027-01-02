@@ -720,10 +720,9 @@ const DeclBinding* Checker::createLocalVariable(
 ///
 static bool doesTermDenotePlaceThatAllowsWriting(const BodyNode* checkedTerm)
 {
-    // A program cannot write to a term that denotes no place, such as a value.
+    // Only a place has accesses, so a term that denotes no place, such as a value,
+    // allows no writing.
     //
-    if (!checkedTerm->isPlace)
-        return false;
     return (checkedTerm->accesses & Access::Write) != 0;
 }
 
@@ -746,10 +745,10 @@ BodyNode* Checker::checkAssignment(
     SLANG_ASSERT(!assignment->hasFlag(CSTNodeFlag::IsMissing));
 
     // The target is a place that allows writing, and the value has the type of what the
-    // place holds. A diagnostic has reported a target whose type has an error, as an
-    // error term has, so such a target gets no report about what it denotes. The value
-    // is checked against that type even then, so that a mistake inside the value is
-    // reported.
+    // place holds. A target whose type has an error has a mistake that a diagnostic has
+    // reported, as every error term has, so such a target gets no report about what it
+    // denotes. The value is checked against that type even then, so that a mistake
+    // inside the value is reported.
     //
     BodyNode* target = settleTerm(context, prepareTerm(context, assignment->target));
     const PreparedTerm value = prepareTerm(context, assignment->value);

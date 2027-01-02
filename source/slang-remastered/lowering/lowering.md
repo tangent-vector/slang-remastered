@@ -198,8 +198,12 @@ Lowering also reports an entry point that can name a generic parameter, and a va
 ## The Core Module
 
 A function of [the core module](../front-end/checker/checker.md#checking-a-module) has no body, because it stands for an operation that the IR has an instruction for.
-Lowering does not lower the core module.
+Lowering does not walk the declarations of the core module.
 A module uses types and functions of the core module.
+It can also name an interface of the scalar types as the constraint of a generic parameter, and a conformance of a scalar type to such an interface is then the witness of that constraint.
+Lowering creates the interface type of such an interface and the witness table of such a conformance in the module that uses them, as it creates those of a declaration of the module itself.
+Such an interface declares no member.
+The interface of the integers has the interface of the numbers as its base, so its interface type has the one requirement entry of that base, and each witness table for it holds the witness table of that base.
 Lowering recognizes such a type with `tryGetCoreTypeOfType`, which says which [core type](../front-end/hir/hir.md#core-types) a type is, and such a function by its name and its fixity, which the table below lists.
 A call of such a function becomes the instruction of its operation on the values of the arguments, and a call of a compound assignment, of an increment or of a decrement also reads and writes the place of its first operand.
 Each row of the table applies to the function at every operand type that the core module declares the function for.

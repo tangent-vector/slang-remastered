@@ -31,6 +31,10 @@
 /// `as<C>` and passes that reference on. Code that only asks the question, and does
 /// nothing with the value that depends on the answer, calls `C::contains`.
 ///
+/// The functions of `slang-remastered-values.h`, which this file builds on, cannot name
+/// a typed reference: each takes and returns a `const Value*`, and asserts the category
+/// that it requires.
+///
 /// Beside `AnyValue`, there are three sorts of category:
 ///
 /// - A *category of a value class* holds the values of one value class, and of the

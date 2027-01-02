@@ -24,8 +24,9 @@ using Slang::DiagnosticSink;
 using Slang::DiagnosticSpan;
 using Slang::GenericDiagnostic;
 
-// No `.h` or `.cpp` file of the front end writes the next name: the code that the build
-// generates from the text template in `slang-remastered-diagnostics.cpp` does.
+// The severity of a diagnostic, by which a universe of the checker tells an error from
+// a warning. The code that the build generates from the text template in
+// `slang-remastered-diagnostics.cpp` names it as well.
 using Slang::Severity;
 
 // `Slang::Diagnostics` holds the `DiagnosticInfo` object of each diagnostic that

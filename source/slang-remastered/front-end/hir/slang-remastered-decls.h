@@ -430,12 +430,12 @@ bool doesFunctionStateDiscardableResult(const DeclBinding* function);
 ///
 bool doesFunctionStateMutating(const DeclBinding* function);
 
-/// Does the declaration of `interfaceDeclaration`, an interface, state the attribute
-/// `[sealed]`?
+/// Does the interface that `interfaceBinding` declares state the attribute `[sealed]`?
 ///
-/// Only a declaration of the module of such an interface can state a conformance to it.
+/// Only a declaration of the module of such an interface can state a conformance to it,
+/// or state it as a base of an interface.
 ///
-bool doesInterfaceStateSealed(const DeclBinding* interfaceDeclaration);
+bool doesInterfaceStateSealed(const DeclBinding* interfaceBinding);
 
 /// Get the binding of the module that holds the declaration of `binding`, which is
 /// `binding` itself for the binding of a module.

@@ -880,24 +880,43 @@ SLANG_UNIT_TEST(scalarTypesConvertThroughConstructors, NoRenderApi)
         "(LocalLet r:Bool (Call <<UInt> (Read i) 3)))");
 
     // Each of `Int`, `UInt` and `Float` has a constructor from a value of each of the
-    // three types.
+    // three types. A call of one of the types with a value of that type is an explicit
+    // coercion, which is the value itself and calls no constructor.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func f(i: uint, k: int) { let n = int(i); let m = float(k); let p = uint(2.5); }",
-        "(BlockStmt (LocalLet n:Int (Call Int.<Constructor> (Read i))) "
-        "(LocalLet m:Float32 (Call Float32.<Constructor> (Read k))) "
-        "(LocalLet p:UInt (Call UInt.<Constructor> 2.5)))");
+        "(BlockStmt (LocalLet n:Int (Call Int.<Constructor><UInt> (Read i))) "
+        "(LocalLet m:Float32 (Call Float32.<Constructor><Int> (Read k))) (LocalLet "
+        "p:UInt (Call UInt.<Constructor><Float32> 2.5)))");
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "func f(i: uint, k: int, x: float) { let a = int(k); let b = int(x); let c = uint(i); "
         "let d = uint(k); let e = float(i); let g = float(x); }",
-        "(BlockStmt (LocalLet a:Int (Call Int.<Constructor> (Read k))) "
-        "(LocalLet b:Int (Call Int.<Constructor> (Read x))) "
-        "(LocalLet c:UInt (Call UInt.<Constructor> (Read i))) "
-        "(LocalLet d:UInt (Call UInt.<Constructor> (Read k))) "
-        "(LocalLet e:Float32 (Call Float32.<Constructor> (Read i))) "
-        "(LocalLet g:Float32 (Call Float32.<Constructor> (Read x))))");
+        "(BlockStmt (LocalLet a:Int (Read k)) (LocalLet b:Int (Call "
+        "Int.<Constructor><Float32> (Read x))) (LocalLet c:UInt (Read i)) (LocalLet "
+        "d:UInt (Call UInt.<Constructor><Int> (Read k))) (LocalLet e:Float32 (Call "
+        "Float32.<Constructor><UInt> (Read i))) (LocalLet g:Float32 (Read x)))");
+
+    // A literal that can have the type of the call is an explicit coercion as well: the
+    // literal has that type, with the number that it states. A literal that cannot have
+    // the type is converted by a constructor, from its default type.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f() { let a = Double(0.1); let b = UInt8(9); let c = Float(1); let d = Int(2.5); }",
+        "(BlockStmt (LocalLet a:Float64 0.1) (LocalLet b:UInt8 9) (LocalLet c:Float32 "
+        "1) (LocalLet d:Int (Call Int.<Constructor><Float32> 2.5)))");
+
+    // The type `Bool` has no constructor, so a call of it takes only a truth value, and
+    // no scalar type of numbers has a constructor from a truth value.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(b: Bool) { let a = Bool(b); }",
+        "(BlockStmt (LocalLet a:Bool (Read b)))");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = Bool(1); }", "39999");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = Int(true); }", "38021");
 
     // Each scalar type of numbers has a constructor from a value of each such type,
     // under each of its names.
@@ -906,11 +925,10 @@ SLANG_UNIT_TEST(scalarTypesConvertThroughConstructors, NoRenderApi)
         renderBodyOfF,
         "func f(i: Int8, x: Double) { let a = Int64(i); let b = UInt8(x); let c = Half(i); "
         "let d = double(x); let e = uintptr_t(7); }",
-        "(BlockStmt (LocalLet a:Int64 (Call Int64.<Constructor> (Read i))) "
-        "(LocalLet b:UInt8 (Call UInt8.<Constructor> (Read x))) "
-        "(LocalLet c:Float16 (Call Float16.<Constructor> (Read i))) "
-        "(LocalLet d:Float64 (Call Float64.<Constructor> (Read x))) "
-        "(LocalLet e:UIntPtr (Call UIntPtr.<Constructor> 7)))");
+        "(BlockStmt (LocalLet a:Int64 (Call Int64.<Constructor><Int8> (Read i))) "
+        "(LocalLet b:UInt8 (Call UInt8.<Constructor><Float64> (Read x))) (LocalLet "
+        "c:Float16 (Call Float16.<Constructor><Int8> (Read i))) (LocalLet d:Float64 "
+        "(Read x)) (LocalLet e:UIntPtr 7))");
 
     // The checker converts no value without such a call, and `Bool` has no constructor.
     //
@@ -930,8 +948,8 @@ SLANG_UNIT_TEST(scalarTypesConvertThroughConstructors, NoRenderApi)
 SLANG_UNIT_TEST(incrementsAndDecrementsChangePlaces, NoRenderApi)
 {
     // An increment or a decrement is a call of a function of the core module on a
-    // place, before its operand or after it, for each of the types `Int`, `UInt` and
-    // `Float`. A statement can drop its value.
+    // place, before its operand or after it, for each scalar type of numbers. These
+    // checks use `Int`, `UInt` and `Float`. A statement can drop its value.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -974,8 +992,8 @@ SLANG_UNIT_TEST(statementsDropOnlyDiscardableResults, NoRenderApi)
 //
 SLANG_UNIT_TEST(bitwiseOperatorsTakeIntegers, NoRenderApi)
 {
-    // The bitwise operators and their compound assignments work on two values of the
-    // type `Int` or on two values of the type `UInt`.
+    // The bitwise operators and their compound assignments work on two values of one
+    // integer type. These checks use `Int` and `UInt`.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -1002,12 +1020,14 @@ SLANG_UNIT_TEST(bitwiseOperatorsTakeIntegers, NoRenderApi)
 }
 
 // The test `operatorsAreGenericInScalarTypes` checks that each operator of the scalar
-// types is one function that takes each scalar type that has the operator.
+// types of numbers is one function that takes each of those types that has the
+// operator.
 //
 SLANG_UNIT_TEST(operatorsAreGenericInScalarTypes, NoRenderApi)
 {
-    // The arithmetic operators and the comparisons take each scalar type of numbers,
-    // and the bitwise operators take each integer type.
+    // The arithmetic operators other than the remainder and the comparisons take each
+    // scalar type of numbers, and the remainder and the bitwise operators take each
+    // integer type.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -1036,11 +1056,15 @@ SLANG_UNIT_TEST(operatorsAreGenericInScalarTypes, NoRenderApi)
         "(BlockStmt (LocalLet x:Int8 (Call +<Int8> (Read a) 1)) "
         "(LocalLet y:Float64 (Call *<Float64> 2 (Read d))) "
         "(LocalLet z:Float64 (Call -<Float64> 1.5 (Read d))))");
-    SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
+    // A literal that cannot have that type leaves the operator without a candidate that
+    // takes the types of the operands.
+    //
+    SLANG_CHECK(doesDiagnosticOutputHold(
         "func f(a: Int8) { let x = a + 1000; }",
-        "30019");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: Int) { let x = a + 1.5; }", "30019");
+        "no overload for '+' applicable to arguments of type (Int8, Int)"));
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func f(a: Int) { let x = a + 1.5; }",
+        "no overload for '+' applicable to arguments of type (Int, Float32)"));
 
     // The type that is expected of a call whose operands are literals decides the type
     // at which the call applies the operator, through each operand that is such a call
@@ -1074,6 +1098,27 @@ SLANG_UNIT_TEST(operatorsAreGenericInScalarTypes, NoRenderApi)
         "func f(a: Int8, b: Int) { let x = a + b; }",
         "39999");
 
+    // The operators `==` and `!=` have a candidate for truth values beside the generic
+    // one. The types of the operands rule both out alike, so operands of two types are
+    // reported as operands that the operator does not take, and not as operands that
+    // should be truth values.
+    //
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func f(u: UInt, i: Int) -> Bool { return u == i; }",
+        "no overload for '==' applicable to arguments of type (UInt, Int)"));
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "struct S {} func f(s: S) -> Bool { return s != s; }",
+        "no overload for '!=' applicable to arguments of type (S, S)"));
+
+    // The checker keeps what each check of a call that waits for its type gives, so the
+    // work of checking a sum does not double with each of its operands.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() -> Float { let x: Float = 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 "
+        "+ 1 + 1 + 1 + 1 + 1 + 1; return x; }",
+        "");
+
     // Only a declaration of the core module conforms to an interface of the scalar
     // types.
     //
@@ -1085,14 +1130,29 @@ SLANG_UNIT_TEST(operatorsAreGenericInScalarTypes, NoRenderApi)
         getDiagnosticIDsOfModule,
         "struct S {} extension S : __BuiltinIntegerType {}",
         "30830");
+
+    // An interface of another module cannot have such an interface as a base, through
+    // which any type could conform to it. An associated type can require it, because a
+    // requirement makes no type conform.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I : __BuiltinIntegerType {} struct S : I {} "
+        "func f(s: S) -> S { return s & s; }",
+        "30830");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I { associatedtype A : __BuiltinIntegerType; }",
+        "");
 }
 
 // The test `literalsStateTypesWithSuffixes` checks the suffixes of numeric literals.
 //
 SLANG_UNIT_TEST(literalsStateTypesWithSuffixes, NoRenderApi)
 {
-    // An integer literal with the suffix `u` is a `UInt`, and a floating-point literal
-    // with the suffix `f` is a `Float32`, with a letter of either case.
+    // An integer literal with the suffix `u` is a `UInt` when that type holds its
+    // integer, and a floating-point literal with the suffix `f` is a `Float32`, with a
+    // letter of either case.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -1102,8 +1162,8 @@ SLANG_UNIT_TEST(literalsStateTypesWithSuffixes, NoRenderApi)
         "(LocalLet d:Float32 2) (LocalLet e:UInt 4294967295))");
 
     // The suffixes `ll` and `z` state a width, alone or beside the suffix `u`, and the
-    // suffix `l` states none. The suffixes `h` and `lf` state the types `Float16` and
-    // `Float64`.
+    // suffix `l` states the width that a literal has without it. The suffixes `h` and
+    // `lf` state the types `Float16` and `Float64`.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -1117,9 +1177,16 @@ SLANG_UNIT_TEST(literalsStateTypesWithSuffixes, NoRenderApi)
         "(BlockStmt (LocalLet a:Float16 1.5) (LocalLet b:Float16 1.5) (LocalLet c:Float64 1.5) "
         "(LocalLet d:Float64 1.5))");
 
-    // A literal whose integer its first type does not hold has the next type, among
-    // those of its suffix, that holds the integer. A literal that is not decimal can be
-    // a `UInt` before it is an integer of 64 bits.
+    // The two letters of such a suffix stand in either order.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f() { let a = 1.5fh; let b = 1.5fl; }",
+        "(BlockStmt (LocalLet a:Float16 1.5) (LocalLet b:Float64 1.5))");
+
+    // Each suffix, and the lack of one, allows a list of types, and a literal has the
+    // first of them that holds its integer. A literal that is not decimal can be a
+    // `UInt` before it is an integer of 64 bits.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -1157,16 +1224,30 @@ SLANG_UNIT_TEST(literalsStateTypesWithSuffixes, NoRenderApi)
         "30019");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a : Bool = 1; }", "30019");
 
-    // The checker reports a literal whose suffix is no suffix of the language, and a
-    // literal that no type of its suffix holds, as not supported.
+    // The checker reports a literal whose suffix is no suffix of the language.
     //
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 1uu; }", "31431");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 1lll; }", "31431");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 1lz; }", "31431");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 1i32; }", "31431");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 4294967296z; }", "31431");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 1.5ff; }", "31431");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 1.5hl; }", "31431");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 1uu; }", "39999");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 1lll; }", "39999");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 1lz; }", "39999");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 1i32; }", "39999");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 0x1Fq; }", "39999");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 1.5ff; }", "39999");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 1.5hl; }", "39999");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 1.5q; }", "39999");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 1e5x; }", "39999");
+
+    // It reports an integer literal that is too large for every type that its suffix
+    // allows.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 4294967296z; }", "31446");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() { let a = 18446744073709551616; }",
+        "31446");
+
+    // The checker does not read a hexadecimal floating-point literal yet.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = 0x1.8p3; }", "31431");
 }
 
 // The test `vectorsAreCreatedAndCombined` checks a call whose callee is a vector type,
@@ -1206,14 +1287,15 @@ SLANG_UNIT_TEST(vectorsAreCreatedAndCombined, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let a = float3(); }", "39999");
 
     // A vector of one element is a vector like any other: it keeps its type, it states
-    // its one element in order, and it does not state the value of every element.
+    // its one element in order, and it does not state the value of every element. A
+    // call of a vector type with a vector of that type is an explicit coercion.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "typealias float1 = Vector<Float, 1>; "
         "func f(v: float1) { let a = float3(v, 1.0, 2.0); let b = float1(v); }",
         "(BlockStmt (LocalLet a:Vector<Float32, 3> (MakeVector (Read v) 1 2)) "
-        "(LocalLet b:Vector<Float32, 1> (MakeVector (Read v))))");
+        "(LocalLet b:Vector<Float32, 1> (Read v)))");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "typealias float1 = Vector<Float, 1>; func f(v: float1) { let a = float3(v); }",
@@ -1333,8 +1415,8 @@ SLANG_UNIT_TEST(tuplesAmongArgumentsTakeElementTypesOfParameters, NoRenderApi)
         "func g<T>(x: T) -> T { return x; } func f() { let a = g((1, 2.5)); }",
         "(BlockStmt (LocalLet a:(Int, Float32) (Call g<(Int, Float32)> (MakeTuple 1 2.5))))");
 
-    // A tuple of types is no value, so no parameter takes it, and each element that is
-    // a type gets a report.
+    // A tuple of types is no proper value, so no parameter takes it, and each element
+    // that is a type gets a report.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -1808,13 +1890,38 @@ SLANG_UNIT_TEST(callsWithoutApplicableCandidateReportClosestOne, NoRenderApi)
         "func g(a: Int) {} func g(a: inout Int, b: Int) {} func f() { g(1, 2); }",
         "argument passed to parameter 'a' must be l-value"));
 
-    // A candidate that has its generic arguments is closer than one whose generic
-    // arguments the call does not imply.
+    // A candidate whose parameters take the types of the arguments is closer than one
+    // that those types rule out, so the call reports the argument that is no place for
+    // the first, whether or not that candidate is generic.
+    //
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func g(a: inout Int) {} func g(a: Bool) {} func f() { g(1); }",
+        "argument passed to parameter 'a' must be l-value"));
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func g<T>(a: inout T) {} func g(a: Bool) {} func f() { g(1); }",
+        "argument passed to parameter 'a' must be l-value"));
+
+    // A generic candidate whose generic arguments the call does not imply and a
+    // candidate with a parameter that does not take the type of its argument fail at
+    // the same step, so neither is closer.
+    //
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func g<T>(a: Int) {} func g(a: Bool) {} func f() { g(1); }",
+        "no overload for 'g' applicable to arguments of type (Int)"));
+
+    // A call that waits for the type that is expected of it reports a mistake of its
+    // own itself, also where it is an argument of a call with several candidates.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
-        "func g<T>(a: Int) {} func g(a: Bool) {} func f() { g(1); }",
-        "30019");
+        "func g<T>(a: T) throws Int -> T { return a; } func h(a: Int) {} func h(a: Float) {} "
+        "func f() { h(g(1)); }",
+        "30094");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func id<T>(a: T) -> T { return a; } func h(a: Int) {} func h(a: Float) {} "
+        "func f() { h(try id(1)); }",
+        "30091");
 
     // Several candidates that fail at the same step are equally close, and the call
     // reports that no candidate is applicable.
@@ -1839,9 +1946,9 @@ SLANG_UNIT_TEST(expressionsReportMisuse, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x = Int; }", "31435");
 
     // A type with an error, which a diagnostic has reported, does not say what converts
-    // to it, so a term that is checked against it gets no report of its own, whatever
-    // the term denotes: the initial value of a variable, an argument of a call, the
-    // value of a `return`, and the value of an assignment.
+    // to it, so a term that is checked against it gets no report of its own, wherever
+    // the term stands. The checks cover the initial value of a variable, an argument of
+    // a call, the value of a `return`, and the value of an assignment.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x: Nope = Int; }", "30015");
     SLANG_CHECK_RENDERING(
@@ -2598,16 +2705,55 @@ SLANG_UNIT_TEST(expressionsCheckAccessesOfPlaces, NoRenderApi)
         "30015 30047");
 }
 
-// The test `literalsOutsideRangeOfFloatGiveWarnings` checks that a floating-point
-// literal which its type cannot hold gives a warning, and a value that the type has.
+// The test `literalsOutsideRangeOfTypeGiveWarnings` checks that the checker warns about
+// a floating-point literal that is outside the range of the type that the literal
+// takes, and that the literal then has a value that the type has.
 //
-SLANG_UNIT_TEST(literalsOutsideRangeOfFloatGiveWarnings, NoRenderApi)
+SLANG_UNIT_TEST(literalsOutsideRangeOfTypeGiveWarnings, NoRenderApi)
 {
-    // A literal without a suffix is tested against the range of `Float32`.
+    // A literal without a suffix is tested against the range of the type that it takes:
+    // its default type, or the type that is expected of it.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() -> Float { return 1e40; }", "40009");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() -> Float { return 1e-50; }", "40010");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() -> Float { return 1e30; }", "");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x = 1e40; }", "40009");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() -> Half { return 1e10; }", "40009");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() -> Half { return 1e-20; }", "40010");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() -> Double { return 1e300; }", "");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f() -> Double { return 1e300; }",
+        "(BlockStmt (Return 1e+300))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() -> Double { return 1e400; }",
+        "40009");
+
+    // A literal whose digits state a number above zero that no type holds is too small
+    // for every type.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() -> Double { return 1e-400; }",
+        "40010");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() -> Double { return 1e-400lf; }",
+        "40010");
+
+    // A literal gets one warning, however many candidates of a call take it: a
+    // candidate that is judged reports in a universe that the call discards.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(a: Float) {} func g(a: Int) {} func f() { g(1e40); }",
+        "40009");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x = 1e40 + 1.0; }", "40009");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() -> Half { return 1e10 + 1.0; }",
+        "40009");
 
     // A literal with a suffix is tested against the range of the type that its suffix
     // states.
@@ -3659,10 +3805,12 @@ SLANG_UNIT_TEST(callsPreferLessGeneralCandidates, NoRenderApi)
         "39999");
 }
 
-// The test `callsReportFailedInference` checks the diagnostics for a call of a generic
-// function whose generic arguments the arguments of the call do not imply.
+// The test `callsReportFailedInferenceOrUseExpectedType` checks a call of a generic
+// function whose generic arguments the arguments of the call do not imply: the
+// diagnostics for such a call, and the generic arguments that the type which is
+// expected of the call decides.
 //
-SLANG_UNIT_TEST(callsReportFailedInference, NoRenderApi)
+SLANG_UNIT_TEST(callsReportFailedInferenceOrUseExpectedType, NoRenderApi)
 {
     // A term that denotes a type or an interface is no proper value, so no parameter
     // takes it, and it gives a generic type parameter no type.
@@ -3729,8 +3877,9 @@ SLANG_UNIT_TEST(callsReportFailedInference, NoRenderApi)
         "(BlockStmt (ExprStmt (Call g (Call id<Int64> (Call id<Int64> 1)))))");
 
     // The expected type decides no generic argument that the type of an argument
-    // decides, and none that an argument cannot have. The call then has the type that
-    // its arguments give it, which is not the expected one.
+    // decides, and none that would give a parameter a type that its argument cannot
+    // have. The call then has the type that its arguments give it, which is not the
+    // expected one.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -3746,13 +3895,14 @@ SLANG_UNIT_TEST(callsReportFailedInference, NoRenderApi)
         "30019");
 
     // The expected type decides no generic argument for which a constraint of the
-    // function does not hold.
+    // function does not hold: the call keeps the callee of its defaults, and the report
+    // is that its result has another type than the one that is expected.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
-        "interface I {} struct S : I {} func make<T : I>(a: T) -> T { return a; } "
-        "func f(s: S) -> Int { return make(1); }",
-        "38021");
+        "interface I {} extension Int : I {} func make<T : I>(a: T) -> T { return a; } "
+        "func f() -> Float { return make(1); }",
+        "30019");
 
     // An argument with an error gives the one diagnostic for its mistake, whether or
     // not the other arguments imply the generic arguments.
@@ -3766,6 +3916,22 @@ SLANG_UNIT_TEST(callsReportFailedInference, NoRenderApi)
         "func pair<T>(a: T, b: T) -> T { return a; } "
         "func f(x: Float) { let y = pair(x, nope); }",
         "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g<T>(a: T, b: Int) -> T { return a; } func h(a: Int) {} func h(a: Float) {} "
+        "func f() { let x: Bool = g(1, nope); h(g(1, nope)); }",
+        "30015 30015");
+
+    // An argument that waits for a type does not wait at a parameter that takes a
+    // place: it has its default type there, so the function has its generic arguments,
+    // and the call reports that the argument is no place.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g<T>(a: inout T) {} func f() { g(1); }",
+        "30047");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { 1 += 2; }", "30047");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { 1++; }", "30047");
 }
 
 // The test `callsInferArgumentsOfValueParameters` checks that a call infers the
@@ -5879,6 +6045,33 @@ SLANG_UNIT_TEST(extensionsStateConformances, NoRenderApi)
         "func f(a: Box<G<Int>>) { g(a); let y = 1; g(a); } func h(a: Box<G<Int>>) { g(a); }",
         "31441");
 
+    // The report stands when the chain is first met where a call judges its candidates:
+    // a judgment that an error blocks keeps its report, and a report that a call
+    // discards with the universe of a candidate leaves no record, so a later request
+    // reports the chain.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} interface H { associatedtype A; } struct Z : I {} struct Box<T> {} "
+        "extension<T : H> Box<T> : I where T.A : I {} "
+        "struct G<X> : H { typealias A = Box<G<G<X>>>; } "
+        "extension Int : H { typealias A = Z; } "
+        "extension Float : H { typealias A = Box<G<Int>>; } "
+        "func g<T : H>(a: T) -> T where T.A : I { return a; } "
+        "func h(a: Int) {} func h(a: Float) {} "
+        "func f() { h(g(1)); let y = g(1.5); }",
+        "31441");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} interface H { associatedtype A; } struct Z : I {} struct Box<T> {} "
+        "extension<T : H> Box<T> : I where T.A : I {} "
+        "struct G<X> : H { typealias A = Box<G<G<X>>>; } "
+        "extension Int : H { typealias A = Z; } "
+        "extension Float : H { typealias A = Box<G<Int>>; } "
+        "func g<T : H>(a: T) -> T where T.A : I { return a; } "
+        "func f() { let y: Float = g(1); }",
+        "31441");
+
     // Several extensions can state one conformance, with constraints that lead from
     // each of several types to every other one. Where none of the extensions applies,
     // the checker finds the answer of each extension application once, and keeps it
@@ -6965,7 +7158,16 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
     thisExpr.classifier = typeOfThis;
     SLANG_CHECK(!verifyBodyNode(&thisExpr, problem));
     thisExpr.isPlace = true;
+
+    // Every place allows reading, and only a place allows an access.
+    //
+    SLANG_CHECK(!verifyBodyNode(&thisExpr, problem));
+    thisExpr.accesses = Access::Read;
     SLANG_CHECK(verifyBodyNode(&thisExpr, problem));
+    errorExpr.accesses = Access::Read;
+    SLANG_CHECK(!verifyBodyNode(&errorExpr, problem));
+    errorExpr.accesses = 0;
+    SLANG_CHECK(verifyBodyNode(&errorExpr, problem));
 
     // A `Read` has the type of the place that it reads.
     //

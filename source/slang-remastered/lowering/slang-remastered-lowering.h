@@ -136,8 +136,9 @@ void lowerModule(
 /// stands for.
 ///
 /// `Int` and `Int32` stand for one base type, the signed integers of 32 bits, and
-/// `UInt` and `UInt32` stand for the unsigned integers of 32 bits: the inherited
-/// compiler has no integer type whose width a target chooses.
+/// `UInt` and `UInt32` stand for the unsigned integers of 32 bits: the only integer
+/// types of the inherited compiler whose width a target chooses are those of the width
+/// of a pointer.
 ///
 Slang::BaseType getBaseTypeOfScalarCoreType(CoreType coreType);
 

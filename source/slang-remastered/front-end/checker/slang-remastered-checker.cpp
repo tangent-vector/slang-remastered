@@ -57,11 +57,39 @@ void DiagnosticBuffer::clear()
     m_entries.clear();
 }
 
+bool DiagnosticBuffer::holdsError() const
+{
+    for (const Entry& entry : m_entries)
+    {
+        if (entry.severity >= Severity::Error)
+            return true;
+    }
+    return false;
+}
+
+void UniverseContents::takeAllFrom(UniverseContents& other)
+{
+    diagnostics.takeAllFrom(other.diagnostics);
+    keysOfReportedCycles.addRange(other.keysOfReportedCycles);
+    other.keysOfReportedCycles.clear();
+    reportedReductionsWithoutResult.addRange(other.reportedReductionsWithoutResult);
+    other.reportedReductionsWithoutResult.clear();
+    reportedExtensionApplications.addRange(other.reportedExtensionApplications);
+    other.reportedExtensionApplications.clear();
+
+    // The report of too many extension applications holds once either universe holds
+    // it.
+    //
+    if (other.hasReportedTooManyExtensionApplications)
+        hasReportedTooManyExtensionApplications = true;
+    other.hasReportedTooManyExtensionApplications = false;
+}
+
 Universe::Universe(const CheckContext& context)
     : m_run(*context.run)
 {
-    m_contents.outer = m_run.currentUniverse;
-    m_run.currentUniverse = &m_contents;
+    m_contents.outer = m_run.contentsOfCurrentUniverse;
+    m_run.contentsOfCurrentUniverse = &m_contents;
 }
 
 Universe::~Universe()
@@ -70,16 +98,26 @@ Universe::~Universe()
         leave();
 }
 
+bool Universe::hasReportedError() const
+{
+    return m_contents.diagnostics.holdsError();
+}
+
 bool Universe::hasReported() const
 {
     return m_contents.diagnostics.getCount() != 0;
 }
 
+bool Universe::isCurrent() const
+{
+    return m_run.contentsOfCurrentUniverse == &m_contents;
+}
+
 void Universe::leave()
 {
     SLANG_ASSERT(!m_hasRunLeft);
-    SLANG_ASSERT(m_run.currentUniverse == &m_contents);
-    m_run.currentUniverse = m_contents.outer;
+    SLANG_ASSERT(m_run.contentsOfCurrentUniverse == &m_contents);
+    m_run.contentsOfCurrentUniverse = m_contents.outer;
     m_contents.outer = nullptr;
     m_hasRunLeft = true;
 }
@@ -87,26 +125,18 @@ void Universe::leave()
 void Universe::commit()
 {
     leave();
-    UniverseContents& outer = *m_run.currentUniverse;
-    outer.diagnostics.takeAllFrom(m_contents.diagnostics);
-    for (const AnalysisKey& key : m_contents.keysOfReportedCycles)
-        outer.keysOfReportedCycles.add(key);
-    m_contents.keysOfReportedCycles.clear();
+    m_run.contentsOfCurrentUniverse->takeAllFrom(m_contents);
 }
 
 UniverseContents Universe::leaveAndTakeContents()
 {
     leave();
-    return static_cast<UniverseContents&&>(m_contents);
+    return _Move(m_contents);
 }
 
 void commitContentsOfUniverse(const CheckContext& context, UniverseContents& contents)
 {
-    UniverseContents& current = *context.run->currentUniverse;
-    current.diagnostics.takeAllFrom(contents.diagnostics);
-    for (const AnalysisKey& key : contents.keysOfReportedCycles)
-        current.keysOfReportedCycles.add(key);
-    contents.keysOfReportedCycles.clear();
+    context.run->contentsOfCurrentUniverse->takeAllFrom(contents);
 }
 
 /// Has `run` reported that the fact with the key `key` depends on itself, in its
@@ -114,7 +144,7 @@ void commitContentsOfUniverse(const CheckContext& context, UniverseContents& con
 ///
 static bool hasRunReportedCycle(const AnalysisRun& run, const AnalysisKey& key)
 {
-    for (const UniverseContents* universe = run.currentUniverse; universe;
+    for (const UniverseContents* universe = run.contentsOfCurrentUniverse; universe;
          universe = universe->outer)
     {
         if (universe->keysOfReportedCycles.contains(key))
@@ -187,9 +217,27 @@ AnalysisResult Checker::requireFact(AnalysisRun* requester, const AnalysisKey& k
     tables.beginEntry(key);
     const AnalysisResult result = runAnalysis(run);
     tables.completeEntry(key, result);
-    SLANG_ASSERT(run.currentUniverse == &run.outermostUniverse);
-    run.outermostUniverse.diagnostics.flushTo(m_sink);
+    SLANG_ASSERT(run.contentsOfCurrentUniverse == &run.contentsOfOutermostUniverse);
+
+    // What the outermost universe of the run holds stands from here on: the sink takes
+    // its diagnostics, and the checker takes the records of them, for the runs that
+    // follow.
+    //
+    run.contentsOfOutermostUniverse.diagnostics.flushTo(m_sink);
+    keepRecordsOfReportsOfEndedRun(run.contentsOfOutermostUniverse);
     return result;
+}
+
+void Checker::keepRecordsOfReportsOfEndedRun(UniverseContents& contentsOfOutermostUniverse)
+{
+    m_reductionsWithoutResult.addRange(contentsOfOutermostUniverse.reportedReductionsWithoutResult);
+    m_reportedExtensionApplications.addRange(
+        contentsOfOutermostUniverse.reportedExtensionApplications);
+
+    // The report of too many extension applications stands once any run has made it.
+    //
+    if (contentsOfOutermostUniverse.hasReportedTooManyExtensionApplications)
+        m_hasReportedTooManyExtensionApplications = true;
 }
 
 AnalysisResult Checker::runAnalysis(AnalysisRun& run)
@@ -236,7 +284,7 @@ void Checker::reportCycle(AnalysisRun* requester, const AnalysisKey& key)
     SLANG_ASSERT(requester);
     if (hasRunReportedCycle(*requester, key))
         return;
-    requester->currentUniverse->keysOfReportedCycles.add(key);
+    requester->contentsOfCurrentUniverse->keysOfReportedCycles.add(key);
 
     // The run of the fact is `requester` or one of the runs that lead to it: an
     // analysis runs only inside the call of `requireFact` that began it, and that call
@@ -265,7 +313,7 @@ void Checker::reportCycle(AnalysisRun* requester, const AnalysisKey& key)
     const Index runCount = runsOfCycle.getCount();
     if (runCount == 1)
     {
-        requester->currentUniverse->diagnostics.add(diagnostic);
+        requester->contentsOfCurrentUniverse->diagnostics.add(diagnostic);
         return;
     }
 
@@ -287,7 +335,7 @@ void Checker::reportCycle(AnalysisRun* requester, const AnalysisKey& key)
             .neededFact = neededFact.produceString(),
             .dependent = getRangeToReport(dependentKey.binding)});
     }
-    requester->currentUniverse->diagnostics.add(diagnostic);
+    requester->contentsOfCurrentUniverse->diagnostics.add(diagnostic);
 }
 
 void appendDescriptionOfDeclaration(StringBuilder& builder, const DeclBinding* binding)

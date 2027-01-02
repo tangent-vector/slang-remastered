@@ -4960,6 +4960,13 @@ err(
     span { loc = "expr", message = "expected an interface, got ~whatWeGot" }
 )
 
+err(
+    "integer-literal-fits-no-type",
+    31446,
+    "integer literal too large for every type that it can have",
+    span { loc = "location", message = "integer literal '~literal' is too large for every type that it can have" }
+)
+
 --
 -- 39999: waiting to be placed in the right range
 --

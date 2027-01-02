@@ -61,9 +61,9 @@
 //
 // One mistake in the source text gives one diagnostic. A function of this file that
 // returns a checked term or the value of a term reports a mistake that it finds itself,
-// and returns an `ErrorExpr` or the error value for it. It reports nothing about a
+// and returns an error term or the error value for it. It reports nothing about a
 // mistake that a diagnostic has already reported: a term whose part has an error, a
-// checked term that is an `ErrorExpr`, or an expected classifier with an error.
+// checked term that is an error term, or an expected classifier with an error.
 // `evaluateExpr` and `judgeGenericArgument` say in their results that such an error
 // blocks them, and their callers then report nothing either.
 //
@@ -488,7 +488,8 @@ void appendDescriptionOfValue(StringBuilder& builder, const Value* value)
 // classifier to the expected one, and applies it. A term of any other kind waits for a
 // classifier, and its rule says what an expected classifier decides about it. Where the
 // expected classifier decides nothing, the rule settles the term and coerces the
-// result.
+// result. A name of functions is the exception: only a call can finish it, so its rule
+// reports it.
 //
 
 BodyNode* Checker::checkTerm(
@@ -504,14 +505,18 @@ BodyNode* Checker::checkTermOfAnyClassifier(const CheckContext& context, const C
     const PreparedTerm prepared = prepareTerm(context, term);
     switch (prepared.kind)
     {
-    // The position expects a type or an interface, and no proper value, so a tuple
-    // there is the tuple type of its elements. Only a call chooses among the functions
-    // that a name finds, so a name of functions there is no checked term: the position
-    // expects no one classifier, so no report can name the one that the term lacks, and
-    // we report the term as one that is no type. The check against the kind of proper
-    // types does both.
+    // The language expects a type or an interface of the term, and no proper value, so
+    // a tuple is the tuple type of its elements, which the check against the kind of
+    // proper types makes.
     //
     case PreparedTerm::Kind::Tuple:
+        return checkPreparedTerm(context, prepared, m_values.getKindOfProperTypes());
+
+    // Only a call chooses among the functions that a name finds, so a name of functions
+    // is no checked term. The language expects no one classifier of the term, so no
+    // report can name a classifier that the term lacks, and we report the term as one
+    // that is no type, which the check against the kind of proper types does.
+    //
     case PreparedTerm::Kind::OverloadSet:
         return checkPreparedTerm(context, prepared, m_values.getKindOfProperTypes());
 
@@ -519,8 +524,7 @@ BodyNode* Checker::checkTermOfAnyClassifier(const CheckContext& context, const C
         break;
     }
 
-    // Any other term is what it is where nothing is expected of it, and a place that is
-    // used as a value is read.
+    // We settle any other term, and read it when it is a place.
     //
     return readIfPlace(settleTerm(context, prepared));
 }
@@ -537,12 +541,12 @@ BodyNode* Checker::settleTerm(const CheckContext& context, const PreparedTerm& p
     // A literal is the constant of its default type.
     //
     case PreparedTerm::Kind::Literal:
-        return createExprOfLiteral(prepared, prepared.defaultType);
+        return createExprOfLiteral(context, prepared, prepared.defaultType);
 
     // A tuple of which nothing is expected is a value whose elements are proper values.
     //
     case PreparedTerm::Kind::Tuple:
-        return settleTupleAsValue(context, prepared);
+        return settleTupleAsProperValue(context, prepared);
 
     // The default types of its arguments choose the callee of a pending call.
     //
@@ -692,10 +696,6 @@ BodyNode* Checker::coerceCheckedTerm(
 // ### The Rules of the Kinds That Wait for a Classifier
 //
 
-/// Check `literal`, a term of the kind `Literal`, against `expectedClassifier`.
-///
-/// Returns the checked term of the literal, as `checkPreparedTerm` does.
-///
 BodyNode* Checker::checkLiteral(
     const CheckContext& context,
     const PreparedTerm& literal,
@@ -706,7 +706,7 @@ BodyNode* Checker::checkLiteral(
     // A literal is the constant of the expected type when it can have that type.
     //
     if (canLiteralHaveType(literal, expectedClassifier))
-        return createExprOfLiteral(literal, expectedClassifier);
+        return createExprOfLiteral(context, literal, expectedClassifier);
 
     // Any other classifier decides nothing about the literal, which is then the
     // constant of its default type, and the subsumption rule says whether that constant
@@ -734,14 +734,6 @@ ValueRef<TupleType> findTupleTypeThatGivesTupleItsElementTypes(
     return tupleType;
 }
 
-/// Check `tuple`, a term of the kind `Tuple`, as the tuple type of its elements: a
-/// proper type is expected of each element, and the term denotes the tuple type of
-/// those types.
-///
-/// Returns the checked term, whose classifier is the kind of proper types. Returns an
-/// error term when an element denotes no proper type, which the check of that element
-/// has reported.
-///
 BodyNode* Checker::checkTupleAsTupleType(const CheckContext& context, const PreparedTerm& tuple)
 {
     // We check each element before we look at the result of any, so that each element
@@ -770,10 +762,6 @@ BodyNode* Checker::checkTupleAsTupleType(const CheckContext& context, const Prep
             makeConstArrayView(elementTypes.getBuffer(), elementTypes.getCount())));
 }
 
-/// Check `tuple`, a term of the kind `Tuple`, against `expectedClassifier`.
-///
-/// Returns the checked term of the tuple, as `checkPreparedTerm` does.
-///
 BodyNode* Checker::checkTuple(
     const CheckContext& context,
     const PreparedTerm& tuple,
@@ -791,8 +779,8 @@ BodyNode* Checker::checkTuple(
         return checkTupleAgainstTupleType(context, tuple, tupleType);
     }
 
-    // The kind of proper types is expected where a type stands, and no proper value
-    // does, so the tuple is the tuple type of its elements there.
+    // The kind of proper types is expected only where a type stands, so the tuple there
+    // is the tuple type of its elements.
     //
     if (expectedClassifier == m_values.getKindOfProperTypes())
         return checkTupleAsTupleType(context, tuple);
@@ -821,12 +809,6 @@ BodyNode* Checker::checkTuple(
     return coerceCheckedTerm(context, settleTerm(context, tuple), expectedClassifier);
 }
 
-/// Check `overloadSet`, a term of the kind `OverloadSet`, against `expectedClassifier`.
-///
-/// Only a call chooses among the functions that a name finds, so a name of functions
-/// that is no callee checks against no classifier. The function reports the term,
-/// unless a diagnostic has reported the expected classifier, and returns an error term.
-///
 BodyNode* Checker::checkOverloadSet(
     const CheckContext& context,
     const PreparedTerm& overloadSet,
@@ -869,12 +851,12 @@ BodyNode* Checker::tryCheckPreparedTerm(
     const Value* expectedClassifier,
     UniverseContents& outReports)
 {
-    // We check in a universe of its own. A check that reports has not given a term that
-    // the caller can use, and the caller gets what it has reported.
+    // We run the check in a new universe. A check that reports an error has not given a
+    // term that the caller can use, and the caller gets what it has reported.
     //
     Universe universe(context);
     BodyNode* checkedTerm = checkPreparedTerm(context, prepared, expectedClassifier);
-    if (universe.hasReported())
+    if (universe.hasReportedError())
     {
         outReports = universe.leaveAndTakeContents();
         return nullptr;
@@ -1146,10 +1128,11 @@ const Value* Checker::getClassifierOfValue(const CheckContext& context, const Va
     if (const Value* storedClassifier = getStoredClassifier(value))
         return storedClassifier;
 
-    // A universe and the classifier of a generic declaration are the values other than
-    // paths whose classifier we derive: the universe of the level of such a value
-    // classifies it, as `Universe(n + 1)` classifies `Universe(n)`, which is a value of
-    // the level `n + 1`. A `FuncTypeParam` stores no classifier either, and has none.
+    // A universe of values and the classifier of a generic declaration are the values
+    // other than paths whose classifier we derive. The classifier of such a value is
+    // the universe that holds the values of its level: `Universe(n + 1)` classifies
+    // `Universe(n)`, which is a value of the level `n + 1`. A `FuncTypeParam` stores no
+    // classifier either, and has none.
     //
     if (!Path::contains(value))
     {
@@ -1171,8 +1154,8 @@ const Value* Checker::getClassifierOfValue(const CheckContext& context, const Va
     // A path to a generic declaration that states no generic arguments has a classifier
     // of its own, which classifies that path alone.
     //
-    if (GenericDeclContent::contains(value))
-        return m_values.getGenericClassifier(value);
+    if (const DeclRef<GenericDeclContent> generic = as<GenericDeclContent>(value))
+        return m_values.getGenericClassifier(generic);
 
     // The path to any other declaration that a term can denote, such as a function, a
     // variable or an enum case, has the type of the declaration as its classifier,
@@ -1316,7 +1299,7 @@ void Checker::prepareGenericArguments(
         SLANG_ASSERT(positional);
         PreparedGenericArgument argument;
         argument.term = prepareTerm(context, positional->value);
-        outArguments.add(static_cast<PreparedGenericArgument&&>(argument));
+        outArguments.add(_Move(argument));
     }
 }
 
@@ -1369,7 +1352,7 @@ BodyNode* Checker::tryCheckGenericArgument(
     check.classifier = classifier;
     check.checkedTerm = tryCheckPreparedTerm(context, ioArgument.term, classifier, check.reports);
     BodyNode* checkedTerm = check.checkedTerm;
-    ioArgument.checks.add(static_cast<PreparedGenericArgument::CheckAgainstClassifier&&>(check));
+    ioArgument.checks.add(_Move(check));
     return checkedTerm;
 }
 
@@ -1687,22 +1670,23 @@ EvaluationOfExpr Checker::evaluateCallExpr(
     //
     const Value* callee = expr->children[0]->value;
     const DeclBinding* function = getBindingOfPath(callee);
+    const char* const unsupportedCall =
+        "the evaluation of a call of a function other than an arithmetic operator of the "
+        "type `Int`";
     KnownOperation operation = KnownOperation::None;
     if (isDeclarationOfCoreModule(function))
         operation = findKnownOperationOfFunction(function);
+    if (operation == KnownOperation::None)
+        return getEvaluationOfUnsupportedExpr(expr, unsupportedCall);
 
     // A function with a known operation is generic in the type of its operands and of
-    // its result, and we evaluate a call of it only at the type `Int`.
+    // its result, and we evaluate a call of it only at the type `Int`: the evaluator
+    // computes with the integers of that type alone. The evaluation gives a call at
+    // another type, which the label of a `case` can hold when its subject has another
+    // integer type, as not supported.
     //
     if (expr->classifier != getCoreType(CoreType::Int))
-        operation = KnownOperation::None;
-    if (operation == KnownOperation::None)
-    {
-        return getEvaluationOfUnsupportedExpr(
-            expr,
-            "the evaluation of a call of a function other than an arithmetic "
-            "operator of the type `Int`");
-    }
+        return getEvaluationOfUnsupportedExpr(expr, unsupportedCall);
 
     List<const Value*> arguments;
     for (Index i = 1; i < expr->children.getCount(); i++)
@@ -1816,7 +1800,8 @@ bool Checker::isExprKnownAtRate(const CheckContext& context, const BodyNode* exp
 
 /// Commit what the check of `ioArgument`, a prepared generic argument, against
 /// `classifier` has reported. `ioArgument` must hold the result of such a check, and
-/// the check must have reported something that no call has committed yet.
+/// the check must have reported something that no call of this function has committed
+/// yet.
 ///
 static void commitReportsOfCheckOfGenericArgument(
     const CheckContext& context,
@@ -2041,10 +2026,10 @@ const Value* Checker::getArrayTypeAtPreparedArguments(
     List<PreparedGenericArgument> arguments;
     PreparedGenericArgument argumentOfElementType;
     argumentOfElementType.term = elementType;
-    arguments.add(static_cast<PreparedGenericArgument&&>(argumentOfElementType));
+    arguments.add(_Move(argumentOfElementType));
     PreparedGenericArgument argumentOfElementCount;
     argumentOfElementCount.term = elementCount;
-    arguments.add(static_cast<PreparedGenericArgument&&>(argumentOfElementCount));
+    arguments.add(_Move(argumentOfElementCount));
     return specializeGenericAtPreparedArguments(context, getArrayStruct(), arguments, range);
 }
 
@@ -2089,9 +2074,14 @@ bool Checker::isTypeOfCoreType(const Value* type, CoreType coreType)
 
 bool Checker::tryGetScalarCoreTypeOfType(const Value* type, CoreType& outCoreType)
 {
+    // A type that is no core type, such as a struct of the program, is no scalar type.
+    //
     CoreType coreType = CoreType::Count;
     if (!tryGetCoreTypeOfType(getBindingOfCoreModule(), type, coreType))
         return false;
+
+    // Some core types are not scalar, as `Array` is not.
+    //
     if (!isScalarCoreType(coreType))
         return false;
     outCoreType = coreType;
@@ -2100,10 +2090,12 @@ bool Checker::tryGetScalarCoreTypeOfType(const Value* type, CoreType& outCoreTyp
 
 bool Checker::isIntegerType(const Value* type)
 {
+    // Every integer type is a scalar core type.
+    //
     CoreType coreType = CoreType::Count;
     if (!tryGetScalarCoreTypeOfType(type, coreType))
         return false;
-    return isSortOfIntegers(getSortOfScalarCoreType(coreType));
+    return isIntegerSort(getSortOfScalarCoreType(coreType));
 }
 
 bool Checker::isArrayType(const Value* type)

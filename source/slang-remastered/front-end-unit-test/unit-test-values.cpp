@@ -462,9 +462,13 @@ SLANG_UNIT_TEST(valueTableSpecializesGenerics, NoRenderApi)
     SLANG_CHECK(getBaseOfPath(boxOfS) == boxRef);
     SLANG_CHECK(getArgumentsOfSpecializedValue(boxOfS).getCount() == 1);
 
+    SLANG_CHECK(getArgumentsOfSpecializedValue(boxOfS)[0] == refToS);
+    SLANG_CHECK(getContentOfPath(boxRef)->contentClass == DeclContentClass::Generic);
+    SLANG_CHECK(getContentOfPath(boxOfS)->contentClass == DeclContentClass::Struct);
+
     // The classifier of a path to a generic declaration classifies that path alone, and
     // lies one level above it: the classifier of a generic struct is a kind, and the
-    // classifier of a generic function is a type. It is no proper type.
+    // classifier of a generic function is a type. Neither is a proper type.
     //
     const Value* classifierOfBox = values.getGenericClassifier(boxRef);
     SLANG_CHECK_VALUE(classifierOfBox, "GenericClassifier(Box)");
@@ -478,9 +482,6 @@ SLANG_UNIT_TEST(valueTableSpecializesGenerics, NoRenderApi)
     SLANG_CHECK(classifierOfFunc->level == 1);
     SLANG_CHECK(classifierOfFunc != classifierOfBox);
     SLANG_CHECK(!ProperType::contains(classifierOfFunc));
-    SLANG_CHECK(getArgumentsOfSpecializedValue(boxOfS)[0] == refToS);
-    SLANG_CHECK(getContentOfPath(boxRef)->contentClass == DeclContentClass::Generic);
-    SLANG_CHECK(getContentOfPath(boxOfS)->contentClass == DeclContentClass::Struct);
 
     // A member of a specialized struct is reached through the specialized struct, and
     // a generic member takes arguments of its own.

@@ -75,7 +75,7 @@ bool isSameOrContainedClass(BodyNodeClass nodeClass, BodyNodeClass outerClass);
 ///
 using AccessSet = uint8_t;
 
-/// The scope of the enumerators that name one access to a place.
+/// The scope of the enumerators that name the accesses to a place, and sets of them.
 ///
 struct Access
 {
@@ -93,9 +93,8 @@ struct Access
         /// The value that the place holds can be changed where it is, as an `inout`
         /// parameter and a `ref` parameter change their argument.
         ///
-        /// Every place that allows `Write` allows `Modify` today. The two differ for a
-        /// property that has a `set` accessor and no `ref` accessor, which the checker
-        /// does not handle yet.
+        /// A place can allow `Write` and not `Modify`: a property that has a `set`
+        /// accessor and no `ref` accessor is such a place.
         ///
         Modify = 1 << 2,
 
@@ -125,8 +124,9 @@ struct BodyNode
     /// the value that the expression denotes, or of the value that the place that it
     /// denotes holds. It is a proper type, or the error value, for every expression of
     /// a body. The checker also makes a `ValueExpr` for a term that denotes a type, an
-    /// interface or a module, and the classifier of such an expression is the kind of
-    /// that type or interface, or the type of modules.
+    /// interface, a module or a generic declaration, and the classifier of such an
+    /// expression is no proper type: it is the kind of that type or interface, the type
+    /// of modules, or the classifier of that generic declaration.
     ///
     /// For a `LocalLet` or a `LocalVar`, the type of the local variable, which
     /// classifies the value that the variable holds. For a `CatchClause`, the type of

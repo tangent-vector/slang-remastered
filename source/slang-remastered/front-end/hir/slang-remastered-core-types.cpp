@@ -6,6 +6,9 @@
 // the name of the declaration. The names are those of the text of the core module,
 // which `checker/slang-remastered-core-module.cpp` holds.
 //
+// The file also holds what the compiler knows about each core type from its enumerator
+// alone, in `getInfoOfCoreType`. A new core type gets its case there.
+//
 
 namespace SlangRemastered
 {
@@ -29,14 +32,14 @@ struct InfoOfCoreType
     ///
     ScalarSort sort = ScalarSort::TruthValue;
 
-    /// The number of bits that a value of a scalar core type of numbers has on every
-    /// target. The field means nothing for `Bool` and for a generic core type.
+    /// The least number of bits that a value of a scalar core type of numbers has on
+    /// any target. The field means nothing for `Bool` and for a generic core type.
     ///
     Index leastBitCount = 0;
 };
 
 /// Make the information about the scalar core type with the name `name` and the sort
-/// `sort`, whose values have `leastBitCount` bits on every target.
+/// `sort`, whose values have `leastBitCount` bits at least on every target.
 ///
 InfoOfCoreType makeInfoOfScalarCoreType(const char* name, ScalarSort sort, Index leastBitCount)
 {
@@ -134,7 +137,7 @@ ScalarSort getSortOfScalarCoreType(CoreType coreType)
     return info.sort;
 }
 
-bool isSortOfIntegers(ScalarSort sort)
+bool isIntegerSort(ScalarSort sort)
 {
     switch (sort)
     {
@@ -157,7 +160,7 @@ Index getLeastBitCountOfScalarCoreType(CoreType coreType)
 uint64_t getLargestIntegerOfScalarCoreType(CoreType coreType)
 {
     const ScalarSort sort = getSortOfScalarCoreType(coreType);
-    SLANG_ASSERT(isSortOfIntegers(sort));
+    SLANG_ASSERT(isIntegerSort(sort));
 
     // One bit of a signed integer states its sign, and the others state its magnitude.
     //

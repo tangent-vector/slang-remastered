@@ -305,9 +305,9 @@ bool doesFunctionStateMutating(const DeclBinding* function)
     return doesDeclarationStateAttributeWithName(function, "mutating");
 }
 
-bool doesInterfaceStateSealed(const DeclBinding* interfaceDeclaration)
+bool doesInterfaceStateSealed(const DeclBinding* interfaceBinding)
 {
-    return doesDeclarationStateAttributeWithName(interfaceDeclaration, "sealed");
+    return doesDeclarationStateAttributeWithName(interfaceBinding, "sealed");
 }
 
 const DeclBinding* getBindingOfModuleOfDeclaration(const DeclBinding* binding)

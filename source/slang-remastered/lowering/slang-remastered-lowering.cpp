@@ -559,13 +559,22 @@ private:
         if (IRInst** found = m_instsOfDeclarations.tryGetValue(binding))
             return *found;
 
-        // A scalar core type is one of the basic types of the IR. A generic core type
-        // does not arrive here: it is a type only at generic arguments, and `lowerType`
-        // lowers such a type before it asks for the instruction of a declaration.
+        // An interface becomes an interface type, whichever module declares it: a
+        // module names an interface of the core module as the constraint of a generic
+        // parameter, and lowering creates the interface type in the module that names
+        // it. Any other type declaration of the core module that arrives here is a
+        // scalar core type, which is one of the basic types of the IR. A generic core
+        // type does not arrive here: it is a type only at generic arguments, and
+        // `lowerType` lowers such a type before it asks for the instruction of a
+        // declaration.
         //
         const DeclContentClass contentClass = getLeafContent(binding)->contentClass;
         IRInst* type = nullptr;
-        if (isMemberOfCoreModule(binding))
+        if (contentClass == DeclContentClass::Interface)
+        {
+            return createInterface(binding);
+        }
+        else if (isMemberOfCoreModule(binding))
         {
             type = getTypeOfScalarCoreType(getCoreTypeOfDeclaration(binding));
         }
@@ -576,10 +585,6 @@ private:
         else if (contentClass == DeclContentClass::Enum)
         {
             return createEnum(binding);
-        }
-        else if (contentClass == DeclContentClass::Interface)
-        {
-            return createInterface(binding);
         }
         else
         {

@@ -43,6 +43,10 @@ public:
 
     /// Take the diagnostics of `other`, which holds none afterward.
     ///
+    /// A buffer owns its diagnostics and cannot be copied, so the two move operations
+    /// are how what a universe holds passes by value to the code that keeps it, as a
+    /// judgment of a candidate keeps the reports of its check.
+    ///
     DiagnosticBuffer(DiagnosticBuffer&& other);
 
     /// Drop the diagnostics that the buffer holds, and take those of `other`, which
@@ -64,6 +68,7 @@ public:
         //
         Entry entry;
         entry.diagnostic = new D(diagnostic);
+        entry.severity = D::getInfo()->severity;
         entry.report = [](const void* held, DiagnosticSink* sink)
         { sink->diagnose(*static_cast<const D*>(held)); };
         entry.destroy = [](void* held) { delete static_cast<D*>(held); };
@@ -79,6 +84,11 @@ public:
     ///
     Index getCount() const { return m_entries.getCount(); }
 
+    /// Does the buffer hold a diagnostic whose definition gives it the severity of an
+    /// error, or a higher one?
+    ///
+    bool holdsError() const;
+
     /// Move each diagnostic of `other` to the end of this buffer, in the order in which
     /// `other` received them. `other` holds none afterward.
     ///
@@ -92,6 +102,10 @@ private:
         /// The diagnostic struct, which the buffer owns.
         ///
         void* diagnostic = nullptr;
+
+        /// The severity that the definition of the diagnostic gives it.
+        ///
+        Severity severity = Severity::Error;
 
         /// Report the diagnostic struct `held` to `sink`.
         ///
@@ -109,20 +123,105 @@ private:
     List<Entry> m_entries;
 };
 
+/// A *reduction* computes what a requirement of an interface is through a conformance
+/// of a nominal type, at the generic arguments of a path to a stated conformance of the
+/// nominal type.
+///
+struct Reduction
+{
+    /// The witness of the conformance: that path, or an implied witness with that path
+    /// as its root.
+    ///
+    const Value* witnessOfConformance = nullptr;
+
+    /// The binding of the requirement.
+    ///
+    const DeclBinding* requirement = nullptr;
+
+    bool operator==(const Reduction& other) const
+    {
+        return witnessOfConformance == other.witnessOfConformance &&
+               requirement == other.requirement;
+    }
+};
+
+/// An *extension application* is the computation that decides whether a generic
+/// extension applies to a type, for code that looks up its names from one scope:
+/// whether the extension extends the type at some generic arguments for its declared
+/// parameters, and each constraint of the extension holds for those arguments. Its
+/// *answer* is what the checker finds for it: that the extension applies, that it does
+/// not, or that an error which a diagnostic has reported keeps the checker from
+/// telling. An answer of the last kind is *blocked by an error*.
+///
+/// An `ExtensionApplication` holds what identifies one such computation.
+///
+struct ExtensionApplication
+{
+    /// The binding of the generic extension.
+    ///
+    const DeclBinding* extension = nullptr;
+
+    /// The type about which the application decides whether the extension applies to
+    /// it, which is a nominal type.
+    ///
+    const Value* type = nullptr;
+
+    /// The scope from which the code that asks looks up its names. The answer can
+    /// depend on it, because a constraint of the extension can hold by a `where` clause
+    /// of a declaration around that code.
+    ///
+    const Scope* scope = nullptr;
+
+    bool operator==(const ExtensionApplication& other) const
+    {
+        return extension == other.extension && type == other.type && scope == other.scope;
+    }
+};
+
 /// What a universe of a run holds: what the run has produced in the universe beside the
 /// results of its checking. `Universe` describes universes.
 ///
+/// A universe holds the diagnostics that the run has reported in it, and a *record* of
+/// each of those diagnostics that the checker reports once for many requests. Such a
+/// record keeps a later request from a second report, and tells it that an error keeps
+/// the checker from answering. A record therefore stands exactly as long as its
+/// diagnostic does, which is why the universe of the diagnostic holds it.
+///
+/// The contents of the universes that a run is in also form a chain, from the current
+/// universe outward, through `outer`.
+///
 struct UniverseContents
 {
+    /// Move everything that `other` holds to the end of what these contents hold, in
+    /// the order in which `other` received it. `other` holds nothing afterward.
+    ///
+    void takeAllFrom(UniverseContents& other);
+
     /// The diagnostics that the run has reported in the universe.
     ///
     DiagnosticBuffer diagnostics;
 
     /// The key of each fact that the run has asked for in the universe while the
-    /// analysis of the fact was running, which is a cycle that the run has reported
-    /// there.
+    /// analysis of the fact was running. Such a request closes a cycle, which the run
+    /// has reported in the universe.
     ///
     List<AnalysisKey> keysOfReportedCycles;
+
+    /// The reductions that the run has reported in the universe as reductions without a
+    /// result.
+    ///
+    List<Reduction> reportedReductionsWithoutResult;
+
+    /// The extension applications that the run has reported in the universe as ones
+    /// that the checker cannot decide.
+    ///
+    List<ExtensionApplication> reportedExtensionApplications;
+
+    /// Has the run reported in the universe that more than
+    /// `kMaxCountOfExtensionApplicationsOfOutermostOne` extension applications began
+    /// while one was in progress?
+    ///
+    bool hasReportedTooManyExtensionApplications = false;
 
     /// The contents of the universe around this one. Null for the outermost universe of
     /// a run, and for the contents of a universe that its run has left.
@@ -130,10 +229,27 @@ struct UniverseContents
     UniverseContents* outer = nullptr;
 };
 
+/// The checked term that a check of a pending call gave without a report.
+///
+struct KeptCheckOfPendingCall
+{
+    /// The classifier that the check expected of the call, or null for the call as
+    /// `Checker::settleTerm` settles it.
+    ///
+    const Value* expectedClassifier = nullptr;
+
+    BodyNode* checkedTerm = nullptr;
+};
+
 /// One run of an analysis: the computation of one fact.
 ///
 struct AnalysisRun
 {
+    //
+    // A run is not copied, because `contentsOfCurrentUniverse` can point to
+    // `contentsOfOutermostUniverse`, a member of the run itself.
+    //
+
     AnalysisRun() = default;
     AnalysisRun(const AnalysisRun&) = delete;
     AnalysisRun& operator=(const AnalysisRun&) = delete;
@@ -150,12 +266,25 @@ struct AnalysisRun
     /// The contents of the outermost universe of the run, whose diagnostics the run
     /// passes to the sink of the checker when it ends.
     ///
-    UniverseContents outermostUniverse;
+    UniverseContents contentsOfOutermostUniverse;
 
     /// The contents of the current universe of the run: the universe in which the run
     /// reports now.
     ///
-    UniverseContents* currentUniverse = &outermostUniverse;
+    UniverseContents* contentsOfCurrentUniverse = &contentsOfOutermostUniverse;
+
+    /// The kept checks of each pending call that the run has made, at the index of the
+    /// call, which `PreparedTerm::indexOfPendingCall` holds.
+    ///
+    /// The checker asks for the same check of a pending call many times: the inference
+    /// of generic arguments asks which type an argument can have, the judgment of a
+    /// candidate passes the argument, and the call that is built passes it again. Where
+    /// an argument of a pending call is a pending call itself, each of those checks
+    /// would check the inner call anew, and the work would multiply with each level of
+    /// nesting, as in a sum of many literals. A check that reports nothing gives the
+    /// same checked term each time, so the run keeps that term.
+    ///
+    List<List<KeptCheckOfPendingCall>> keptChecksOfPendingCalls;
 };
 
 /// What the checker knows about one local variable of the body that it is checking.
@@ -401,9 +530,9 @@ struct ApplicableCandidate
     /// Does `callee` hold a generic argument that only the default types of the
     /// arguments of the call decide, as the callee of `f<T>(a: T)` does for the
     /// argument `1`? The type that is expected of the call can give such a candidate
-    /// another callee, which `Checker::getCalleeOfCandidateAtExpectedClassifier` finds.
+    /// another callee.
     ///
-    bool doDefaultsDecideGenericArgument = false;
+    bool hasGenericArgumentFromDefaultTypes = false;
 };
 
 /// A prepared term: what the checker makes of a term before it knows which classifier,
@@ -417,9 +546,9 @@ struct PreparedTerm
     enum class Kind : uint8_t
     {
         /// Preparing the term has settled it: `expr` is its checked term, which says
-        /// everything about the term. An error term, a proper value, a place, and a
-        /// term that denotes a type, an interface, a module or a generic declaration
-        /// are each of this kind.
+        /// everything about the term. A proper value, which an error term is and which
+        /// can denote a place, and a term that denotes a type, an interface, a module
+        /// or a generic declaration are each of this kind.
         ///
         Checked,
 
@@ -430,16 +559,17 @@ struct PreparedTerm
         OverloadSet,
 
         /// The term is a numeric literal whose type depends on the type that is
-        /// expected of it, and no literal with a suffix that states its type. `value`
-        /// is the constant that the literal is when no type is expected, and
-        /// `defaultType` is the type of that constant.
+        /// expected of it, and no literal with a suffix that states its type.
+        /// `defaultType` is the type that the literal has when no type is expected of
+        /// it, and `value` holds the number that the literal states, as a constant of
+        /// that type.
         ///
         Literal,
 
         /// The term is a tuple of the terms of `elements`, each of which is prepared
-        /// and not finished. What the tuple denotes depends on what is expected of
-        /// it: a value whose elements are values, or, where a type is expected, the
-        /// tuple type whose element types the elements denote.
+        /// and not finished. What the tuple denotes depends on what is expected of it:
+        /// a proper value whose elements are proper values, or, where a type is
+        /// expected, the tuple type whose element types the elements denote.
         ///
         Tuple,
 
@@ -458,17 +588,22 @@ struct PreparedTerm
 
     Kind kind = Kind::Checked;
 
-    /// The term of the syntax tree for which the term stands. A term that stands for no
-    /// term of the source text, which only `Checker::judgeCandidateAtParameterTypesOf`
-    /// makes, has the term of the call whose argument it is.
+    /// The term of the syntax tree that this prepared term was made from. A prepared
+    /// term that stands for no term of the source text holds the syntax of the call
+    /// whose argument it is.
     ///
     const CSTTerm* syntax = nullptr;
 
-    /// The constant of the default type of a term of the kind `Literal`.
+    /// The number that a term of the kind `Literal` states, as a constant of the
+    /// default type of the term. The number of a floating-point literal need not be a
+    /// value of that type: `Checker::createExprOfLiteral` makes the constant that the
+    /// literal is at the type that it takes.
     ///
     const Value* value = nullptr;
 
-    /// The checked term of a term of the kind `Checked`.
+    /// The checked term of a term of the kind `Checked`, which is never null for a term
+    /// of that kind. A `PreparedTerm` that no function has filled in yet has the kind
+    /// and no checked term, and is no prepared term.
     ///
     BodyNode* expr = nullptr;
 
@@ -504,6 +639,12 @@ struct PreparedTerm
     ///
     List<PreparedTerm> elements;
 
+    /// For a term of the kind `PendingCall`, the index of the call among the pending
+    /// calls that its run has made, at which `AnalysisRun::keptChecksOfPendingCalls`
+    /// holds the kept checks of the call.
+    ///
+    Index indexOfPendingCall = -1;
+
     /// For a term of the kind `OverloadSet` or `PendingCall`, the instance on which a
     /// function of the term is called when the function takes one: the base of a member
     /// term, or `this` for a name alone in a body that has an instance. It gives no
@@ -538,7 +679,9 @@ inline bool isErrorTerm(const BodyNode* checkedTerm)
 /// A term that denotes a type, an interface, a module or a generic declaration is no
 /// proper value: its classifier is a kind, the type of modules, or the classifier of a
 /// generic declaration. An error term is a proper value, because the error value stands
-/// in for a proper type.
+/// in for a proper type. A term that denotes a place is a proper value as well: its
+/// classifier is the type of the value that the place holds, and the checker reads the
+/// place where the code uses that value.
 ///
 inline bool isProperValue(const BodyNode* checkedTerm)
 {
@@ -553,6 +696,7 @@ inline bool isErrorTerm(const PreparedTerm& prepared)
     //
     if (prepared.kind != PreparedTerm::Kind::Checked)
         return false;
+    SLANG_ASSERT(prepared.expr);
     return isErrorTerm(prepared.expr);
 }
 
@@ -564,6 +708,7 @@ inline bool isProperValue(const PreparedTerm& prepared)
     //
     if (prepared.kind != PreparedTerm::Kind::Checked)
         return false;
+    SLANG_ASSERT(prepared.expr);
     return isProperValue(prepared.expr);
 }
 
@@ -582,8 +727,10 @@ struct ImplicitConversion
         ///
         None,
 
-        /// One of the two classifiers has an error, which a diagnostic has reported, so
-        /// we cannot tell whether the code means a conversion.
+        /// The two classifiers differ, and one of them has an error, which a diagnostic
+        /// has reported, so we cannot tell whether the code means a conversion. Two
+        /// classifiers that are the same give `Identity` whether or not they have an
+        /// error: a value stands where its own classifier is expected.
         ///
         BlockedByError,
 
@@ -1206,7 +1353,9 @@ struct SpecializationOfGeneric
 ///
 struct ParamOfCallee
 {
-    /// The type of the parameter, as the function type of the callee states it.
+    /// The type of the parameter, as the function type of the callee states it. Code
+    /// that asks whether an argument could be passed to a parameter of some type states
+    /// that supposed type here.
     ///
     const Value* type = nullptr;
 
@@ -1234,20 +1383,29 @@ ParamOfCallee getParamOfCallee(
 /// A candidate that is not applicable fails at one step, and a candidate that fails at
 /// a later step is closer to being applicable than one that fails at an earlier step.
 ///
+/// No step is one that only a generic candidate can fail at, or only a candidate that
+/// is not generic, so a candidate of neither kind is closer for being of its kind. The
+/// types of the arguments rule a generic candidate out where they give it no generic
+/// arguments, and any other candidate where an argument has a type that its parameter
+/// does not take, and both fail at the same step.
+///
 enum class StepOfJudgingCandidate : uint8_t
 {
     /// The call has a number of arguments that the candidate takes.
     ///
     ArgumentCount,
 
-    /// The candidate has a generic argument for each of its generic parameters, and
-    /// each of its constraints holds for those generic arguments.
+    /// The arguments of the call have types that the candidate takes: the candidate has
+    /// a generic argument for each of its generic parameters, each of its constraints
+    /// holds for those generic arguments, and each argument has a type that the
+    /// parameter that takes it takes.
     ///
-    GenericArguments,
+    ArgumentTypes,
 
-    /// Each argument of the call can be passed to the parameter that takes it.
+    /// Each argument that a parameter takes as a place denotes a place that allows what
+    /// the candidate does to it.
     ///
-    Arguments,
+    ArgumentPlaces,
 };
 
 /// What the checker finds when it judges whether one candidate of a call is applicable
@@ -1293,7 +1451,7 @@ struct JudgmentOfCandidate
     /// arguments of the call decide, for a judgment of the kind `Applicable`? The field
     /// means nothing for a judgment of any other kind.
     ///
-    bool doDefaultsDecideGenericArgument = false;
+    bool hasGenericArgumentFromDefaultTypes = false;
 
     /// The noun phrase with which a report names what the checker does not support
     /// yet, for a judgment of the kind `NotSupported`, and null for any other.
@@ -1380,61 +1538,6 @@ private:
     /// removes?
     ///
     bool m_didAddTarget = false;
-};
-
-/// A *reduction* computes what a requirement of an interface is through a conformance
-/// of a nominal type, at the generic arguments of a path to a stated conformance of the
-/// nominal type.
-///
-struct Reduction
-{
-    /// The witness of the conformance: that path, or an implied witness with that
-    /// path as its root.
-    ///
-    const Value* witnessOfConformance = nullptr;
-
-    /// The binding of the requirement.
-    ///
-    const DeclBinding* requirement = nullptr;
-
-    bool operator==(const Reduction& other) const
-    {
-        return witnessOfConformance == other.witnessOfConformance &&
-               requirement == other.requirement;
-    }
-};
-
-/// An *extension application* is the computation that decides whether a generic
-/// extension applies to a type, for code that looks up its names from one scope:
-/// whether the extension extends the type at some generic arguments for its declared
-/// parameters, and each constraint of the extension holds for those arguments. Its
-/// *answer* is what the checker finds for it: that the extension applies, that it does
-/// not, or that an error which a diagnostic has reported keeps the checker from
-/// telling. An answer of the last kind is *blocked by an error*.
-///
-/// An `ExtensionApplication` holds what identifies one such computation.
-///
-struct ExtensionApplication
-{
-    /// The binding of the generic extension.
-    ///
-    const DeclBinding* extension = nullptr;
-
-    /// The type about which the application decides whether the extension applies to
-    /// it, which is a nominal type.
-    ///
-    const Value* type = nullptr;
-
-    /// The scope from which the code that asks looks up its names. The answer can
-    /// depend on it, because a constraint of the extension can hold by a `where` clause
-    /// of a declaration around that code.
-    ///
-    const Scope* scope = nullptr;
-
-    bool operator==(const ExtensionApplication& other) const
-    {
-        return extension == other.extension && type == other.type && scope == other.scope;
-    }
 };
 
 /// An extension application that is in progress.
@@ -1532,8 +1635,8 @@ struct CheckContext
 };
 
 /// A *universe* holds what a stretch of checking produces beside its result: the
-/// diagnostics that the checking reports, and the notes of the cycles that it has
-/// reported.
+/// diagnostics that the checking reports, and a record of each of those diagnostics
+/// that the checker reports once for many requests, as `UniverseContents` describes.
 ///
 /// The checker checks in a universe of its own where it does not know yet whether the
 /// code means what it checks: whether a call calls a given candidate, for example. It
@@ -1544,10 +1647,11 @@ struct CheckContext
 ///   the checking had run there.
 /// - To *discard* a universe is to drop what it holds.
 ///
-/// An operation has succeeded when its universe holds no diagnostic. The rules of an
+/// An operation has succeeded when its universe holds no error. The rules of an
 /// operation are therefore stated once, in the operation, and the diagnostics of an
 /// operation that failed are those that the checker reports when it commits the
-/// universe.
+/// universe. A warning is no failure: the universe holds it like any other diagnostic,
+/// and the user sees it when the universe is committed.
 ///
 /// A run reports in its *current universe*. Constructing a `Universe` *enters* a
 /// universe inside the current one, which is then the current universe, until the run
@@ -1558,8 +1662,8 @@ struct CheckContext
 /// diagnostics are about another declaration, and they hold whatever becomes of the
 /// universe, so they are no part of it.
 ///
-/// A warning counts as any other diagnostic does. The checker reports a warning only
-/// for a literal that its type cannot represent, while it prepares the literal.
+/// This sense of the word has nothing to do with the universes of values that the HIR
+/// defines, which are the collections of the values of one level.
 ///
 class Universe
 {
@@ -1575,9 +1679,18 @@ public:
     ///
     ~Universe();
 
-    /// Has the run reported a diagnostic in the universe?
+    /// Has the run reported an error in the universe: a diagnostic whose definition
+    /// gives it the severity of an error, or a higher one?
+    ///
+    bool hasReportedError() const;
+
+    /// Has the run reported a diagnostic of any severity in the universe?
     ///
     bool hasReported() const;
+
+    /// Is the universe the current universe of its run?
+    ///
+    bool isCurrent() const;
 
     /// Leave the universe, which must be the current universe of its run, and commit
     /// it.
@@ -1587,6 +1700,12 @@ public:
     /// Leave the universe, which must be the current universe of its run, and give the
     /// caller what it holds. The caller commits the contents with
     /// `commitContentsOfUniverse`, or discards them by destroying them.
+    ///
+    /// The run does not see the records of contents that a caller holds, so a report
+    /// that the run makes while the caller holds them can repeat one of theirs. Of the
+    /// contents that a caller takes from the checks of one term, it therefore commits
+    /// those of one check at most, and it commits nothing else that the run reports
+    /// about the term in the meantime.
     ///
     UniverseContents leaveAndTakeContents();
 
@@ -1608,8 +1727,9 @@ private:
     bool m_hasRunLeft = false;
 };
 
-/// Commit `contents`, which a universe that the run of `context` has left held, to the
-/// current universe of that run. `contents` holds nothing afterward.
+/// Commit `contents`, which `Universe::leaveAndTakeContents` took from a universe of
+/// the run of `context`, to the current universe of that run. `contents` holds nothing
+/// afterward.
 ///
 void commitContentsOfUniverse(const CheckContext& context, UniverseContents& contents);
 
@@ -1671,7 +1791,7 @@ public:
     template<typename D>
     void diagnose(const CheckContext& context, const D& diagnostic)
     {
-        context.run->currentUniverse->diagnostics.add(diagnostic);
+        context.run->contentsOfCurrentUniverse->diagnostics.add(diagnostic);
     }
 
     /// Report that the compiler does not support `construct` yet, at `range`.
@@ -1712,13 +1832,30 @@ public:
     /// base of a nominal type declaration or of an extension.
     ///
     /// The result is the error value for a base that names no interface. The function
-    /// reports such a base, unless a diagnostic has already reported the term. For a
-    /// base of an enum that names the tag type of the enum, the report is about the tag
-    /// type.
+    /// reports such a base, unless a diagnostic has already reported a mistake in the
+    /// term. For a base of an enum that names the tag type of the enum, the report is
+    /// about the tag type.
     ///
     ValueRef<Interface> checkAndGetInterfaceOfBase(
         const CheckContext& context,
         const DeclBinding* conformance);
+
+    /// Check that the declaration of `base` may state `interfaceOfBase` as a base.
+    /// `base` is the binding of a base of a nominal type declaration, of an extension
+    /// or of an interface, and `interfaceOfBase` is the interface that the base names.
+    ///
+    /// An interface that states the attribute `[sealed]` is a base only of a
+    /// declaration of its own module. A type conforms to each base of an interface to
+    /// which it conforms, so the rule holds for a base of an interface as it does for a
+    /// conformance: an interface of another module with a sealed base would let any
+    /// type conform to the sealed interface.
+    ///
+    /// Returns false, after a report, for a base that the rule does not allow.
+    ///
+    bool checkBaseAgainstSealedInterface(
+        const CheckContext& context,
+        const DeclBinding* base,
+        ValueRef<Interface> interfaceOfBase);
     void reportBaseOfEnumThatNamesNoInterface(
         const CheckContext& context,
         const DeclBinding* conformance,
@@ -1867,9 +2004,10 @@ public:
     /// interface, and the member scope of the interface for a base of an associated
     /// type.
     ///
-    /// Returns the error value, after a report, when the base names no interface.
-    /// Returns the error value without a report when a diagnostic has already
-    /// reported the term of the base.
+    /// Returns the error value, after a report, when the base names no interface, and
+    /// when a base of an interface names a sealed interface of another module. Returns
+    /// the error value without a report when a diagnostic has already reported the term
+    /// of the base.
     ///
     const Value* getPropositionOfConformanceRequirement(
         const CheckContext& context,
@@ -2008,7 +2146,10 @@ public:
         const ExtensionApplication& application,
         const Value* extendedType,
         ConstArrayView<const Value*> declaredArguments);
-    bool hasReportedExtensionApplication(const ExtensionApplication& application) const;
+    bool hasReportedExtensionApplication(
+        const CheckContext& context,
+        const ExtensionApplication& application) const;
+    bool hasReportedTooManyExtensionApplications(const CheckContext& context) const;
     Index findIndexOfExtensionApplicationInProgress(const ExtensionApplication& application) const;
     void recordThatAnswersInProgressDependOnFirstApplications(Index requiredCount);
     void keepNoAnswerOfExtensionApplicationInProgress();
@@ -2163,6 +2304,8 @@ public:
     static const Index kMaxCountOfReductionsInProgress = 64;
 
     bool beginReduction(const CheckContext& context, const Reduction& reduction);
+    bool hasReportedReductionWithoutResult(const CheckContext& context, const Reduction& reduction)
+        const;
     void reportReductionThatNeedsItself(const CheckContext& context, Index indexOfReduction);
 
     /// Find a witness of `proposition`, a conformance proposition whose operands have
@@ -2364,8 +2507,8 @@ public:
     ///
     /// Returns the checked term, whose classifier is `expectedClassifier`. Returns an
     /// error term when `term` does not check against the classifier, in which case the
-    /// function has reported why, unless a diagnostic has already reported the term or
-    /// the classifier.
+    /// function has reported why, unless a diagnostic has already reported a mistake in
+    /// the term or in the classifier.
     ///
     BodyNode* checkTerm(
         const CheckContext& context,
@@ -2401,7 +2544,7 @@ public:
     /// Check `term` as a term that denotes a proper type, and get that type.
     ///
     /// Returns the error value when `term` denotes none, in which case the function has
-    /// reported why, unless a diagnostic has already reported the term.
+    /// reported why, unless a diagnostic has already reported a mistake in the term.
     ///
     ValueRef<ProperType> checkAndGetValueOfProperTypeTerm(
         const CheckContext& context,
@@ -2567,7 +2710,7 @@ public:
     /// nothing. Returns null when the check reports a diagnostic, and gives the caller
     /// what the check has reported in `outReports`, to commit or to drop. The check of
     /// a term with an error reports nothing, because a diagnostic has reported the
-    /// error, so such a term gives its `ErrorExpr`.
+    /// error, so such a term gives its error term.
     ///
     BodyNode* tryCheckPreparedTerm(
         const CheckContext& context,
@@ -2607,8 +2750,9 @@ public:
 
     /// Coerce `checkedTerm` to `expectedClassifier`: find the implicit conversion from
     /// the classifier of the term to `expectedClassifier`, and apply it to the value of
-    /// the term. This is the subsumption rule of the checker, and the one place where a
-    /// checked term meets an expected classifier.
+    /// the term. This is the subsumption rule of the checker, for a checked term that
+    /// the code uses as a value. An argument that a parameter takes as a place has a
+    /// rule of its own, in `checkTypeOfArgument`, which takes the identity alone.
     ///
     /// Returns the converted value, whose classifier is `expectedClassifier`. A place
     /// is read first, because a conversion works on a value. Returns an error term when
@@ -2632,15 +2776,43 @@ public:
     /// for any other term.
     ///
     BodyNode* readIfPlace(BodyNode* checkedTerm);
+
+    /// Check `literal`, a term of the kind `Literal`, against `expectedClassifier`.
+    ///
+    /// Returns the checked term of the literal, as `checkPreparedTerm` does.
+    ///
     BodyNode* checkLiteral(
         const CheckContext& context,
         const PreparedTerm& literal,
         const Value* expectedClassifier);
+
+    /// Check `tuple`, a term of the kind `Tuple`, against `expectedClassifier`.
+    ///
+    /// Returns the checked term of the tuple, as `checkPreparedTerm` does.
+    ///
     BodyNode* checkTuple(
         const CheckContext& context,
         const PreparedTerm& tuple,
         const Value* expectedClassifier);
+
+    /// Check `tuple`, a term of the kind `Tuple`, as the tuple type of its elements: a
+    /// proper type is expected of each element, and the term denotes the tuple type of
+    /// those types.
+    ///
+    /// Returns the checked term, whose classifier is the kind of proper types. Returns
+    /// an error term when an element denotes no proper type, which the check of that
+    /// element has reported.
+    ///
     BodyNode* checkTupleAsTupleType(const CheckContext& context, const PreparedTerm& tuple);
+
+    /// Check `overloadSet`, a term of the kind `OverloadSet`, against
+    /// `expectedClassifier`.
+    ///
+    /// Only a call chooses among the functions that a name finds, so a name of
+    /// functions that is no callee checks against no classifier. The function reports
+    /// the term, unless the expected classifier has an error, which a diagnostic has
+    /// reported, and returns an error term.
+    ///
     BodyNode* checkOverloadSet(
         const CheckContext& context,
         const PreparedTerm& overloadSet,
@@ -2661,7 +2833,7 @@ public:
     /// Check `prepared` as a term that is expected to give a value of the type `Bool`
     /// of the core module, as a condition is.
     ///
-    /// Returns the expression that computes the value, or an `ErrorExpr`, as
+    /// Returns the expression that computes the value, or an error term, as
     /// `checkPreparedTerm` does.
     ///
     BodyNode* checkTermAsBool(const CheckContext& context, const PreparedTerm& prepared);
@@ -2755,6 +2927,12 @@ private:
     /// Compute the fact of `run` with the function of its analysis.
     ///
     AnalysisResult runAnalysis(AnalysisRun& run);
+
+    /// Keep, for the runs that follow, the records of the diagnostics that
+    /// `contentsOfOutermostUniverse` holds, which is the outermost universe of a run
+    /// that has ended.
+    ///
+    void keepRecordsOfReportsOfEndedRun(UniverseContents& contentsOfOutermostUniverse);
     void reportCycle(AnalysisRun* requester, const AnalysisKey& key);
     void checkDeclarationsOfScope(const Scope* scope);
     void checkDeclaration(const DeclBinding* binding);
@@ -2935,7 +3113,7 @@ private:
     /// because a diagnostic has then reported what keeps the checker from telling. For
     /// a judgment of the kind `DoesNotCheck`, it commits what the check of the argument
     /// has reported, which `ioArgument` holds, and it must not be called a second time
-    /// for the two.
+    /// for `ioArgument` and a parameter with the same classifier.
     ///
     void reportGenericArgumentWithoutValue(
         const CheckContext& context,
@@ -3079,7 +3257,7 @@ private:
     ///
     PreparedTerm makeCheckedTerm(const CSTTerm* term, BodyNode* expr);
 
-    /// Create the checked term for the syntax node `syntaxNode` that denotes `value`
+    /// Create, for the syntax node `syntaxNode`, the checked term that denotes `value`
     /// itself: a type, an interface, a module, a generic declaration, a constant, or a
     /// reference to an enum case or to a generic value parameter. It is a `ValueExpr`
     /// that holds `value`, with the classifier of `value`.
@@ -3170,7 +3348,7 @@ private:
         const CheckContext& context,
         const CSTTerm* term,
         const Value* requirement);
-    BodyNode* settleTupleAsValue(const CheckContext& context, const PreparedTerm& tuple);
+    BodyNode* settleTupleAsProperValue(const CheckContext& context, const PreparedTerm& tuple);
     BodyNode* checkTupleAgainstTupleType(
         const CheckContext& context,
         const PreparedTerm& tuple,
@@ -3192,6 +3370,26 @@ private:
         const CheckContext& context,
         const CSTTerm* callee,
         Index argumentCount);
+
+    /// Prepare the call `term`, whose callee denotes `type`, as an explicit coercion,
+    /// when it is one. `arguments` and `tryTerm` are as `prepareCallTerm` has them.
+    ///
+    /// A call of a type with one argument that checks against the type is an *explicit
+    /// coercion*: it is that argument, as a value of the type. The call `Double(0.1)`
+    /// is the literal `0.1` as a `Double`, and `Int(x)` is the value of `x` when `x`
+    /// holds an `Int`. Any other call of a type creates a value, as `prepareCallTerm`
+    /// describes.
+    ///
+    /// Returns true, with the prepared term of the call in `outTerm`, for an explicit
+    /// coercion. Returns false without a report for any other call.
+    ///
+    bool tryPrepareCallAsExplicitCoercion(
+        const CheckContext& context,
+        const CSTCallTerm* term,
+        const Value* type,
+        const List<PreparedTerm>& arguments,
+        const CSTTryTerm* tryTerm,
+        PreparedTerm& outTerm);
     PreparedTerm prepareCallOfArrayType(
         const CheckContext& context,
         const CSTCallTerm* term,
@@ -3208,7 +3406,7 @@ private:
         const Value* vectorType,
         const List<PreparedTerm>& arguments,
         const CSTTryTerm* tryTerm);
-    PreparedTerm makeValueTermOfCreationAndReportTry(
+    PreparedTerm makeCheckedTermOfCreationAndReportTry(
         const CheckContext& context,
         const CSTCallTerm* term,
         BodyNode* expr,
@@ -3276,19 +3474,58 @@ private:
         const List<PreparedTerm>& arguments,
         const InstanceOfCall& instance,
         const CSTTryTerm* tryTerm);
+
+    /// Judge whether `candidate`, a candidate of the call `term`, is applicable to
+    /// `arguments`, the arguments of the call.
+    ///
+    /// The function judges the candidate by checking the call as a call of the
+    /// candidate alone, in a universe of its own, and the candidate is applicable when
+    /// that check reports nothing. A judgment of the kind `NotApplicable` holds what
+    /// the check has reported, which the caller can commit. The function itself reports
+    /// only an error that keeps it from telling whether the candidate is applicable.
+    ///
+    /// `expectedResultType` is the type that is expected of the call, or null when none
+    /// is known. It can decide a generic argument of the candidate, as
+    /// `inferGenericArguments` describes, and it decides nothing else: a candidate can
+    /// be applicable when its result has another type.
+    ///
     JudgmentOfCandidate judgeCandidate(
         const CheckContext& context,
         const CSTTerm* term,
         const CandidateOfCall& candidate,
         const List<PreparedTerm>& arguments,
-        const Value* expectedType);
+        const Value* expectedResultType);
+
+    /// Judge `candidate` as `judgeCandidate` does, by checking the call `term` as a
+    /// call of the candidate alone. `universe` must be the current universe of the run:
+    /// the function reports through `context`, which reports in the current universe,
+    /// and it asks `universe` whether a step has reported an error.
+    ///
+    /// The judgment that the function returns holds no reports: the caller takes them
+    /// from the universe.
+    ///
     JudgmentOfCandidate judgeCandidateInUniverse(
         const CheckContext& context,
         const CSTTerm* term,
         const CandidateOfCall& candidate,
         const List<PreparedTerm>& arguments,
-        const Value* expectedType,
+        const Value* expectedResultType,
         const Universe& universe);
+
+    /// Make the prepared term of the call `term`, whose applicable candidates the
+    /// checker has narrowed down to `candidatesLeft`, which holds at least one
+    /// candidate. The other parameters are those of `resolveCall`.
+    ///
+    /// Returns one of the following:
+    ///
+    /// - The built call, when one candidate is left whose callee the type that is
+    ///   expected of the call cannot change
+    /// - An error term without a report, when the call would wait for its expected type
+    ///   and one of its arguments has an error, which a diagnostic has reported
+    /// - An error term, after a report, when one candidate is left and the call of it
+    ///   has a mistake that no expected type can correct
+    /// - A pending call that holds `candidatesLeft`, otherwise
+    ///
     PreparedTerm makeTermOfCallWithCandidatesLeft(
         const CheckContext& context,
         const CSTTerm* term,
@@ -3297,15 +3534,46 @@ private:
         const List<PreparedTerm>& arguments,
         const InstanceOfCall& instance,
         const CSTTryTerm* tryTerm);
+
+    /// Find the callee that a call with the arguments `arguments` calls when no type is
+    /// expected of it, among the callees of `candidates`, the candidates that the call
+    /// has left, of which there is at least one.
+    ///
+    /// Returns null when the defaults choose none of several candidates.
+    ///
     const Value* findCalleeWithoutExpectedType(
         const CheckContext& context,
         const List<ApplicableCandidate>& candidates,
         const List<PreparedTerm>& arguments);
+
+    /// Get the callee of `candidate`, a candidate of the pending call `pending`, when
+    /// `expectedClassifier` is expected of the call.
+    ///
+    /// The callee of a candidate whose generic arguments do not depend on the default
+    /// types of the arguments of the call is the same whatever is expected of the call.
+    /// The function judges any other candidate again, with the expected type, which can
+    /// give the candidate other generic arguments.
+    ///
+    /// The function sets `outIsBlockedByError`, and returns the callee that the
+    /// defaults give the candidate, when it cannot tell whether the candidate is
+    /// applicable with the expected type: because of an error that a diagnostic has
+    /// reported, or because of something that the checker does not support yet, which
+    /// the function reports. Otherwise it leaves `outIsBlockedByError` as it is.
+    ///
     const Value* getCalleeOfCandidateAtExpectedClassifier(
         const CheckContext& context,
         const PreparedTerm& pending,
         const ApplicableCandidate& candidate,
-        const Value* expectedClassifier);
+        const Value* expectedClassifier,
+        bool& outIsBlockedByError);
+
+    /// Check that the call `term`, which has `argumentCount` arguments, passes a number
+    /// of arguments that `function`, the function of a candidate of the call, takes.
+    ///
+    /// Returns false, after a report, for a call that passes more arguments than the
+    /// function declares parameters, and for one that leaves out an argument that a
+    /// call of the function cannot leave out.
+    ///
     bool checkArgumentCountOfCall(
         const CheckContext& context,
         const CSTTerm* term,
@@ -3360,14 +3628,51 @@ private:
     /// call is ambiguous, when the call has no such callee.
     ///
     BodyNode* settlePendingCall(const CheckContext& context, const PreparedTerm& pending);
+
+    /// Settle `pending` as `settlePendingCall` does, without regard to what the run has
+    /// kept.
+    ///
+    BodyNode* settlePendingCallAnew(const CheckContext& context, const PreparedTerm& pending);
+
+    /// Find the checked term that the run of `context` has kept for the check of
+    /// `pending`, a term of the kind `PendingCall`, against `expectedClassifier`, or
+    /// for the call as `settleTerm` settles it when `expectedClassifier` is null.
+    ///
+    /// Returns null when the run has kept none.
+    ///
+    BodyNode* findKeptCheckOfPendingCall(
+        const CheckContext& context,
+        const PreparedTerm& pending,
+        const Value* expectedClassifier);
+
+    /// Keep `checkedTerm` as what the check of `pending`, a term of the kind
+    /// `PendingCall`, against `expectedClassifier` gives, for the rest of the run of
+    /// `context`. `expectedClassifier` is null for the call as `settleTerm` settles it.
+    /// The check must have reported nothing.
+    ///
+    void keepCheckOfPendingCall(
+        const CheckContext& context,
+        const PreparedTerm& pending,
+        const Value* expectedClassifier,
+        BodyNode* checkedTerm);
+
+    /// Build the call of `pending`, a term of the kind `PendingCall`, with the callee
+    /// `callee`, which is the callee of one of the candidates that the call has left.
+    ///
+    /// Returns the checked term of the call.
+    ///
     BodyNode* buildCallOfPendingCall(
         const CheckContext& context,
         const PreparedTerm& pending,
         const Value* callee);
+
+    /// Report that `pending`, a term of the kind `PendingCall`, is ambiguous among
+    /// `callees`, the callees of the candidates that nothing chooses among.
+    ///
     void reportAmbiguousPendingCall(
         const CheckContext& context,
         const PreparedTerm& pending,
-        const List<const Value*>& candidates);
+        const List<const Value*>& callees);
 
     /// Check `pending`, a term of the kind `PendingCall`, against `expectedClassifier`:
     /// the expected classifier chooses among the candidates that the call has left, and
@@ -3381,12 +3686,20 @@ private:
         const PreparedTerm& pending,
         const Value* expectedClassifier);
 
+    /// Check `pending` against `expectedClassifier` as `checkPendingCall` does, without
+    /// regard to what the run has kept.
+    ///
+    BodyNode* checkPendingCallAnew(
+        const CheckContext& context,
+        const PreparedTerm& pending,
+        const Value* expectedClassifier);
+
     /// Pass `argument`, an argument of a call, to `param`, the parameter of the callee
     /// that takes it.
     ///
-    /// A parameter that takes a value takes the argument as `checkPreparedTerm` checks
-    /// it against the type of the parameter. A parameter that takes a place takes the
-    /// place that the argument denotes, as `passArgumentAsPlace` passes it.
+    /// The parameter takes an argument that has a type that it takes, as
+    /// `checkTypeOfArgument` checks, and a parameter that takes a place takes only a
+    /// place that allows what its passing mode needs, as `checkPlaceOfArgument` checks.
     ///
     /// Returns the expression that the call passes to the parameter, or an error term,
     /// after a report, for an argument that the parameter does not take. The function
@@ -3398,15 +3711,34 @@ private:
         const PreparedTerm& argument,
         const ParamOfCallee& param);
 
-    /// Pass `argument` to `param`, which must be a parameter that takes a place. The
-    /// parameter takes a place that allows what its passing mode needs and that holds a
-    /// value of its type.
+    /// Check that `argument`, an argument of a call, has a type that `param`, the
+    /// parameter of the callee that takes it, takes.
     ///
-    /// Returns what `passArgument` returns.
+    /// A parameter that takes a value takes the argument as `checkPreparedTerm` checks
+    /// it against the type of the parameter. A parameter that takes a place takes the
+    /// argument as `settleTerm` settles it, when it then has exactly the type of the
+    /// parameter. The function does not check that such an argument denotes a place.
     ///
-    BodyNode* passArgumentAsPlace(
+    /// Returns the checked term of the argument, or an error term, after a report, for
+    /// an argument without such a type. The function reports nothing about an error
+    /// that a diagnostic has reported. For a parameter that takes a place and whose
+    /// type has such an error, it returns the argument as `settleTerm` settles it.
+    ///
+    BodyNode* checkTypeOfArgument(
         const CheckContext& context,
         const PreparedTerm& argument,
+        const ParamOfCallee& param);
+
+    /// Check that `argumentOfType`, which `checkTypeOfArgument` gave for an argument of
+    /// `param`, a parameter that takes a place, denotes a place that allows what the
+    /// passing mode of the parameter needs.
+    ///
+    /// Returns `argumentOfType`, or an error term, after a report, for a term that
+    /// denotes no such place. The function returns an error term as it is.
+    ///
+    BodyNode* checkPlaceOfArgument(
+        const CheckContext& context,
+        BodyNode* argumentOfType,
         const ParamOfCallee& param);
 
     /// Can `argument` be passed to `param`, a parameter of a callee?
@@ -3443,13 +3775,14 @@ private:
     /// - The callee term of the call
     /// - The types of the arguments of the call that have a type of their own
     /// - `expectedResultType`, the type that is expected of the call, or null when none
-    ///   is: the result type of the function is that type. The expected type gives
-    ///   generic arguments only when the result type can be that type, and each
-    ///   argument that waits for a type can have the type that its parameter then has.
+    ///   is. The inference matches the declared result type of the function with it.
+    ///   The expected type gives generic arguments only when the result type can be
+    ///   that type, and each argument that waits for a type can have the type that its
+    ///   parameter then has.
     /// - The default types of the arguments that wait for a type
     ///
-    /// The function sets `outDoDefaultsDecide` to whether the last of those gives a
-    /// declared parameter its generic argument, when the result is `Inferred`.
+    /// The function sets `outHasArgumentFromDefaultTypes` to whether the last of those
+    /// gives a declared parameter its generic argument, when the result is `Inferred`.
     ///
     /// The function reports nothing.
     ///
@@ -3460,7 +3793,7 @@ private:
         const List<PreparedTerm>& arguments,
         const Value* expectedResultType,
         List<const Value*>& outDeclaredArguments,
-        bool& outDoDefaultsDecide);
+        bool& outHasArgumentFromDefaultTypes);
 
     /// Match the type `type` with `extendedType`, the fact of `ExtendedType` about the
     /// generic extension of `extension`, in which the declared parameters of the
@@ -3490,12 +3823,25 @@ private:
         PassingMode passingMode,
         UnownedStringSlice nameOfParam,
         List<PartOfArgument>& outParts);
-    bool canWaitingPartsHaveNewGenericArguments(
+
+    /// Can each part that waits for a type have the type that the match of the expected
+    /// result type gives the declared parameter that takes it?
+    ///
+    /// `parts` are parts of the arguments of a call. Each of the other lists holds one
+    /// entry for each declared parameter of the function that the call calls:
+    /// `waitingPartsOfDeclaredParameters` holds the indices into `parts` of the parts
+    /// that wait for a type and that the declared parameter takes, and
+    /// `genericArgumentsBeforeMatch` and `genericArgumentsAfterMatch` hold the generic
+    /// argument that the declared parameter had before that match and has after it, or
+    /// null. The function asks about each declared parameter to which the match has
+    /// given a generic argument.
+    ///
+    bool canWaitingPartsHaveTypesFromMatch(
         const CheckContext& context,
         const List<PartOfArgument>& parts,
         const List<List<Index>>& waitingPartsOfDeclaredParameters,
-        const List<const Value*>& oldArguments,
-        const List<const Value*>& newArguments);
+        const List<const Value*>& genericArgumentsBeforeMatch,
+        const List<const Value*>& genericArgumentsAfterMatch);
     const Value* findDefaultTypeThatPartsShare(
         const CheckContext& context,
         const List<PartOfArgument>& parts,
@@ -3528,13 +3874,25 @@ private:
         const List<const Value*>& candidates,
         const List<PreparedTerm>& arguments);
 
-    /// Does `prepared` have an error that a diagnostic has reported: is it of the kind
-    /// `Error`, a value or a place whose type has an error, or a tuple with an element
-    /// that has an error?
+    /// Does `prepared` have an error that a diagnostic has reported: is it a checked
+    /// term whose classifier has an error, as an error term is, or a tuple with an
+    /// element that has an error?
     ///
     bool doesTermHaveError(const PreparedTerm& prepared) const;
+
+    /// Does any term of `terms` have an error, as `doesTermHaveError` tells?
+    ///
+    bool doesAnyTermHaveError(const List<PreparedTerm>& terms) const;
     bool canLiteralHaveType(const PreparedTerm& literal, const Value* type);
-    BodyNode* createExprOfLiteral(const PreparedTerm& literal, const Value* type);
+    BodyNode* createExprOfLiteral(
+        const CheckContext& context,
+        const PreparedTerm& literal,
+        const Value* type);
+    const Value* getFloatingPointConstantOfLiteral(
+        const CheckContext& context,
+        const CSTLiteralTerm* term,
+        double number,
+        CoreType coreType);
     void appendDefaultTypeOrDescriptionOfTerm(
         const CheckContext& context,
         StringBuilder& builder,
@@ -3652,7 +4010,9 @@ private:
     ///
     List<Reduction> m_reductionsInProgress;
 
-    /// The reductions that have no result, each of which a diagnostic has reported.
+    /// The reductions that a run which has ended has reported as reductions without a
+    /// result. A run that has not ended holds the ones that it has reported in the
+    /// universes of those reports.
     ///
     List<Reduction> m_reductionsWithoutResult;
 
@@ -3661,8 +4021,11 @@ private:
     ///
     List<ExtensionApplicationInProgress> m_extensionApplicationsInProgress;
 
-    /// The extension applications that a diagnostic has reported as ones that the
-    /// checker cannot decide. The answer of each is blocked by an error, and so is the
+    /// The extension applications that a run which has ended has reported as ones that
+    /// the checker cannot decide. A run that has not ended holds the ones that it has
+    /// reported in the universes of those reports.
+    ///
+    /// The answer of each reported application is blocked by an error, and so is the
     /// answer of an application of the same extension and the same type for the code of
     /// any other scope. An application whose constraint has an error is not among them:
     /// the diagnostic is about the constraint, and the checker finds from the
@@ -3675,10 +4038,11 @@ private:
     ///
     Index m_countOfExtensionApplicationsOfOutermostOne = 0;
 
-    /// Has a diagnostic reported that more than
+    /// Has a run which has ended reported that more than
     /// `kMaxCountOfExtensionApplicationsOfOutermostOne` extension applications began
     /// while one was in progress? The answer of every extension application is blocked
-    /// by an error from then on.
+    /// by an error from then on. A run that has not ended holds such a report of its
+    /// own in the universe of the report.
     ///
     bool m_hasReportedTooManyExtensionApplications = false;
 
