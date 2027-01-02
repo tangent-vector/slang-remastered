@@ -269,7 +269,7 @@ bool matchPartOfTypeWithPartOfDeclaredType(
         // of the declared type then has an error at those arguments, and such a part
         // rules nothing out.
         //
-        if (doesTypeHaveError(partAtArgumentsOfReference))
+        if (doesValueHaveError(partAtArgumentsOfReference))
             return true;
         return partAtArgumentsOfReference == partOfType;
     }
@@ -423,7 +423,7 @@ OutcomeOfInference Checker::inferGenericArguments(
             hasMetError = true;
             continue;
         }
-        if (doesTypeHaveError(declaredType))
+        if (doesValueHaveError(declaredType))
         {
             hasMetError = true;
             continue;
@@ -451,15 +451,15 @@ OutcomeOfInference Checker::inferGenericArguments(
         {
         case PreparedTerm::Kind::Value:
         case PreparedTerm::Kind::Place:
-            // A term that denotes a type, an interface or a module is no value of the
-            // program. Its classifier is no type, so no parameter takes the term, and
-            // the classifier gives no declared parameter a type.
+            // A term that denotes no value of the program has no proper type as its
+            // classifier, so no parameter takes the term, and the classifier gives no
+            // declared parameter a type.
             //
             if (!doesTermDenoteValueOfProgram(*part.term))
                 return OutcomeOfInference::NotApplicable;
             if (!matchPartOfTypeWithPartOfDeclaredType(
                     inference,
-                    part.term->type,
+                    part.term->classifier,
                     part.declaredType))
             {
                 return OutcomeOfInference::NotApplicable;
@@ -540,37 +540,48 @@ bool Checker::matchTypeWithExtendedTypeOfGenericExtension(
     return true;
 }
 
+/// Append `argument` to `outParts` as one part, with the declared type `declaredType`
+/// and the passing mode `passingMode`.
+///
+static void appendArgumentAsOnePart(
+    const PreparedTerm& argument,
+    const Value* declaredType,
+    PassingMode passingMode,
+    List<PartOfArgument>& outParts)
+{
+    PartOfArgument part;
+    part.term = &argument;
+    part.declaredType = declaredType;
+    part.passingMode = passingMode;
+    outParts.add(part);
+}
+
 /// Append to `outParts` the parts of `argument`, an argument of a call, whose parameter
 /// has the declared type `declaredType` and the passing mode `passingMode`. Neither
 /// `argument` nor `declaredType` has an error.
 ///
-/// Is `argument` a tuple, and `declaredType` a tuple type with as many elements as the
-/// tuple has?
-///
-static bool isTupleWhoseDeclaredTypeHasAsManyElements(
-    const PreparedTerm& argument,
-    const Value* declaredType)
-{
-    if (argument.kind != PreparedTerm::Kind::Tuple)
-        return false;
-    if (!isValueOfClass(declaredType, ValueClass::TupleType))
-        return false;
-    return getElementsOfTupleType(declaredType).getCount() == argument.elements.getCount();
-}
-
 void Checker::appendPartsOfArgument(
     const PreparedTerm& argument,
     const Value* declaredType,
     PassingMode passingMode,
     List<PartOfArgument>& outParts)
 {
-    // A tuple whose declared type is a tuple type with as many elements has the parts
-    // of its elements as its parts: each element is passed as a value of the element
-    // type at its position.
+    // Any argument but a tuple is one part.
     //
-    if (isTupleWhoseDeclaredTypeHasAsManyElements(argument, declaredType))
+    if (argument.kind != PreparedTerm::Kind::Tuple)
     {
-        const ConstArrayView<const Value*> elementTypes = getElementsOfTupleType(declaredType);
+        appendArgumentAsOnePart(argument, declaredType, passingMode, outParts);
+        return;
+    }
+
+    // A tuple whose parameter has a tuple type with as many elements has the parts of
+    // its elements as its parts: each element is passed as a value of the element type
+    // at its position.
+    //
+    if (const ValueRef<TupleType> tupleType =
+            findTupleTypeThatGivesTupleItsElementTypes(declaredType, argument))
+    {
+        const ConstArrayView<const Value*> elementTypes = getElementsOfTupleType(tupleType);
         for (Index i = 0; i < elementTypes.getCount(); i++)
         {
             appendPartsOfArgument(argument.elements[i], elementTypes[i], PassingMode::In, outParts);
@@ -578,13 +589,9 @@ void Checker::appendPartsOfArgument(
         return;
     }
 
-    // Any other argument is one part.
+    // A tuple whose parameter has any other declared type is one part as well.
     //
-    PartOfArgument part;
-    part.term = &argument;
-    part.declaredType = declaredType;
-    part.passingMode = passingMode;
-    outParts.add(part);
+    appendArgumentAsOnePart(argument, declaredType, passingMode, outParts);
 }
 
 /// Get the first default type, among those of the parts at `indicesOfParts`, that each
@@ -609,10 +616,10 @@ const Value* Checker::findDefaultTypeThatPartsShare(
         // pending call can have an error, which the declaration of its callee has
         // reported.
         //
-        const Value* defaultType = getDefaultType(context, *parts[indexOfPart].term);
+        const Value* defaultType = findDefaultType(context, *parts[indexOfPart].term);
         if (!defaultType)
             continue;
-        if (doesTypeHaveError(defaultType))
+        if (doesValueHaveError(defaultType))
         {
             outHasMetError = true;
             continue;

@@ -56,7 +56,8 @@
 // | 30605 | Value that two `case` labels of a `switch` statement state     |
 // | 30607 | Subject of a `switch` statement that is no integer or enum     |
 // | 30624 | Generic value parameter whose type is no integer and no enum   |
-// | 30811 | Base of a struct that is no interface                          |
+// | 30812 | Base of an enum that is neither an interface nor a type        |
+// | 30821 | Tag type of an enum that is not the first base of the enum     |
 // | 30900 | Array type or subscript with more than one count or index      |
 // | 31418 | Field without a type                                           |
 // | 31430 | Fact that depends on itself                                    |
@@ -75,6 +76,7 @@
 // | 31443 | Extension application that needs too many further applications |
 // | 31444 | Member name that names no elements of a vector                 |
 // | 31445 | Term that must name an interface, and names something else     |
+// | 32000 | Tag type of an enum that is neither an integer type nor `Bool` |
 // | 38021 | Type argument that does not conform to the interface of a constraint |
 // | 38100 | Requirement that a struct has no member with the name of       |
 // | 38105 | Member that does not satisfy the requirement with its name     |
@@ -668,6 +670,16 @@ SLANG_UNIT_TEST(typeTermsReportWhatIsNoType, NoRenderApi)
     // yet, as the `*` of a pointer type does.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int*;", "31431");
+
+    // A type term that the source text lacks gives the report of the parser alone, and
+    // the error value as the type.
+    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: ;", "20001");
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "@Global var g: ;",
+        "(GlobalVar name:g Signature:{<error>})");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f(a: ) {}", "20001");
 }
 
 // The test `tupleTermsAreTypesOnlyWhereTypeIsExpected` checks that a tuple term is a
@@ -1233,6 +1245,14 @@ SLANG_UNIT_TEST(subscriptsAfterTypesNameArrayTypes, NoRenderApi)
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[1 / 0];", "30002");
 
+    // The checker gives the generic arguments of `Array` no rule of their own, so it
+    // does not report an element count that is negative.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "@Global var g: Int[-1];",
+        "(GlobalVar name:g Signature:{Array<Int, -1>})");
+
     // An array type states one element count. The checker does not handle the array
     // type that states none yet.
     //
@@ -1586,6 +1606,37 @@ SLANG_UNIT_TEST(expressionsReportMisuse, NoRenderApi)
 {
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x = Missing; }", "30015");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x = Int; }", "31435");
+
+    // A position whose expected type has an error expects a value all the same, so a
+    // type there is reported, and no expression of the body denotes a type: the initial
+    // value of a variable, an argument of a call, the value of a `return`, and the
+    // value of an assignment.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() { let x: Nope = Int; }",
+        "30015 31435");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(a: Nope) {} func f() { g(Int); }",
+        "30015 31435");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() -> Nope { return Int; }",
+        "30015 31435");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { var x: Nope; } func f(s: inout S) { s.x = Int; }",
+        "30015 31435");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Nope = Int;", "30015 31435");
+
+    // A tuple with an element that denotes no value gets a report for each such
+    // element, and as the target of an assignment it gets no further report.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f() { (Int, Float) = 1; }",
+        "31435 31435");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x = this; }", "31434");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -1861,9 +1912,13 @@ SLANG_UNIT_TEST(statementsCheckSwitch, NoRenderApi)
         "return 0; }",
         "30015");
 
-    // The subject has the type `Int` or the type of an enum, and the value of a `case`
-    // label has the type of the subject.
+    // The subject has the type `Int`, the type `UInt` or the type of an enum, and the
+    // value of a `case` label has the type of the subject.
     //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func f(n: UInt) { switch (n) { case 1u: break; case 2: break; default: break; } }",
+        "");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f(b: Bool) { switch (b) { case true: break; } }",
@@ -2094,6 +2149,33 @@ SLANG_UNIT_TEST(statementsCheckErrorHandling, NoRenderApi)
         getDiagnosticIDsOfModule,
         "enum E { case bad; } func g() throws E -> Int { return 1; } @Global let v: Int = try g();",
         "30093");
+
+    // A term outside a body stands in no callable, so nothing takes the error that a
+    // `try` term there lets through: the type of a parameter, the type of a field, the
+    // type of a type alias, and a generic argument of a base. A call there that throws
+    // needs its `try` all the same.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g() throws Int -> Int { throw 1; } func f(a: Int[try g()]) {}",
+        "30093");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g() throws Int -> Int { throw 1; } struct T { var a: Int[try g()]; }",
+        "30093");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g() throws Int -> Int { throw 1; } typealias A = Int[try g()];",
+        "30093");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I<let N: Int> {} func g() throws Int -> Int { throw 1; } "
+        "struct S : I<try g()> {}",
+        "30093");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g() throws Int -> Int { throw 1; } struct T { var a: Int[g()]; }",
+        "30094");
 
     // A thrown error cannot leave a deferred statement: only a `catch` clause in the
     // deferred statement can take it.
@@ -3726,20 +3808,23 @@ SLANG_UNIT_TEST(conformancesNameInterfaces, NoRenderApi)
         "(Struct name:W members:[(Struct name:X members:["
         "(Conformance ConformanceTarget:{W.X : I})])])");
 
-    // A base that denotes something other than an interface is reported, and the fact
-    // of its conformance is the error value: a struct, a type of the core module, and a
-    // constant. A generic interface without generic arguments and a function denote
-    // nothing that has a classifier, and are reported as no type.
+    // A base of a struct is checked against the kind of interfaces, as a constraint is.
+    // A base that denotes something other than an interface gets one report, and the
+    // fact of its conformance is the error value: a struct, a type of the core module,
+    // a constant, a generic interface without generic arguments, a function, and a
+    // tuple, whatever its elements are.
     //
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct A {} struct B : A {}", "30811");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct A {} struct B : A {}", "31445");
     SLANG_CHECK_RENDERING(
         renderFacts,
         "struct A {} struct B : A {}",
         "(Struct name:A) (Struct name:B members:[(Conformance ConformanceTarget:{<error>})])");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct B : Int {}", "30811");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S : 3 {}", "30811");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I<T> {} struct S : I {}", "30060");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() {} struct S : f {}", "30060");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct B : Int {}", "31445");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S : 3 {}", "31445");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I<T> {} struct S : I {}", "31445");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() {} struct S : f {}", "31445");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S : (Int, Int) {}", "31445");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I {} struct S : (I, I) {}", "31445");
 
     // Each base is judged alone, so one base that names no interface leaves the
     // conformance of another base as it is.
@@ -3747,7 +3832,7 @@ SLANG_UNIT_TEST(conformancesNameInterfaces, NoRenderApi)
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I {} struct A {} struct S : A, I, Int {}",
-        "30811 30811");
+        "31445 31445");
     SLANG_CHECK_RENDERING(
         renderFacts,
         "interface I {} struct A {} struct S : A, I {}",
@@ -4124,6 +4209,15 @@ SLANG_UNIT_TEST(constraintsGiveMembersToTypeParameters, NoRenderApi)
         "interface J<E> {} func f<T : J>() {}",
         "31445");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f<T : Nope>() {}", "30015");
+
+    // No tuple is an interface, so a tuple as a constraint gets one report, whatever
+    // its elements are.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface A {} interface B {} func f<T>(x: T) where T : (A, B) {}",
+        "31445");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f<T : (Int, Int)>() {}", "31445");
 
     // A value of a generic type parameter has the functions that the interface of the
     // constraint requires, and a call of one names the requirement through the
@@ -5211,7 +5305,8 @@ SLANG_UNIT_TEST(enumsAreNominalTypes, NoRenderApi)
     // A base of an enum that names a type other than an interface names the tag
     // type of the enum, which the checker does not read yet. The checker reports a
     // tag type after the first base, a tag type that is neither an integer type nor
-    // `Bool`, and a base that names no type.
+    // `Bool`, and a base that names no type, such as a constant. A name of functions
+    // that is no callee is no checked term, and the checker reports it as no type.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "enum E : Int { a }", "31431");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "enum E : Bool { a }", "31431");
@@ -5226,6 +5321,8 @@ SLANG_UNIT_TEST(enumsAreNominalTypes, NoRenderApi)
         "30821");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S {} enum E : S { a }", "32000");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "enum E : Float { a }", "32000");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "enum E : (Int, Int) { a }", "32000");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "enum E : 3 { a }", "30812");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() {} enum E : f { a }", "30060");
 }
 
@@ -5584,16 +5681,71 @@ SLANG_UNIT_TEST(extensionsStateConformances, NoRenderApi)
         "func p() -> U { return get(); } }",
         "");
 
-    // A declaration with the name that stands inside the extension is nearer to the
-    // term than a member of the extended type, and the name denotes that declaration: a
-    // member of the extension, or a parameter of one of its functions.
+    // The lookup reaches the members of the extended type after the members of the
+    // extension and before the declarations around the extension, and it shadows as it
+    // does between any two scopes. A declaration inside the extension that is no
+    // function is nearer to the term than a member of the extended type, and the name
+    // denotes that declaration: a type alias of the extension, or a parameter of one of
+    // its functions.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct S { var x : Int; typealias A = Int; } "
+        "extension S : I { typealias A = Float; "
+        "func n() -> A { return 1.0; } func p(x : Bool) -> Bool { return x; } }",
+        "");
+
+    // A member of the extended type that is no function shadows a declaration around
+    // the extension in the same way.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct A {} struct S { typealias A = Int; } "
+        "extension S : I { func n() -> A { return 1; } }",
+        "");
+
+    // A function shadows nothing, so the functions with one name of the extension, of
+    // the extended type and of the scopes around the extension are all candidates of a
+    // call. The same holds for the functions of an operator.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} func h(a : Bool) -> Bool { return a; } "
+        "struct S { func h(a : Int) -> Int { return a; } } "
+        "extension S : I { func h(a : Float) -> Float { return a; } "
+        "func n() -> Int { let b : Bool = h(true); let f : Float = h(1.0); return h(1); } }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} "
+        "struct S { var v : Int; static func +(a : S, b : S) -> S { return a; } } "
+        "extension S : I { func n(a : S) -> S { return a + a; } "
+        "func p(a : Int) -> Int { return a + 1; } }",
+        "");
+
+    // A function of the extension and a member of the extended type that is no function
+    // leave a name that both have ambiguous, as a function and another declaration of
+    // two scopes around a term do.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I {} struct S { var x : Int; } "
         "extension S : I { static func x() -> Float { return 1.0; } "
-        "func n() -> Float { return x(); } func p(x : Bool) -> Bool { return x; } }",
-        "");
+        "func n() -> Float { return x(); } }",
+        "39999");
+
+    // The search for a witness asks the declarations which `where` clauses matter to
+    // it, and it looks a name up as the check of the clause does. Here the name `J` of
+    // the clause means the type alias of the extended type, which is no interface, and
+    // the checker reports that once.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface K { func m() -> Int; } interface J { func z() -> Int; } "
+        "struct S { typealias J = Int; } "
+        "extension S : K { func m() -> Int { return 1; } "
+        "func g<T>(a : T) -> Int where T : J { return a.m(); } }",
+        "31445");
 
     // A field is a part of an instance, so a name alone denotes a field of the extended
     // type only in a body that has an instance of that type.
@@ -5628,7 +5780,7 @@ SLANG_UNIT_TEST(extensionsStateConformances, NoRenderApi)
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "struct S {} struct X {} extension S : X {}",
-        "30813");
+        "31445");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S {} extension S : Nope {}", "30015");
 
     // The checker reports an extended type that is no type. It does not support the
@@ -6493,18 +6645,19 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
     //
     BodyNode errorExpr;
     errorExpr.nodeClass = BodyNodeClass::ErrorExpr;
-    errorExpr.type = values.getErrorValue();
+    errorExpr.classifier = values.getErrorValue();
     SLANG_CHECK(verifyBodyNode(&errorExpr, problem));
-    errorExpr.type = values.getUnitType();
+    errorExpr.classifier = values.getUnitType();
     SLANG_CHECK(!verifyBodyNode(&errorExpr, problem));
-    errorExpr.type = values.getErrorValue();
+    errorExpr.classifier = values.getErrorValue();
 
     // A `ThisExpr` is a place.
     //
-    const Value* const typeOfThis = values.getTupleType(makeConstArrayView(&errorExpr.type, 0));
+    const Value* const typeOfThis =
+        values.getTupleType(makeConstArrayView(&errorExpr.classifier, 0));
     BodyNode thisExpr;
     thisExpr.nodeClass = BodyNodeClass::ThisExpr;
-    thisExpr.type = typeOfThis;
+    thisExpr.classifier = typeOfThis;
     SLANG_CHECK(!verifyBodyNode(&thisExpr, problem));
     thisExpr.isPlace = true;
     SLANG_CHECK(verifyBodyNode(&thisExpr, problem));
@@ -6514,29 +6667,29 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
     const BodyNode* const placeOfRead = &thisExpr;
     BodyNode read;
     read.nodeClass = BodyNodeClass::Read;
-    read.type = typeOfThis;
+    read.classifier = typeOfThis;
     read.children = makeConstArrayView(&placeOfRead, 1);
     SLANG_CHECK(verifyBodyNode(&read, problem));
-    read.type = values.getErrorValue();
+    read.classifier = values.getErrorValue();
     SLANG_CHECK(!verifyBodyNode(&read, problem));
-    read.type = typeOfThis;
+    read.classifier = typeOfThis;
 
     // A `MakeTuple` has the tuple type of the types of its elements.
     //
     const BodyNode* const elementOfTuple = &read;
     BodyNode tuple;
     tuple.nodeClass = BodyNodeClass::MakeTuple;
-    tuple.type = values.getTupleType(makeConstArrayView(&typeOfThis, 1));
+    tuple.classifier = values.getTupleType(makeConstArrayView(&typeOfThis, 1));
     tuple.children = makeConstArrayView(&elementOfTuple, 1);
     SLANG_CHECK(verifyBodyNode(&tuple, problem));
-    tuple.type = typeOfThis;
+    tuple.classifier = typeOfThis;
     SLANG_CHECK(!verifyBodyNode(&tuple, problem));
 
     // A `DefaultValue` names a parameter.
     //
     BodyNode defaultValue;
     defaultValue.nodeClass = BodyNodeClass::DefaultValue;
-    defaultValue.type = typeOfThis;
+    defaultValue.classifier = typeOfThis;
     SLANG_CHECK(!verifyBodyNode(&defaultValue, problem));
 
     // An `Element` has an array whose type is an array type, which no tuple type is.
@@ -6544,7 +6697,7 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
     const BodyNode* const partsOfElement[] = {&thisExpr, &read};
     BodyNode element;
     element.nodeClass = BodyNodeClass::Element;
-    element.type = typeOfThis;
+    element.classifier = typeOfThis;
     element.children = makeConstArrayView(partsOfElement, 2);
     SLANG_CHECK(!verifyBodyNode(&element, problem));
 
@@ -6552,7 +6705,7 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
     //
     BodyNode makeArray;
     makeArray.nodeClass = BodyNodeClass::MakeArray;
-    makeArray.type = typeOfThis;
+    makeArray.classifier = typeOfThis;
     SLANG_CHECK(!verifyBodyNode(&makeArray, problem));
 
     // A `MakeVector` and a `MakeVectorFromScalar` have a vector type, which no tuple
@@ -6560,7 +6713,7 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
     //
     BodyNode makeVector;
     makeVector.nodeClass = BodyNodeClass::MakeVector;
-    makeVector.type = typeOfThis;
+    makeVector.classifier = typeOfThis;
     SLANG_CHECK(!verifyBodyNode(&makeVector, problem));
     makeVector.nodeClass = BodyNodeClass::MakeVectorFromScalar;
     makeVector.children = makeConstArrayView(&elementOfTuple, 1);
@@ -6641,10 +6794,10 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
     const BodyNode* const partsOfSwitchOnPlace[] = {&thisExpr, &firstCase, &secondCase};
     valueOfFirstCase.nodeClass = BodyNodeClass::ValueExpr;
     valueOfFirstCase.value = constantOne;
-    valueOfFirstCase.type = typeOfThis;
+    valueOfFirstCase.classifier = typeOfThis;
     valueOfSecondCase.nodeClass = BodyNodeClass::ValueExpr;
     valueOfSecondCase.value = constantTwo;
-    valueOfSecondCase.type = typeOfThis;
+    valueOfSecondCase.classifier = typeOfThis;
     firstCase.nodeClass = BodyNodeClass::SwitchCase;
     firstCase.children = makeConstArrayView(partsOfFirstCase, 2);
     secondCase.nodeClass = BodyNodeClass::SwitchCase;
@@ -6654,10 +6807,10 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
     valueOfSecondCase.value = constantOne;
     SLANG_CHECK(!verifyBodyNode(&switchNode, problem));
     valueOfSecondCase.value = values.getIntValue(typeOfTuple, 2);
-    valueOfSecondCase.type = typeOfTuple;
+    valueOfSecondCase.classifier = typeOfTuple;
     SLANG_CHECK(!verifyBodyNode(&switchNode, problem));
     valueOfSecondCase.value = constantTwo;
-    valueOfSecondCase.type = typeOfThis;
+    valueOfSecondCase.classifier = typeOfThis;
     secondCase.children = makeConstArrayView(partsOfCaseOfRead, 2);
     SLANG_CHECK(!verifyBodyNode(&switchNode, problem));
     secondCase.children = makeConstArrayView(partsOfSecondCase, 2);
@@ -6742,11 +6895,11 @@ SLANG_UNIT_TEST(bodyVerifierChecksSwizzlesAndBufferElements, NoRenderApi)
     const BodyNode* const partsWithChangedPosition[] = {vector, position, &changedPosition};
     const BodyNode* const partsWithVectorAsPosition[] = {vector, position, vector};
     changedSwizzle.children = makeConstArrayView(partsWithChangedPosition, 3);
-    changedPosition.value = values.getIntValue(position->type, 2);
+    changedPosition.value = values.getIntValue(position->classifier, 2);
     SLANG_CHECK(verifyBodyNode(&changedSwizzle, problem));
-    changedPosition.value = values.getIntValue(position->type, 3);
+    changedPosition.value = values.getIntValue(position->classifier, 3);
     SLANG_CHECK(!verifyBodyNode(&changedSwizzle, problem));
-    changedPosition.value = values.getIntValue(position->type, -1);
+    changedPosition.value = values.getIntValue(position->classifier, -1);
     SLANG_CHECK(!verifyBodyNode(&changedSwizzle, problem));
     changedSwizzle.children = makeConstArrayView(partsWithVectorAsPosition, 3);
     SLANG_CHECK(!verifyBodyNode(&changedSwizzle, problem));
@@ -6762,9 +6915,9 @@ SLANG_UNIT_TEST(bodyVerifierChecksSwizzlesAndBufferElements, NoRenderApi)
     const BodyNode* const partsWithPlaceAsIndex[] = {buffer, index->children[0]};
     BodyNode changedBufferElement = *bufferElement;
     SLANG_CHECK(verifyBodyNode(bufferElement, problem));
-    changedBufferElement.type = index->type;
+    changedBufferElement.classifier = index->classifier;
     SLANG_CHECK(!verifyBodyNode(&changedBufferElement, problem));
-    changedBufferElement.type = bufferElement->type;
+    changedBufferElement.classifier = bufferElement->classifier;
     changedBufferElement.children = makeConstArrayView(partsWithVectorAsBuffer, 2);
     SLANG_CHECK(!verifyBodyNode(&changedBufferElement, problem));
     changedBufferElement.children = makeConstArrayView(partsWithPlaceAsIndex, 2);
@@ -6793,11 +6946,11 @@ SLANG_UNIT_TEST(bodyVerifierChecksErrorHandling, NoRenderApi)
     BodyNode callee;
     callee.nodeClass = BodyNodeClass::ValueExpr;
     callee.value = unitType;
-    callee.type = funcType;
+    callee.classifier = funcType;
     const BodyNode* const calleeOfCall = &callee;
     BodyNode call;
     call.nodeClass = BodyNodeClass::Call;
-    call.type = unitType;
+    call.classifier = unitType;
     call.children = makeConstArrayView(&calleeOfCall, 1);
 
     // The node that holds a call of a function that throws is a `Try`, which has the
@@ -6806,7 +6959,7 @@ SLANG_UNIT_TEST(bodyVerifierChecksErrorHandling, NoRenderApi)
     const BodyNode* const callOfTry = &call;
     BodyNode tryExpr;
     tryExpr.nodeClass = BodyNodeClass::Try;
-    tryExpr.type = unitType;
+    tryExpr.classifier = unitType;
     tryExpr.children = makeConstArrayView(&callOfTry, 1);
     BodyNode exprStmt;
     exprStmt.nodeClass = BodyNodeClass::ExprStmt;
@@ -6817,15 +6970,15 @@ SLANG_UNIT_TEST(bodyVerifierChecksErrorHandling, NoRenderApi)
     exprStmt.children = makeConstArrayView(&callOfTry, 1);
     SLANG_CHECK(!verifyBodyNode(&exprStmt, problem));
     exprStmt.children = makeConstArrayView(&tryOfStmt, 1);
-    tryExpr.type = funcType;
+    tryExpr.classifier = funcType;
     SLANG_CHECK(!verifyBodyNode(&exprStmt, problem));
-    tryExpr.type = unitType;
+    tryExpr.classifier = unitType;
 
     // A `Try` holds a call of a function that throws, and nothing else.
     //
     BodyNode errorExpr;
     errorExpr.nodeClass = BodyNodeClass::ErrorExpr;
-    errorExpr.type = values.getErrorValue();
+    errorExpr.classifier = values.getErrorValue();
     const BodyNode* const errorOfTry = &errorExpr;
     tryExpr.children = makeConstArrayView(&errorOfTry, 1);
     SLANG_CHECK(!verifyBodyNode(&exprStmt, problem));
@@ -6857,14 +7010,14 @@ SLANG_UNIT_TEST(bodyVerifierChecksErrorHandling, NoRenderApi)
     contentOfVariable.contentClass = DeclContentClass::LocalBinding;
     contentOfVariable.binding = &variableOfClause;
     variableOfClause.content = &contentOfVariable;
-    clause.type = unitType;
+    clause.classifier = unitType;
     SLANG_CHECK(!verifyBodyNode(&doCatch, problem));
-    clause.type = nullptr;
+    clause.classifier = nullptr;
     clause.binding = &variableOfClause;
     SLANG_CHECK(!verifyBodyNode(&doCatch, problem));
-    clause.type = unitType;
+    clause.classifier = unitType;
     SLANG_CHECK(verifyBodyNode(&doCatch, problem));
-    clause.type = nullptr;
+    clause.classifier = nullptr;
     clause.binding = nullptr;
 
     // A `Throw` holds one expression, which is a value.
@@ -6872,7 +7025,7 @@ SLANG_UNIT_TEST(bodyVerifierChecksErrorHandling, NoRenderApi)
     BodyNode thrownError;
     thrownError.nodeClass = BodyNodeClass::ValueExpr;
     thrownError.value = unitType;
-    thrownError.type = unitType;
+    thrownError.classifier = unitType;
     const BodyNode* const thrownErrorOfThrow = &thrownError;
     BodyNode throwStmt;
     throwStmt.nodeClass = BodyNodeClass::Throw;

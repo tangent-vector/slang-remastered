@@ -242,10 +242,14 @@ AnalysisResult Checker::computeSignature(AnalysisRun& run)
 /// source text lacks it, which the parser has reported, and the result is then the
 /// error value, without another report.
 ///
-const Value* Checker::checkOptionalTypeTerm(const CheckContext& context, const CSTTerm* term)
+ValueRef<ProperType> Checker::checkOptionalTypeTerm(
+    const CheckContext& context,
+    const CSTTerm* term)
 {
+    // The error value stands in for the type that a missing term was meant to state.
+    //
     if (!term)
-        return m_values.getErrorValue();
+        return cast<ProperType>(m_values.getErrorValue());
     return checkAndGetValueOfProperTypeTerm(context, term);
 }
 
@@ -371,7 +375,7 @@ const Value* Checker::getTypeOfVariable(const CheckContext& context, const DeclB
             requireFact(context.run, Analysis::Initializer, binding).node;
         if (!initialValue)
             return m_values.getErrorValue();
-        return initialValue->type;
+        return initialValue->classifier;
     }
     diagnose(
         context,
@@ -427,7 +431,7 @@ const Value* Checker::getFuncTypeOfCallable(const CheckContext& context, const D
 
     // A callable states the type of the errors that it throws in a `throws` clause.
     //
-    const Value* errorType = nullptr;
+    ValueRef<ProperType> errorType;
     if (const CSTThrowsClause* throwsClause = findThrowsClause(signature->effects))
         errorType = checkAndGetValueOfProperTypeTerm(context, throwsClause->errorType);
 

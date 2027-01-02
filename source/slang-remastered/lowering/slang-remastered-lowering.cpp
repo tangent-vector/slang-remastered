@@ -1315,7 +1315,7 @@ private:
         IRInst* tag =
             m_builder.getIntValue(m_builder.getIntType(), getCountOfEnumCasesBefore(enumCase));
         return code.builder.emitIntrinsicInst(
-            lowerType(code.genericEnvironment, node->type),
+            lowerType(code.genericEnvironment, node->classifier),
             Slang::kIROp_CastIntToEnum,
             1,
             &tag);
@@ -2610,7 +2610,7 @@ private:
         //
         case BodyNodeClass::LocalVar:
             {
-                IRInst* var = builder.emitVar(lowerType(code.genericEnvironment, node->type));
+                IRInst* var = builder.emitVar(lowerType(code.genericEnvironment, node->classifier));
                 addNameHint(var, node->binding);
                 if (children.getCount() != 0)
                     builder.emitStore(var, lowerExpr(code, children[0]));
@@ -2631,7 +2631,8 @@ private:
                 if (children.getCount() != 0)
                     place.inst = lowerExpr(code, children[0]);
                 else
-                    place.inst = builder.getPoison(lowerType(code.genericEnvironment, node->type));
+                    place.inst =
+                        builder.getPoison(lowerType(code.genericEnvironment, node->classifier));
                 code.variables.add(node->binding, place);
                 return;
             }
@@ -2732,7 +2733,7 @@ private:
         case BodyNodeClass::Throw:
             {
                 IRInst* thrownError = lowerExpr(code, children[0]);
-                emitJumpToClauseOrThrow(code, children[0]->type, thrownError);
+                emitJumpToClauseOrThrow(code, children[0]->classifier, thrownError);
                 return;
             }
 
@@ -2847,7 +2848,7 @@ private:
             startBlock(code, headOfLoop);
 
             BlockOfCatchClause clause;
-            clause.typeOfThrownErrors = children[i + 1]->type;
+            clause.typeOfThrownErrors = children[i + 1]->classifier;
             clause.block = blocksOfClauses[i];
             code.catchClausesAround.add(clause);
         }
@@ -2868,7 +2869,8 @@ private:
             if (clause->binding)
             {
                 LoweredPlace place;
-                place.inst = builder.emitParam(lowerType(code.genericEnvironment, clause->type));
+                place.inst =
+                    builder.emitParam(lowerType(code.genericEnvironment, clause->classifier));
                 addNameHint(place.inst, clause->binding);
                 code.variables.add(clause->binding, place);
             }
@@ -3099,7 +3101,7 @@ private:
         //
         IRBuilder& builder = code.builder;
         const ConstArrayView<const BodyNode*> children = node->children;
-        const Value* arrayType = children[0]->type;
+        const Value* arrayType = children[0]->classifier;
         IRInst* array = lowerExpr(code, children[0]);
         IRInst* elementCount =
             lowerCompileTimeValue(code.genericEnvironment, getElementCountOfArrayType(arrayType));
@@ -3136,7 +3138,7 @@ private:
         startBlock(code, bodyBlock);
         LoweredPlace element;
         element.inst = builder.emitElementExtract(
-            lowerType(code.genericEnvironment, node->type),
+            lowerType(code.genericEnvironment, node->classifier),
             array,
             builder.emitLoad(indexVar));
         code.variables.add(node->binding, element);
@@ -3175,7 +3177,7 @@ private:
         // because the IR type of a value of a generic enum is a `specialize`
         // instruction, and no enum type.
         //
-        if (isEnumType(children[0]->type))
+        if (isEnumType(children[0]->classifier))
         {
             subject = builder.emitIntrinsicInst(
                 builder.getIntType(),
@@ -3237,33 +3239,28 @@ private:
 
     /// Is the type `type` an enum, with or without generic arguments?
     ///
-    static bool isEnumType(const Value* type)
-    {
-        switch (type->valueClass)
-        {
-        case ValueClass::DirectDeclRef:
-        case ValueClass::StaticMemberRef:
-        case ValueClass::SpecializedValue:
-            return EnumDeclContent::contains(type);
-        default:
-            return false;
-        }
-    }
+    static bool isEnumType(const Value* type) { return EnumDeclContent::contains(type); }
 
     /// Get the integer of the IR that stands for the constant of `valueNode`, a value
-    /// of a `SwitchCase`: the integer of a constant of the type `Int`, or the number of
-    /// the cases that stand before an enum case in its enum, which is the number that
-    /// `lowerEnumCase` gives the case.
+    /// of a `SwitchCase`: the constant of an integer type itself, or the number of the
+    /// cases that stand before an enum case in its enum, which is the number that
+    /// `lowerEnumCase` gives the case, as an integer of the type `Int`.
     ///
     IRInst* lowerValueOfSwitchCase(const BodyNode* valueNode)
     {
-        IRType* intType = m_builder.getIntType();
+        // A constant of an integer type has the type of the subject, which the
+        // instruction compares it with.
+        //
         const Value* constant = valueNode->value;
         if (isValueOfClass(constant, ValueClass::IntValue))
-            return m_builder.getIntValue(intType, getIntegerOfIntValue(constant));
+            return lowerConstant(constant);
+
+        // The subject of an enum is lowered to the number of its case, which is an
+        // integer of the type `Int`.
+        //
         const DeclBinding* enumCase = getBindingOfPath(constant);
         SLANG_ASSERT(getLeafContent(enumCase)->contentClass == DeclContentClass::EnumCase);
-        return m_builder.getIntValue(intType, getCountOfEnumCasesBefore(enumCase));
+        return m_builder.getIntValue(m_builder.getIntType(), getCountOfEnumCasesBefore(enumCase));
     }
 
     /// Is the block that the builder of `code` points at still open: does it lack the
@@ -3338,7 +3335,7 @@ private:
                     reportNotSupported(
                         "a read of a variable in the value of a constant",
                         getRangeOfNode(*code.tree, node->syntaxNode));
-                    return builder.getPoison(lowerType(code.genericEnvironment, node->type));
+                    return builder.getPoison(lowerType(code.genericEnvironment, node->classifier));
                 }
                 return builder.emitLoad(place.inst);
             }
@@ -3363,7 +3360,7 @@ private:
         //
         case BodyNodeClass::Member:
             {
-                IRType* fieldType = lowerType(code.genericEnvironment, node->type);
+                IRType* fieldType = lowerType(code.genericEnvironment, node->classifier);
                 IRInst* base = lowerExpr(code, children[0]);
                 IRInst* key = getKeyOfField(node);
                 return builder.emitFieldExtract(fieldType, base, key);
@@ -3374,7 +3371,7 @@ private:
         //
         case BodyNodeClass::Element:
             {
-                IRType* elementType = lowerType(code.genericEnvironment, node->type);
+                IRType* elementType = lowerType(code.genericEnvironment, node->classifier);
                 IRInst* array = lowerExpr(code, children[0]);
                 IRInst* index = lowerExpr(code, children[1]);
                 return builder.emitElementExtract(elementType, array, index);
@@ -3385,7 +3382,7 @@ private:
         //
         case BodyNodeClass::BufferElement:
             {
-                IRType* elementType = lowerType(code.genericEnvironment, node->type);
+                IRType* elementType = lowerType(code.genericEnvironment, node->classifier);
                 IRInst* operands[] = {lowerExpr(code, children[0]), lowerExpr(code, children[1])};
                 return builder
                     .emitIntrinsicInst(elementType, Slang::kIROp_StructuredBufferLoad, 2, operands);
@@ -3401,7 +3398,7 @@ private:
                 for (Index i = 1; i < children.getCount(); i++)
                     positions.add(uint32_t(getIntegerOfIntValue(children[i]->value)));
                 return builder.emitSwizzle(
-                    lowerType(code.genericEnvironment, node->type),
+                    lowerType(code.genericEnvironment, node->classifier),
                     vector,
                     Slang::UInt(positions.getCount()),
                     positions.getBuffer());
@@ -3417,7 +3414,7 @@ private:
                 for (const BodyNode* child : children)
                     elements.add(lowerExpr(code, child));
                 return builder.emitMakeTuple(
-                    lowerType(code.genericEnvironment, node->type),
+                    lowerType(code.genericEnvironment, node->classifier),
                     elements);
             }
 
@@ -3427,7 +3424,7 @@ private:
                 for (const BodyNode* child : children)
                     elements.add(lowerExpr(code, child));
                 return builder.emitMakeArray(
-                    lowerType(code.genericEnvironment, node->type),
+                    lowerType(code.genericEnvironment, node->classifier),
                     Slang::UInt(elements.getCount()),
                     elements.getBuffer());
             }
@@ -3441,13 +3438,13 @@ private:
                 for (const BodyNode* child : children)
                     parts.add(lowerExpr(code, child));
                 return builder.emitMakeVector(
-                    lowerType(code.genericEnvironment, node->type),
+                    lowerType(code.genericEnvironment, node->classifier),
                     parts);
             }
 
         case BodyNodeClass::MakeVectorFromScalar:
             return builder.emitMakeVectorFromScalar(
-                lowerType(code.genericEnvironment, node->type),
+                lowerType(code.genericEnvironment, node->classifier),
                 lowerExpr(code, children[0]));
 
         default:
@@ -3483,7 +3480,7 @@ private:
 
                 // We state the type of the field, as `lowerExpr` does for a `Member`.
                 //
-                IRType* fieldType = lowerType(code.genericEnvironment, node->type);
+                IRType* fieldType = lowerType(code.genericEnvironment, node->classifier);
                 LoweredPlace place;
                 place.isAddress = basePlace.isAddress;
                 IRInst* key = getKeyOfField(node);
@@ -3506,7 +3503,7 @@ private:
         //
         case BodyNodeClass::BufferElement:
             {
-                IRType* elementType = lowerType(code.genericEnvironment, node->type);
+                IRType* elementType = lowerType(code.genericEnvironment, node->classifier);
                 IRInst* operands[] = {
                     lowerExpr(code, node->children[0]),
                     lowerExpr(code, node->children[1])};
@@ -3532,7 +3529,7 @@ private:
                 const LoweredPlace arrayPlace = lowerPlace(code, array);
                 IRInst* index = lowerExpr(code, node->children[1]);
 
-                IRType* elementType = lowerType(code.genericEnvironment, node->type);
+                IRType* elementType = lowerType(code.genericEnvironment, node->classifier);
                 LoweredPlace place;
                 place.isAddress = arrayPlace.isAddress;
                 if (arrayPlace.isAddress)
@@ -3596,7 +3593,7 @@ private:
                 code.genericEnvironment,
                 node->value,
                 getCompileTimeConstant(binding),
-                lowerType(code.genericEnvironment, node->type));
+                lowerType(code.genericEnvironment, node->classifier));
             return place;
 
         default:
@@ -3619,7 +3616,7 @@ private:
         //
         LoweredPlace place;
         place.inst = code.builder.getPoison(
-            code.builder.getPtrType(lowerType(code.genericEnvironment, node->type)));
+            code.builder.getPtrType(lowerType(code.genericEnvironment, node->classifier)));
         place.isAddress = true;
         return place;
     }
@@ -3658,7 +3655,7 @@ private:
     IRInst* lowerConditional(CodeContext& code, const BodyNode* node)
     {
         IRBuilder& builder = code.builder;
-        IRType* type = lowerType(code.genericEnvironment, node->type);
+        IRType* type = lowerType(code.genericEnvironment, node->classifier);
 
         // The value of a constant stands where no code runs, so it cannot branch.
         //
@@ -3721,7 +3718,7 @@ private:
         const BodyNode* calleeNode = node->children[0];
         const Value* calleeReference = calleeNode->value;
         const DeclBinding* callee = getBindingOfPath(calleeReference);
-        const ConstArrayView<const Value*> params = getParamsOfFuncType(calleeNode->type);
+        const ConstArrayView<const Value*> params = getParamsOfFuncType(calleeNode->classifier);
         SLANG_ASSERT(node->children.getCount() == params.getCount() + 1);
 
         List<IRInst*> arguments;
@@ -3737,7 +3734,7 @@ private:
         // A constructor of a scalar core type converts its one argument to that type,
         // which is a cast in the IR.
         //
-        IRType* resultType = lowerType(code.genericEnvironment, node->type);
+        IRType* resultType = lowerType(code.genericEnvironment, node->classifier);
         if (isConstructorOfScalarCoreType(callee))
         {
             SLANG_ASSERT(arguments.getCount() == 1);
@@ -3765,7 +3762,7 @@ private:
         }
 
         IRInst* func = lowerCallee(code, calleeNode);
-        const Value* errorType = getErrorTypeOfFuncType(calleeNode->type);
+        const Value* errorType = getErrorTypeOfFuncType(calleeNode->classifier);
         if (!errorType)
             return builder.emitCallInst(resultType, func, arguments);
 
@@ -3804,7 +3801,7 @@ private:
         //
         const Value* calleeReference = calleeNode->value;
         const DeclBinding* callee = getBindingOfPath(calleeReference);
-        IRType* funcType = lowerType(code.genericEnvironment, calleeNode->type);
+        IRType* funcType = lowerType(code.genericEnvironment, calleeNode->classifier);
 
         // A requirement of an interface that the call reaches through a witness is
         // what the witness table of that witness holds for the key of the

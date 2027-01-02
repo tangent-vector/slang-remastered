@@ -213,8 +213,9 @@ inline bool isValueOfClass(const Value* value, ValueClass valueClass)
 /// Is `value` the error value?
 ///
 /// The error value stands in for a value that a mistake in the source text keeps the
-/// front end from knowing. A diagnostic has reported that mistake when the error value
-/// is created, so code that meets the error value reports nothing more about it.
+/// front end from knowing. Code that gives the error value for a mistake has reported
+/// the mistake, or has the error value from code that did, so code that meets the error
+/// value reports nothing more about it.
 ///
 /// `value` must not be null.
 ///
@@ -402,17 +403,14 @@ const Value* getCalleeOfCallValue(const Value* callValue);
 ///
 ConstArrayView<const Value*> getArgumentsOfCallValue(const Value* callValue);
 
-/// Does the type `type` have an error: is it the error value, or a tuple type or a
-/// function type of which a part has an error?
+/// Does `value` have an error: is it the error value, or a tuple type or a function
+/// type of which a part has an error?
 ///
 /// No other type has a part with an error: a reference to a generic declaration holds
-/// no generic argument with an error.
+/// no generic argument with an error. A value that is no type, such as a kind, a
+/// compile-time value or a witness, has an error exactly when it is the error value.
 ///
-/// `type` can also be a value of another sort that stands as a generic argument: a
-/// compile-time value, or a witness. Such a value has an error exactly when it is the
-/// error value.
-///
-bool doesTypeHaveError(const Value* type);
+bool doesValueHaveError(const Value* value);
 
 /// Does `type` have the *form of an array type*: is it a reference to what a generic
 /// declaration wraps, at exactly two generic arguments?

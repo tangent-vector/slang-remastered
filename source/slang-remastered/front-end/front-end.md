@@ -7,7 +7,7 @@ Lowering is a build target of its own, because the front end does not use the IR
 
 ## Parts
 
-The main parts of the front end are:
+The front end has three main parts:
 
 - [The lexer](lexer/lexer.md) turns a source unit into a list of tokens.
 - [The parser](parser/parser.md) turns the token lists of the source units of a module into [concrete syntax trees](cst/cst.md).
@@ -40,7 +40,8 @@ Four rules keep the boundary narrow:
   The declarations of the front end are in the namespace `SlangRemastered`, which is not nested in `Slang`.
   A front end needs types with names such as `Type`, `Decl`, `Token` and `Scope`, and the rest of the compiler already declares types with those names in `Slang`.
   Inside a namespace nested in `Slang`, an unqualified use of such a name would refer to the existing type whenever the front end's own declaration was missing or not yet visible, and the C++ compiler would accept it.
-  The project's [coding conventions](../../../docs/design/coding-conventions.md) ask for the namespace `Slang`, and record `SlangRemastered` as an exception.
+  The project's [coding conventions](../../../docs/design/coding-conventions.md) ask for the namespace `Slang`, so that a name of the project cannot clash with a name of a program that links the compiler statically, and they record `SlangRemastered` as an exception.
+  A second namespace of the project's own protects against such a clash as `Slang` does.
 - **No process-wide mutable state.**
   The front end declares no variable with static or thread storage duration unless the variable is `const`.
   State that changes belongs to a value that a caller of the front end creates and owns, so that two compilations in one process cannot affect each other through the front end.
@@ -59,9 +60,10 @@ The variable `slang_remastered_front_end_allowed_paths` in [`CMakeLists.txt`](..
 
 A text template of the front end, which [Generated Code](#generated-code) describes, may load a Lua file of this directory.
 It may also load three Lua files of `source/slang/`, from which the build generates the [diagnostic structs](#diagnostics): `slang-diagnostics.lua`, `slang-rich-diagnostics.h.lua` and `slang-diagnostics-helpers.lua`.
-It loads no other Lua file.
+It loads no other Lua file, and nothing checks which Lua files a text template of the front end loads.
 
-The front end uses nothing else from the source tree:
+The front end uses nothing else from the source tree, and it leaves two services of `source/core/` unused.
+Each of the following exclusions has a reason:
 
 - It uses neither the AST nor the legacy front end, because it is to replace the legacy front end, and represents programs with types of its own.
 - It uses neither the lexer nor the token types of `source/compiler-core/`, because it has a lexer of its own.
@@ -70,6 +72,8 @@ The front end uses nothing else from the source tree:
 - It does not open files: its caller gives it the text of each source file.
 - It does not use a process-wide singleton of `source/core/`, because of the rule against process-wide mutable state.
 
+A change that needs the front end to use something else adds it in the same change, with its purpose: a header as an entry of the list in `CMakeLists.txt`, and a Lua file of another directory in the paragraph above about text templates.
+
 The front end never writes `using namespace Slang`.
 Three _imported-names headers_ import what the front end uses from the namespace `Slang` into `SlangRemastered`, one name or one nested namespace at a time:
 
@@ -77,7 +81,8 @@ Three _imported-names headers_ import what the front end uses from the namespace
 - `slang-remastered-imported-source-loc-names.h` imports the names of source locations and of the source manager.
 - `slang-remastered-imported-diagnostic-names.h` imports the names of the diagnostic sink and of the `DiagnosticInfo` objects.
 
-Every other file of the front end writes an imported name without `Slang::`, so the imported-names headers record which names of `Slang` the front end uses.
+Every other file of the front end writes an imported name without `Slang::`.
+A change that makes a file of the front end write another name of `Slang` adds the name to an imported-names header, and a change that removes the last use of an imported name removes its import, so that the imported-names headers record which names of `Slang` the front end uses.
 
 The CTest test `slang-remastered-front-end-passes-check-of-uses` checks the files of the front end against two rules:
 
@@ -116,7 +121,8 @@ Three facts about the generated code are particular to the front end:
 
 - The front end uses text templates alone.
   The tool can also parse C++ declarations that the `FIDDLE()` macro marks, which the same design principle excludes.
-  The build therefore runs the tool with its `--templates-only` option, and fails on a file of the front end that invokes the macro.
+  The build therefore runs the tool with its `--templates-only` option, and fails on a file of the front end that holds the name `FIDDLE` outside a template marker, even in a comment or in a string literal.
+  A comment of the front end therefore calls the tool "Fiddle".
 - A text template names a Lua file by its path from the root of the repository, and loads only Lua files under `source/`.
   The build runs the tool again when a Lua file under `source/` changes, and it depends on no other Lua file.
 - A header of the front end can include its generated file, so each target that links the front end gets the directory of the generated files as an include directory.
@@ -127,8 +133,19 @@ The remastered front end reports a condition under the diagnostic ID under which
 A condition is the same only where both languages make it the same thing: the legacy lexer warns that it reads `0755` as an octal literal, and the lexer of the remastered front end rejects that literal, so the two report under different IDs.
 
 `source/slang/slang-diagnostics.lua` is the Lua catalog of diagnostics: each of its definitions gives a diagnostic its diagnostic ID, its severity and its messages.
-Both front ends report a diagnostic of that catalog from its one definition.
+A diagnostic that both front ends report has one definition there, and so one wording.
 A diagnostic that only the remastered front end reports is defined there as well.
+
+The checker reports a term that does not check against what its position expects with one diagnostic for every position, which [the description of the checker](checker/checker.md#type-terms) lists.
+The legacy front end has a diagnostic of its own for three of those positions, and the remastered front end reports them under the ID of the general diagnostic:
+
+| Condition                                                     | Legacy front end | Remastered front end |
+| ------------------------------------------------------------- | ---------------- | -------------------- |
+| A constraint that names no interface                          | 30401            | 31445                |
+| A base of a struct or of an extension that names no interface | 30811, 30813     | 31445                |
+| A `case` label whose value is not known at link time          | 39999            | 31442                |
+
+The remastered front end does not report an array type with a negative element count, which the legacy front end reports as 30025: [the description of the checker](checker/checker.md#type-terms) says why.
 
 The build generates a _diagnostic struct_ for each definition of the catalog, in the namespace `SlangRemastered::Diagnostics`, which `slang-remastered-diagnostics.h` declares.
 The struct has a text field for each text that a message shows in place of an interpolation, and a source range for each location.

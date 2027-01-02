@@ -175,9 +175,9 @@ const Value* getElementTypeOfBufferType(const Value* bufferType)
     return getArgumentsOfSpecializedValue(bufferType)[0];
 }
 
-bool doesTypeHaveError(const Value* type)
+bool doesValueHaveError(const Value* value)
 {
-    if (isErrorValue(type))
+    if (isErrorValue(value))
         return true;
 
     // A tuple type and a function type are built from other types, and can have a
@@ -186,28 +186,28 @@ bool doesTypeHaveError(const Value* type)
     // with an error: `getSpecializedValue` accepts none, and a substitution that
     // gives an argument an error gives the error value for the whole reference.
     //
-    if (isValueOfClass(type, ValueClass::TupleType))
+    if (isValueOfClass(value, ValueClass::TupleType))
     {
-        for (const Value* elementType : getElementsOfTupleType(type))
+        for (const Value* elementType : getElementsOfTupleType(value))
         {
-            if (doesTypeHaveError(elementType))
+            if (doesValueHaveError(elementType))
                 return true;
         }
         return false;
     }
-    if (isValueOfClass(type, ValueClass::FuncType))
+    if (isValueOfClass(value, ValueClass::FuncType))
     {
-        for (const Value* param : getParamsOfFuncType(type))
+        for (const Value* param : getParamsOfFuncType(value))
         {
-            if (doesTypeHaveError(getTypeOfFuncTypeParam(param)))
+            if (doesValueHaveError(getTypeOfFuncTypeParam(param)))
                 return true;
         }
-        if (doesTypeHaveError(getResultTypeOfFuncType(type)))
+        if (doesValueHaveError(getResultTypeOfFuncType(value)))
             return true;
-        const Value* errorType = getErrorTypeOfFuncType(type);
+        const Value* errorType = getErrorTypeOfFuncType(value);
         if (!errorType)
             return false;
-        return doesTypeHaveError(errorType);
+        return doesValueHaveError(errorType);
     }
     return false;
 }
@@ -400,8 +400,9 @@ bool ProperType::contains(const Value* value)
         }
     }
 
-    // Any other type stores its classifier, when it has one. A `FuncTypeParam` is a
-    // part of the encoding of a function type, and has none.
+    // Any other value is a proper type when it stores the kind of proper types as its
+    // classifier. A universe stores no classifier, and neither does a `FuncTypeParam`,
+    // which is a part of the encoding of a function type, so neither is a proper type.
     //
     const Value* classifier = getStoredClassifier(value);
     if (!classifier)
@@ -862,7 +863,7 @@ const Value* ValueTable::getSpecializedValue(
     operands.add(generic);
     for (const Value* argument : arguments)
     {
-        SLANG_ASSERT(!doesTypeHaveError(argument));
+        SLANG_ASSERT(!doesValueHaveError(argument));
         operands.add(argument);
     }
     return getUniqueValue(
@@ -1045,7 +1046,7 @@ const Value* ValueTable::substituteInOperands(
             for (const Value* argument : getArgumentsOfSpecializedValue(value))
             {
                 const Value* newArgument = substituteInOperands(argument, argumentsOfParams);
-                if (doesTypeHaveError(newArgument))
+                if (doesValueHaveError(newArgument))
                     return getErrorValue();
                 arguments.add(newArgument);
             }
@@ -1094,7 +1095,7 @@ const Value* ValueTable::substituteInOperands(
             const Value* conformingType = substituteInOperands(
                 getConformingTypeOfConformanceProposition(value),
                 argumentsOfParams);
-            if (doesTypeHaveError(conformingType))
+            if (doesValueHaveError(conformingType))
                 return getErrorValue();
             return getConformanceProposition(interfaceReference, conformingType);
         }
@@ -1110,13 +1111,21 @@ const Value* ValueTable::substituteInOperands(
             const Value* type = substituteInOperands(getStoredClassifier(value), argumentsOfParams);
             const Value* callee =
                 substituteInOperands(getCalleeOfCallValue(value), argumentsOfParams);
-            if (doesTypeHaveError(type) || isErrorValue(callee))
+            // A result type that the replacement gives an error leaves no type for the
+            // call to have.
+            //
+            if (doesValueHaveError(type))
+                return getErrorValue();
+
+            // The replacement has made the path to the function the error value.
+            //
+            if (isErrorValue(callee))
                 return getErrorValue();
             List<const Value*> arguments;
             for (const Value* argument : getArgumentsOfCallValue(value))
             {
                 const Value* newArgument = substituteInOperands(argument, argumentsOfParams);
-                if (doesTypeHaveError(newArgument))
+                if (doesValueHaveError(newArgument))
                     return getErrorValue();
                 arguments.add(newArgument);
             }
@@ -1188,7 +1197,7 @@ const Value* ValueTable::getCallValue(
     List<int64_t> integers;
     for (const Value* argument : arguments)
     {
-        SLANG_ASSERT(!doesTypeHaveError(argument));
+        SLANG_ASSERT(!doesValueHaveError(argument));
         if (argument->valueClass != ValueClass::IntValue)
         {
             isEachArgumentConstant = false;

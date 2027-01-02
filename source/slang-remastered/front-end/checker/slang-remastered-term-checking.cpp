@@ -13,25 +13,31 @@
 //
 // - `checkTerm` prepares a term and checks it against the classifier that is expected
 //   of it. `checkPreparedTerm` does the same for a term that its caller has prepared.
-//   Every position that expects something of a term goes through one of the two: the
-//   type of a variable, a base of a declaration, a generic argument, an argument of a
-//   call, the condition of a statement. The result is a checked term whose classifier
-//   is the expected one, or an `ErrorExpr` after a report.
-// - `getValueOfTerm` gives the value that a checked term denotes, when that value is
-//   known at a given *rate* or earlier: at compile time, or at link time. It is the
-//   only way from a term to a value: the value of a checked term that names a type is
-//   that type, and the value of any other expression is what `evaluateExpr` computes.
+//   Every position that expects one classifier of a term goes through one of the two:
+//   the type of a variable, a base of a struct, of an extension or of an interface, a
+//   generic argument, an argument of a call, the condition of a statement. The result
+//   is a checked term whose classifier is the expected one, or an `ErrorExpr`.
+// - `checkTermOfAnyClassifier` checks a term in the one position that expects no one
+//   classifier: a base of an enum, which names an interface or a tag type.
+// - `evaluateExpr` is the one function that evaluates a checked term, for a position
+//   that requires its value at a given *rate* or earlier: at compile time, or at link
+//   time. It reports nothing.
+// - `getValueOfTerm` gives the value that `evaluateExpr` finds for a checked term, and
+//   reports a term without one. Every position that needs the value of a term and
+//   reports one without a value goes through it.
 // - `checkAndGetValueOfProperTypeTerm` and `checkAndGetValueOfInterfaceTerm` combine
-//   the two for the positions that need the value of a term of one classifier: the type
-//   of a variable, and the interface of a constraint or of a base.
+//   `checkTerm` and `getValueOfTerm` for the positions that need the value of a term of
+//   one classifier: the type of a variable, and the interface of a constraint or of a
+//   base.
 // - `judgeGenericArgument` checks a generic argument against the classifier of the
-//   declared parameter that takes it, and gets its value at link time, in the same two
-//   steps. It reports nothing, because another declaration with the same name can
-//   accept an argument that one declaration does not.
+//   declared parameter that takes it, and evaluates the checked argument at link time.
+//   It gives a judgment in place of a report that the parameter does not accept the
+//   argument, because another declaration with the same name can accept an argument
+//   that one declaration does not.
 //
-// `evaluateExpr` is the one function that evaluates an expression. The value of an
-// expression that holds a value by construction, as a literal or a name of a type does,
-// is that value. Beyond that, the function computes a call of a function of the core
+// `evaluateExpr` gives a `ValueExpr` the value that it holds, unless that value is a
+// reference to a variable: a constant, a type, and a reference to a function are each
+// their own value. Beyond that, the function computes a call of a function of the core
 // module that states a known operation, and it follows a compile-time constant to its
 // initial value. The value of such a call is a stuck call, which is a value of its own
 // that `hir.md` describes, when an argument is not known yet or the operation gives no
@@ -39,22 +45,24 @@
 //
 // The file also holds what `prepareTerm` needs in order to give a name its meaning:
 //
-// - Three kinds of name get their meaning before the lookup, because no declaration in
-//   a scope around the term gives it. `findTypeThatNameThisDenotes` gives the name
-//   `This` the type of the declaration around the term.
+// - Two kinds of name get their meaning before the lookup, because no declaration in a
+//   scope that the lookup reaches gives it. `findTypeThatNameThisDenotes` gives the
+//   name `This` the type of the declaration around the term, and
 //   `findRequirementOfBaseThatNameDenotes` gives a name inside an interface the
-//   requirement of a base of the interface. `findMembersOfExtendedTypeWithName` gives a
-//   name inside an extension the members of the extended type.
+//   requirement of a base of the interface.
+// - `lookUpNameFromCode` looks a name up for a term. Inside an extension, it lets the
+//   lookup reach the members of the extended type.
 // - `getReferenceFromInside`, `getReferenceToMember` and `normalizeReference` build
 //   the reference to a declaration in its one normal form, so that two terms that name
 //   one declaration give one value.
 //
-// One mistake in the source text gives one diagnostic. Each function of this file that
-// returns the value that a term denotes therefore returns the error value for a term
-// that has an error, after it has reported the error, and reports nothing about a term
-// whose part has an error, or about a checked term that is an `ErrorExpr`.
-// `judgeGenericArgument` and `evaluateExpr` report nothing themselves: each says in its
-// result that an error blocks it, and its caller then reports nothing either.
+// One mistake in the source text gives one diagnostic. A function of this file that
+// returns a checked term or the value of a term reports a mistake that it finds itself,
+// and returns an `ErrorExpr` or the error value for it. It reports nothing about a
+// mistake that a diagnostic has already reported: a term whose part has an error, a
+// checked term that is an `ErrorExpr`, or an expected classifier with an error.
+// `evaluateExpr` and `judgeGenericArgument` say in their results that such an error
+// blocks them, and their callers then report nothing either.
 //
 // A term with generic arguments, as in `Box<Int>`, denotes what a generic declaration
 // wraps, at those arguments. `specializeGenericAtPreparedArguments` builds the
@@ -73,9 +81,9 @@
 // The type `T[N]`, of the arrays of `N` elements of the type `T`, is the struct `Array`
 // of the core module at the generic arguments `T` and `N`.
 // `getArrayTypeOfSubscriptTerm` builds that reference from a subscript term whose base
-// denotes a type. The element type and the element count are generic arguments of that
-// struct, and the rule for the generic arguments of every generic declaration checks
-// them.
+// denotes no value of the program. The element type and the element count are generic
+// arguments of that struct, and the rule for the generic arguments of every generic
+// declaration checks them, so that rule reports a base that is no type.
 //
 // A generic type parameter has the requirements of the interface of each of its
 // constraints as its members: the constraint that it states after its name, and each
@@ -96,35 +104,29 @@
 namespace SlangRemastered
 {
 
-/// Find the innermost declaration of the content class `contentClass` whose member
-/// scope lies around a term whose names are looked up from `scope`, when neither that
-/// member scope nor a scope between it and the term holds a declaration with the name
-/// `name`. Returns null when no declaration of that class lies around the term in that
-/// way.
+/// Find the interface whose bases could require a member with the name `name`, for a
+/// term whose names are looked up from `scope`: the content of the innermost interface
+/// whose member scope lies around the term, when neither that member scope nor a scope
+/// between it and the term holds a declaration with the name. Returns null when no
+/// interface lies around the term in that way.
 ///
-/// The scope of the generic parameters of a generic declaration is outside its body.
-/// The terms that the declaration states before its body are looked up from that scope,
-/// so the declaration does not lie around any of them.
+/// The scope of the generic parameters of a generic interface is outside its body. The
+/// bases, the constraints and the `where` clauses of the interface are looked up from
+/// that scope, and none of them can name a member of the interface.
 ///
-static const DeclContent* findInnermostDeclarationOfClassWithoutNearerDeclarationOfName(
+static const DeclContent* findInterfaceWhoseBasesCouldRequireName(
     const Scope* scope,
-    UnownedStringSlice name,
-    DeclContentClass contentClass)
+    UnownedStringSlice name)
 {
     for (; scope; scope = scope->parent)
     {
-        // A declaration with the name that stands in the member scope, or nearer to the
-        // term than the member scope, is what the name means, and the lookup finds it.
+        // A declaration with the name that stands nearer to the term than the bases of
+        // the interface is what the name means, and the lookup finds it.
         //
         if (findBindingsWithName(*scope, name).getCount() != 0)
             return nullptr;
-
-        // The walk goes on past the scopes of every declaration of another class, and
-        // past the scopes of a declaration of the class that are not its member scope,
-        // such as the scope of its generic parameters.
-        //
         const DeclContent* owner = scope->owner;
-        if (owner->contentClass != contentClass)
+        if (owner->contentClass != DeclContentClass::Interface)
             continue;
         if (scope == owner->memberScope)
             return owner;
@@ -132,44 +134,28 @@ static const DeclContent* findInnermostDeclarationOfClassWithoutNearerDeclaratio
     return nullptr;
 }
 
-/// Find the interface whose bases could require a member with the name `name`, for a
-/// term whose names are looked up from `scope`: the content of the innermost interface
-/// whose member scope lies around the term, when neither that member scope nor a scope
-/// between it and the term holds a declaration with the name. Returns null when no
-/// interface lies around the term in that way.
+/// Find the innermost extension whose member scope is `scope` or lies around it.
+/// Returns null when `scope` lies in the body of no extension.
 ///
-/// The bases, the constraints and the `where` clauses of the interface are looked up
-/// from the scope of its generic parameters, and none of them can name a member of the
-/// interface.
+/// The scope of the generic parameters of a generic extension is outside its body. The
+/// term of the extended type, the bases and the `where` clauses of the extension are
+/// looked up from the scope around its members, so the extension lies around none of
+/// them.
 ///
-static const DeclContent* findInterfaceWhoseBasesCouldRequireName(
-    const Scope* scope,
-    UnownedStringSlice name)
+static const DeclContent* findInnermostExtensionAround(const Scope* scope)
 {
-    return findInnermostDeclarationOfClassWithoutNearerDeclarationOfName(
-        scope,
-        name,
-        DeclContentClass::Interface);
-}
-
-/// Find the extension whose extended type could have a member with the name `name`, for
-/// a term whose names are looked up from `scope`: the content of the innermost
-/// extension whose member scope lies around the term, when neither that member scope
-/// nor a scope between it and the term holds a declaration with the name. Returns null
-/// when no extension lies around the term in that way.
-///
-/// The term of the extended type, the bases and the `where` clauses of the extension
-/// are looked up from the scope around its members, and none of them can name a member
-/// of the extended type by the name alone.
-///
-static const DeclContent* findExtensionWhoseExtendedTypeCouldHaveMember(
-    const Scope* scope,
-    UnownedStringSlice name)
-{
-    return findInnermostDeclarationOfClassWithoutNearerDeclarationOfName(
-        scope,
-        name,
-        DeclContentClass::Extension);
+    for (; scope; scope = scope->parent)
+    {
+        // The walk goes on past the scopes of every declaration that is no extension,
+        // and past a scope of an extension that is not its member scope.
+        //
+        const DeclContent* owner = scope->owner;
+        if (owner->contentClass != DeclContentClass::Extension)
+            continue;
+        if (scope == owner->memberScope)
+            return owner;
+    }
+    return nullptr;
 }
 
 const DeclContent* findDeclarationThatGivesNameThisItsMeaning(
@@ -312,46 +298,46 @@ const Value* Checker::findRequirementOfBaseThatNameDenotes(
     return getReferenceToMember(context, requirements.witness, requirements.members[0]);
 }
 
-MembersOfExtendedType Checker::findMembersOfExtendedTypeWithName(
+LookupFromCode Checker::lookUpNameFromCode(
     const CheckContext& context,
+    const Scope* scope,
     UnownedStringSlice name)
 {
-    // The lookup of a name walks the scopes around the term, and the member scope of
-    // the extended type of an extension is none of them: the extension stands outside
-    // the declaration of the type. The lookup decides what the name means when no
-    // extension lies around the term, or when a declaration in the extension has the
-    // name.
+    // Outside every extension, the scopes around the code hold every declaration that
+    // the code can name.
     //
-    MembersOfExtendedType result;
-    const DeclContent* extension =
-        findExtensionWhoseExtendedTypeCouldHaveMember(context.scope, name);
+    LookupFromCode lookup;
+    const DeclContent* extension = findInnermostExtensionAround(scope);
     if (!extension)
-        return result;
+    {
+        lookup.result = lookUpName(scope, name);
+        return lookup;
+    }
 
     // The fact of `ExtendedType` is the error value for an extended type that a
     // diagnostic has reported. We do not know the members of the type that the
-    // extension was meant to extend.
+    // extension was meant to extend, so the lookup reaches none of them. A name that a
+    // scope around the code declares keeps that meaning, although a member of the
+    // extended type could have shadowed it, so that we still report the other mistakes
+    // of the code.
     //
-    const Value* extendedType =
+    lookup.extendedType =
         requireFact(context.run, Analysis::ExtendedType, extension->binding).value;
-    if (isErrorValue(extendedType))
+    if (isErrorValue(lookup.extendedType))
     {
-        result.kind = MembersOfExtendedType::Kind::BlockedByError;
-        return result;
+        lookup.result = lookUpName(scope, name);
+        return lookup;
     }
 
     // An extended type is a nominal type, whose members are the declarations of its
-    // member scope. A name that the extended type does not have is left to the lookup.
+    // member scope.
     //
-    const Scope* memberScope = getMemberScopeOfContainer(extendedType);
-    SLANG_ASSERT(memberScope);
-    const ConstArrayView<const DeclBinding*> members = findBindingsWithName(*memberScope, name);
-    if (members.getCount() == 0)
-        return result;
-    result.kind = MembersOfExtendedType::Kind::Found;
-    result.extendedType = extendedType;
-    result.members = members;
-    return result;
+    ExtensionAroundLookup scopesOfExtension;
+    scopesOfExtension.memberScopeOfExtension = extension->memberScope;
+    scopesOfExtension.memberScopeOfExtendedType = getMemberScopeOfContainer(lookup.extendedType);
+    SLANG_ASSERT(scopesOfExtension.memberScopeOfExtendedType);
+    lookup.result = lookUpNameInsideExtension(scope, name, scopesOfExtension);
+    return lookup;
 }
 
 bool doesGenericParameterStateDefaultValue(const CSTNode* parameter)
@@ -501,26 +487,33 @@ BodyNode* Checker::checkTerm(
 BodyNode* Checker::checkTermOfAnyClassifier(const CheckContext& context, const CSTTerm* term)
 {
     // Only a call chooses among the functions that a name finds, so a name of functions
-    // that is no callee is no checked term. The positions that expect no one classifier
-    // expect a type or an interface, which is what the report says.
+    // that is no callee is no checked term. The position expects no one classifier, so
+    // no report can name the one that the term lacks, and we report the term as one
+    // that is no type.
     //
     const PreparedTerm prepared = prepareTerm(context, term);
     if (prepared.kind == PreparedTerm::Kind::OverloadSet)
     {
-        reportTermOfAnotherClassifier(context, prepared, m_values.getKindOfProperTypes());
+        reportTermThatDoesNotCheckAgainst(context, prepared, m_values.getKindOfProperTypes());
         return createErrorExpr(term);
     }
 
+    // The position expects a type or an interface, and no value of the program, so a
+    // tuple there is the tuple type of its elements.
+    //
+    if (prepared.kind == PreparedTerm::Kind::Tuple)
+        return getCheckedTermOfSettledTerm(settleTupleAsTupleType(context, prepared));
+
     // A generic declaration without generic arguments has no classifier, so it is no
-    // checked term either.
+    // checked term either, and we report it as we report a name of functions.
     //
     const PreparedTerm settled = settleTerm(context, prepared);
     if (settled.kind == PreparedTerm::Kind::Generic)
     {
-        reportTermOfAnotherClassifier(context, settled, m_values.getKindOfProperTypes());
+        reportTermThatDoesNotCheckAgainst(context, settled, m_values.getKindOfProperTypes());
         return createErrorExpr(term);
     }
-    return getCheckedTermOfSettledTerm(context, settled);
+    return getCheckedTermOfSettledTerm(settled);
 }
 
 bool doesTermDenoteValueOfProgram(const PreparedTerm& settled)
@@ -541,7 +534,7 @@ bool doesTermDenoteValueOfProgram(const PreparedTerm& settled)
     // interface, and the type of modules classifies a module.
     //
     case PreparedTerm::Kind::Value:
-        return ProperType::contains(settled.type);
+        return ProperType::contains(settled.classifier);
 
     default:
         break;
@@ -564,7 +557,7 @@ PreparedTerm Checker::settleTerm(const CheckContext& context, const PreparedTerm
     // A literal is the constant of its default type.
     //
     case PreparedTerm::Kind::Literal:
-        return makeValueTerm(prepared.syntax, createExprOfLiteral(prepared, prepared.type));
+        return makeValueTerm(prepared.syntax, createExprOfLiteral(prepared, prepared.classifier));
 
     case PreparedTerm::Kind::PendingCall:
         return settlePendingCall(context, prepared, nullptr);
@@ -575,7 +568,7 @@ PreparedTerm Checker::settleTerm(const CheckContext& context, const PreparedTerm
         return makeValueTerm(prepared.syntax, settleTupleAsValue(context, prepared));
 
     // Only a call chooses among the functions of a name, and a function as a value
-    // needs a kind of expression that we do not have yet.
+    // needs a node class that the HIR does not have yet.
     //
     case PreparedTerm::Kind::OverloadSet:
         diagnoseNotSupportedYet(
@@ -587,24 +580,25 @@ PreparedTerm Checker::settleTerm(const CheckContext& context, const PreparedTerm
     SLANG_UNREACHABLE("a prepared term has no kind");
 }
 
-/// Can `tuple`, a prepared term of the kind `Tuple`, take the types of its elements
-/// from `expectedClassifier`: is that classifier a tuple type with as many elements as
-/// the tuple?
-///
-static bool canTupleTakeElementTypesFrom(const PreparedTerm& tuple, const Value* expectedClassifier)
+ValueRef<TupleType> findTupleTypeThatGivesTupleItsElementTypes(
+    const Value* classifier,
+    const PreparedTerm& tuple)
 {
-    if (!isValueOfClass(expectedClassifier, ValueClass::TupleType))
-        return false;
-    return getElementsOfTupleType(expectedClassifier).getCount() == tuple.elements.getCount();
+    SLANG_ASSERT(tuple.kind == PreparedTerm::Kind::Tuple);
+
+    // Only a tuple type states a type for each element of a tuple.
+    //
+    const ValueRef<TupleType> tupleType = as<TupleType>(classifier);
+    if (!tupleType)
+        return ValueRef<TupleType>();
+
+    // The tuple type must state one type for each element that the tuple has.
+    //
+    if (getElementsOfTupleType(tupleType).getCount() != tuple.elements.getCount())
+        return ValueRef<TupleType>();
+    return tupleType;
 }
 
-/// Settle `tuple`, a prepared term of the kind `Tuple`, as the tuple type of its
-/// elements: a proper type is expected of each element, and the term denotes the tuple
-/// type of those types.
-///
-/// Returns an error term when an element denotes no proper type, which the check of
-/// that element has reported.
-///
 PreparedTerm Checker::settleTupleAsTupleType(const CheckContext& context, const PreparedTerm& tuple)
 {
     // We check each element before we look at the result of any, so that each element
@@ -626,18 +620,13 @@ PreparedTerm Checker::settleTupleAsTupleType(const CheckContext& context, const 
     //
     if (anyElementHasError)
         return makeErrorTerm(tuple.syntax);
-    return makeTermOfKnownValue(
+    return makeTermThatDenotesValue(
         context,
         tuple.syntax,
         m_values.getTupleType(
             makeConstArrayView(elementTypes.getBuffer(), elementTypes.getCount())));
 }
 
-/// Settle `prepared`, a term without an error of which `expectedClassifier` is
-/// expected. A form that waits for a classifier takes the expected one when it can, and
-/// any other term is settled by its defaults, as `settleTerm` settles it. The result
-/// need not have the expected classifier.
-///
 PreparedTerm Checker::settleTermToward(
     const CheckContext& context,
     const PreparedTerm& prepared,
@@ -662,19 +651,34 @@ PreparedTerm Checker::settleTermToward(
         // element of the tuple is checked against the corresponding element type of the
         // expected tuple type.
         //
-        if (canTupleTakeElementTypesFrom(prepared, expectedClassifier))
+        if (const ValueRef<TupleType> tupleType =
+                findTupleTypeThatGivesTupleItsElementTypes(expectedClassifier, prepared))
         {
             return makeValueTerm(
                 prepared.syntax,
-                checkTupleAgainstTupleType(context, prepared, expectedClassifier));
+                checkTupleAgainstTupleType(context, prepared, tupleType));
         }
 
-        // Where a proper type is expected, the tuple is the tuple type of its elements.
-        // Any other classifier is one that the tuple cannot have, and the tuple that we
-        // settle by its defaults shows its own type in the report.
+        // No tuple is an interface, whatever its elements are. We report the tuple as a
+        // whole where the kind of interfaces is expected, and settle none of its
+        // elements: as the elements of a tuple type, each element that is an interface
+        // would get a report of its own for this one mistake.
+        //
+        if (expectedClassifier == m_values.getKindOfInterfaces())
+        {
+            reportTermThatDoesNotCheckAgainst(context, prepared, expectedClassifier);
+            return makeErrorTerm(prepared.syntax);
+        }
+
+        // The kind of proper types is expected where a type stands, and no value of the
+        // program does, so the tuple is the tuple type of its elements there.
         //
         if (expectedClassifier == m_values.getKindOfProperTypes())
             return settleTupleAsTupleType(context, prepared);
+
+        // Any other classifier is a type that the tuple cannot have, and the tuple that
+        // we settle by its defaults shows its own type in the report.
+        //
         break;
 
     default:
@@ -683,11 +687,8 @@ PreparedTerm Checker::settleTermToward(
     return settleTerm(context, prepared);
 }
 
-BodyNode* Checker::getCheckedTermOfSettledTerm(
-    const CheckContext& context,
-    const PreparedTerm& settled)
+BodyNode* Checker::getCheckedTermOfSettledTerm(const PreparedTerm& settled)
 {
-    SLANG_UNUSED(context);
     switch (settled.kind)
     {
     // A diagnostic has reported a term with an error.
@@ -714,9 +715,10 @@ BodyNode* Checker::getCheckedTermOfSettledTerm(
 
 BodyNode* Checker::settleTermAsValue(const CheckContext& context, const PreparedTerm& prepared)
 {
+    const PreparedTerm settled = settleTerm(context, prepared);
+
     // A diagnostic has reported a term with an error.
     //
-    const PreparedTerm settled = settleTerm(context, prepared);
     if (settled.kind == PreparedTerm::Kind::Error)
         return createErrorExpr(prepared.syntax);
 
@@ -734,7 +736,7 @@ BodyNode* Checker::settleTermAsValue(const CheckContext& context, const Prepared
                 .location = getRangeOfNode(*context.tree, prepared.syntax)});
         return createErrorExpr(prepared.syntax);
     }
-    return getCheckedTermOfSettledTerm(context, settled);
+    return getCheckedTermOfSettledTerm(settled);
 }
 
 BodyNode* Checker::checkTermAsBool(const CheckContext& context, const PreparedTerm& prepared)
@@ -752,24 +754,22 @@ BodyNode* Checker::checkPreparedTerm(
     if (prepared.kind == PreparedTerm::Kind::Error)
         return createErrorExpr(prepared.syntax);
 
-    // A diagnostic has reported an expected classifier with an error as well, and such
-    // a classifier gives us nothing to check the term against. We settle the term by
-    // its defaults, so that a mistake inside the term is still reported.
+    // A diagnostic has reported an expected classifier with an error as well. Only a
+    // type that the source text states can have an error: the kinds that the checker
+    // expects are values of its own. A value of the program is therefore expected, and
+    // the classifier does not say of which type. We check that the term denotes a value
+    // of the program, by its defaults, so that a mistake inside the term is still
+    // reported, and so that no expression of a body denotes a type.
     //
-    if (doesTypeHaveError(expectedClassifier))
-    {
-        const PreparedTerm settledByDefaults = settleTerm(context, prepared);
-        if (settledByDefaults.kind == PreparedTerm::Kind::Generic)
-            return createErrorExpr(prepared.syntax);
-        return getCheckedTermOfSettledTerm(context, settledByDefaults);
-    }
+    if (doesValueHaveError(expectedClassifier))
+        return settleTermAsValue(context, prepared);
 
     // Only a call chooses among the functions that a name finds, so a name of functions
     // that is no callee checks against no classifier.
     //
     if (prepared.kind == PreparedTerm::Kind::OverloadSet)
     {
-        reportTermOfAnotherClassifier(context, prepared, expectedClassifier);
+        reportTermThatDoesNotCheckAgainst(context, prepared, expectedClassifier);
         return createErrorExpr(prepared.syntax);
     }
 
@@ -784,24 +784,24 @@ BodyNode* Checker::checkPreparedTerm(
     //
     if (settled.kind == PreparedTerm::Kind::Generic)
     {
-        reportTermOfAnotherClassifier(context, settled, expectedClassifier);
+        reportTermThatDoesNotCheckAgainst(context, settled, expectedClassifier);
         return createErrorExpr(prepared.syntax);
     }
 
-    // The term checks when its classifier is the expected one. Two classifiers are the
-    // same exactly when they are the same value, because the checker handles no
-    // conversion yet.
+    // The term checks only when its classifier is the expected one, because the checker
+    // handles no conversion yet. The value table gives one value for one classifier, so
+    // two classifiers are the same when the two pointers are.
     //
-    if (settled.type == expectedClassifier)
-        return getCheckedTermOfSettledTerm(context, settled);
+    if (settled.classifier == expectedClassifier)
+        return getCheckedTermOfSettledTerm(settled);
 
     // A classifier with an error is the result of a mistake that has been reported, so
     // that it differs from the expected classifier says nothing more.
     //
-    if (doesTypeHaveError(settled.type))
+    if (doesValueHaveError(settled.classifier))
         return createErrorExpr(prepared.syntax);
 
-    reportTermOfAnotherClassifier(context, settled, expectedClassifier);
+    reportTermThatDoesNotCheckAgainst(context, settled, expectedClassifier);
     return createErrorExpr(prepared.syntax);
 }
 
@@ -818,7 +818,16 @@ void Checker::appendDescriptionOfTerm(
         return;
     }
 
-    // A report names a value of the program as the expression that computes it.
+    // A tuple that is not settled is neither a tuple of values nor a tuple type yet,
+    // and a report calls it "a tuple".
+    //
+    if (term.kind == PreparedTerm::Kind::Tuple)
+    {
+        builder << "a tuple";
+        return;
+    }
+
+    // A report calls any value of the program "an expression".
     //
     if (doesTermDenoteValueOfProgram(term))
     {
@@ -826,14 +835,15 @@ void Checker::appendDescriptionOfTerm(
         return;
     }
 
-    // Any other settled term denotes a value that the front end knows by itself, and
-    // the report names that value. A term that denotes no value of the program is a
-    // `ValueExpr` or a generic declaration, so getting its value reports nothing.
+    // Any other settled term denotes a type, an interface, a module or a generic
+    // declaration, and the report names it. The checked term of such a term is a
+    // `ValueExpr`, or the term names a generic declaration, so getting what it denotes
+    // reports nothing.
     //
     appendDescriptionOfValue(builder, getValueOfSettledTerm(context, term));
 }
 
-void Checker::reportTermOfAnotherClassifier(
+void Checker::reportTermThatDoesNotCheckAgainst(
     const CheckContext& context,
     const PreparedTerm& term,
     const Value* expectedClassifier)
@@ -865,8 +875,8 @@ void Checker::reportTermOfAnotherClassifier(
     }
 
     // Any other expected classifier is a type, which classifies values of the program.
-    // A function is such a value, and a function as a value needs a kind of expression
-    // that we do not have yet.
+    // A function is such a value, and a function as a value needs a node class that the
+    // HIR does not have yet.
     //
     if (term.kind == PreparedTerm::Kind::OverloadSet)
     {
@@ -891,7 +901,7 @@ void Checker::reportTermOfAnotherClassifier(
     StringBuilder expectedText;
     appendValue(expectedText, expectedClassifier);
     StringBuilder actualText;
-    appendValue(actualText, term.type);
+    appendValue(actualText, term.classifier);
     diagnose(
         context,
         Diagnostics::TypeMismatch{
@@ -922,30 +932,34 @@ const Value* Checker::getValueOfTerm(
     const BodyNode* checkedTerm,
     Rate expectedRate)
 {
-    // A diagnostic has reported a term with an error.
+    const EvaluationOfExpr evaluation = evaluateExpr(context, checkedTerm, expectedRate);
+
+    // An evaluation that gives a value calls for no report.
     //
-    if (checkedTerm->nodeClass == BodyNodeClass::ErrorExpr)
+    if (evaluation.kind == EvaluationOfExpr::Kind::Evaluated)
+        return evaluation.value;
+
+    // A diagnostic has reported the error that blocks the evaluation.
+    //
+    if (evaluation.kind == EvaluationOfExpr::Kind::BlockedByError)
         return m_values.getErrorValue();
 
-    // A term that reads something which is known only after the expected rate has no
-    // value by that rate, whatever an evaluation of it would give.
+    // Every other evaluation gives no value for a reason that no diagnostic has
+    // reported, and we report that reason at the term. We take the range of the term
+    // only here, because a term that the source text lacks has no token, and so no
+    // range. Such a term checks as an error, which blocks its evaluation, so it does
+    // not reach this point.
     //
     const SourceRange range = getRangeOfNode(*context.tree, checkedTerm->syntaxNode);
-    if (!isExprKnownAtRate(context, checkedTerm, expectedRate))
+    switch (evaluation.kind)
     {
+    case EvaluationOfExpr::Kind::IsKnownTooLate:
         diagnose(
             context,
             Diagnostics::ValueNotKnownAtRate{
                 .rate = getNameOfRateForMessage(expectedRate),
                 .expr = range});
         return m_values.getErrorValue();
-    }
-
-    const EvaluationOfExpr evaluation = evaluateExpr(context, checkedTerm);
-    switch (evaluation.kind)
-    {
-    case EvaluationOfExpr::Kind::Evaluated:
-        return evaluation.value;
 
     case EvaluationOfExpr::Kind::DividesByZero:
         diagnose(context, Diagnostics::DivideByZero{.location = range});
@@ -955,24 +969,25 @@ const Value* Checker::getValueOfTerm(
         diagnoseNotSupportedYet(context, evaluation.unsupportedConstruct, range);
         return m_values.getErrorValue();
 
-    // A diagnostic has reported the error that blocks the evaluation.
-    //
+    case EvaluationOfExpr::Kind::Evaluated:
     case EvaluationOfExpr::Kind::BlockedByError:
-        return m_values.getErrorValue();
+        break;
     }
-    SLANG_UNREACHABLE("an evaluation of an expression has no kind");
+    SLANG_UNREACHABLE("the evaluation calls for no report, or has no kind");
 }
 
 const Value* Checker::getValueOfSettledTerm(
     const CheckContext& context,
     const PreparedTerm& settled)
 {
+    SLANG_ASSERT(!doesTermDenoteValueOfProgram(settled));
+
     // The path to a generic declaration is what a term that names the declaration
     // denotes, although no checked term stands for it.
     //
     if (settled.kind == PreparedTerm::Kind::Generic)
         return settled.generic;
-    return getValueOfTerm(context, getCheckedTermOfSettledTerm(context, settled), Rate::Link);
+    return getValueOfTerm(context, getCheckedTermOfSettledTerm(settled), Rate::Link);
 }
 
 ValueRef<ProperType> Checker::checkAndGetValueOfProperTypeTerm(
@@ -1013,10 +1028,13 @@ const Value* Checker::getClassifierOfValue(const CheckContext& context, const Va
 
     // A universe is the one value other than a path whose classifier we derive:
     // `Universe(n)` is a value of the level `n + 1`, and the universe of that level
-    // classifies it.
+    // classifies it. A `FuncTypeParam` stores no classifier either, and has none.
     //
-    if (!isValueOfClass(value, ValueClass::Path))
+    if (!Path::contains(value))
+    {
+        SLANG_ASSERT(!FuncTypeParam::contains(value));
         return m_values.getUniverse(value->level);
+    }
 
     // The classifier of a path follows from the declaration that the path reaches. A
     // type with values of its own is a proper type, and an interface and a module each
@@ -1029,11 +1047,13 @@ const Value* Checker::getClassifierOfValue(const CheckContext& context, const Va
     if (ModuleDeclContent::contains(value))
         return m_values.getTypeOfModules();
 
-    // The path to any other declaration, such as a function, a variable or an enum
-    // case, has the type of the declaration as its classifier, which the analysis
-    // `Signature` computes.
+    // The path to any other declaration that a term can denote, such as a function, a
+    // variable or an enum case, has the type of the declaration as its classifier,
+    // which the analysis `Signature` computes. A generic declaration has no classifier
+    // that a value stands for, and the classifier of a witness is its proposition.
     //
     SLANG_ASSERT(!GenericDeclContent::contains(value));
+    SLANG_ASSERT(!isWitness(value));
     return getTypeOfReference(context, value);
 }
 
@@ -1090,7 +1110,7 @@ MembersWithName Checker::findMembersWithName(
         // conformance to an interface that requires the member, and a diagnostic
         // has reported the clause.
         //
-        if (couldUnreadWhereClauseBeAboutType(context.scope, typeOrModule))
+        if (couldUnreadWhereClauseBeAboutType(context, typeOrModule))
             return result;
 
         StringBuilder textOfTypeOrModule;
@@ -1192,7 +1212,7 @@ bool isJudgmentThatParamDoesNotAcceptArgument(const JudgmentOfGenericArgument& j
 {
     switch (judgment.kind)
     {
-    case JudgmentOfGenericArgument::Kind::HasAnotherClassifier:
+    case JudgmentOfGenericArgument::Kind::DoesNotCheck:
     case JudgmentOfGenericArgument::Kind::IsKnownTooLate:
         return true;
 
@@ -1205,27 +1225,19 @@ bool isJudgmentThatParamDoesNotAcceptArgument(const JudgmentOfGenericArgument& j
     SLANG_UNREACHABLE("a judgment of a generic argument has no kind");
 }
 
-/// Get the checked term of `ioArgument` against `classifier`, which the argument can
-/// have: the checked term of an earlier check against the same classifier when
-/// `ioArgument` holds one, and otherwise the result of a check now, which the function
-/// adds to `ioArgument`.
-///
-/// Several declarations can take one argument, and each judges it against the
-/// classifier of its own parameter. Keeping the checked term lets the check report a
-/// mistake of the argument once.
-///
 BodyNode* Checker::getCheckedTermOfGenericArgument(
     const CheckContext& context,
     PreparedGenericArgument& ioArgument,
     const Value* classifier)
 {
-    for (const PreparedGenericArgument::ExprOfType& exprOfType : ioArgument.exprsOfTypes)
+    for (const PreparedGenericArgument::CheckedTermOfClassifier& earlier : ioArgument.checkedTerms)
     {
-        if (exprOfType.type == classifier)
-            return exprOfType.expr;
+        if (earlier.classifier == classifier)
+            return earlier.checkedTerm;
     }
     BodyNode* checkedTerm = checkPreparedTerm(context, ioArgument.term, classifier);
-    ioArgument.exprsOfTypes.add(PreparedGenericArgument::ExprOfType{classifier, checkedTerm});
+    ioArgument.checkedTerms.add(
+        PreparedGenericArgument::CheckedTermOfClassifier{classifier, checkedTerm});
     return checkedTerm;
 }
 
@@ -1266,9 +1278,9 @@ JudgmentOfGenericArgument Checker::judgeGenericArgument(
     if (isErrorValue(classifier))
         return judgment;
 
-    // The argument must be a term that a parameter of a function would take if it had
-    // the classifier. We ask before we check the argument, because the check reports a
-    // term that does not have the classifier, and a judgment reports nothing: another
+    // The argument must be a term that can check against the classifier. We ask before
+    // we check the argument, because the check reports a term that does not check, and
+    // a judgment does not report that a parameter does not accept its argument: another
     // declaration with the same name can accept the argument.
     //
     // The classifier of the parameter is stated in terms of the generic parameters of
@@ -1278,30 +1290,26 @@ JudgmentOfGenericArgument Checker::judgeGenericArgument(
     // generic parameter.
     //
     SLANG_ASSERT(!doesClassifierOfGenericParamStateGenericArguments(classifier));
-    if (!canPass(context, argument, classifier, PassingMode::In))
+    if (!canTermCheckAgainst(context, argument, classifier))
     {
-        judgment.kind = JudgmentOfGenericArgument::Kind::HasAnotherClassifier;
+        judgment.kind = JudgmentOfGenericArgument::Kind::DoesNotCheck;
         return judgment;
     }
 
-    // The value of the argument must be known at link time: every generic parameter
-    // takes its argument at that rate.
+    // The value of the argument is the value of its checked term, which must be known
+    // at link time: every generic parameter takes its argument at that rate.
     //
     const BodyNode* checkedTerm = getCheckedTermOfGenericArgument(context, ioArgument, classifier);
-    if (!isExprKnownAtRate(context, checkedTerm, Rate::Link))
-    {
-        judgment.kind = JudgmentOfGenericArgument::Kind::IsKnownTooLate;
-        return judgment;
-    }
-
-    // The value of the argument is the value of the checked term.
-    //
-    const EvaluationOfExpr evaluation = evaluateExpr(context, checkedTerm);
+    const EvaluationOfExpr evaluation = evaluateExpr(context, checkedTerm, Rate::Link);
     switch (evaluation.kind)
     {
     case EvaluationOfExpr::Kind::Evaluated:
         judgment.kind = JudgmentOfGenericArgument::Kind::HasValue;
         judgment.value = evaluation.value;
+        return judgment;
+
+    case EvaluationOfExpr::Kind::IsKnownTooLate:
+        judgment.kind = JudgmentOfGenericArgument::Kind::IsKnownTooLate;
         return judgment;
 
     case EvaluationOfExpr::Kind::DividesByZero:
@@ -1380,17 +1388,31 @@ static EvaluationOfExpr getEvaluationOfUnsupportedExpr(
     return evaluation;
 }
 
-EvaluationOfExpr Checker::evaluateExpr(const CheckContext& context, const BodyNode* expr)
+EvaluationOfExpr Checker::evaluateExpr(const CheckContext& context, const BodyNode* expr, Rate rate)
 {
+    // A diagnostic has reported an expression with an error. The mistake of an
+    // expression that holds one can be that error alone, so we find nothing more about
+    // the expression.
+    //
+    EvaluationOfExpr evaluation;
+    evaluation.kind = EvaluationOfExpr::Kind::BlockedByError;
+    if (doesExprHoldErrorExpr(expr))
+        return evaluation;
+
+    // An expression that reads something which is known only after the rate has no
+    // value by that rate, whatever an evaluation of it would give.
+    //
+    if (!isExprKnownAtRate(context, expr, rate))
+    {
+        evaluation.kind = EvaluationOfExpr::Kind::IsKnownTooLate;
+        return evaluation;
+    }
+
     EvaluationsOfInitialValues evaluationsOfInitialValues;
-    return evaluateExpr(context, expr, evaluationsOfInitialValues);
+    return evaluatePartOfExpr(context, expr, evaluationsOfInitialValues);
 }
 
-/// Evaluate `expr`, as the other `evaluateExpr` does, as a part of one evaluation.
-/// `ioEvaluationsOfInitialValues` holds what that evaluation has found so far for the
-/// initial values of compile-time constants.
-///
-EvaluationOfExpr Checker::evaluateExpr(
+EvaluationOfExpr Checker::evaluatePartOfExpr(
     const CheckContext& context,
     const BodyNode* expr,
     EvaluationsOfInitialValues& ioEvaluationsOfInitialValues)
@@ -1400,7 +1422,7 @@ EvaluationOfExpr Checker::evaluateExpr(
     //
     EvaluationOfExpr evaluation;
     evaluation.kind = EvaluationOfExpr::Kind::BlockedByError;
-    if (doesTypeHaveError(expr->type))
+    if (doesValueHaveError(expr->classifier))
         return evaluation;
     switch (expr->nodeClass)
     {
@@ -1410,7 +1432,7 @@ EvaluationOfExpr Checker::evaluateExpr(
     // A read of a place has the value that the place holds.
     //
     case BodyNodeClass::Read:
-        return evaluateExpr(context, expr->children[0], ioEvaluationsOfInitialValues);
+        return evaluatePartOfExpr(context, expr->children[0], ioEvaluationsOfInitialValues);
 
     case BodyNodeClass::ValueExpr:
         return evaluateValueExpr(context, expr, ioEvaluationsOfInitialValues);
@@ -1427,8 +1449,8 @@ EvaluationOfExpr Checker::evaluateExpr(
     return getEvaluationOfUnsupportedExpr(expr, "the evaluation of an expression of this form");
 }
 
-/// Evaluate `expr`, a `ValueExpr` whose type has no error, as a part of one evaluation,
-/// as `evaluateExpr` does.
+/// Evaluate `expr`, a `ValueExpr` whose classifier has no error, as a part of one
+/// evaluation, as `evaluatePartOfExpr` does.
 ///
 EvaluationOfExpr Checker::evaluateValueExpr(
     const CheckContext& context,
@@ -1507,7 +1529,7 @@ EvaluationOfExpr Checker::evaluateValueExpr(
     //
     if (!ioEvaluationsOfInitialValues.tryGetValue(binding, evaluation))
     {
-        evaluation = evaluateExpr(context, initialValue, ioEvaluationsOfInitialValues);
+        evaluation = evaluatePartOfExpr(context, initialValue, ioEvaluationsOfInitialValues);
         ioEvaluationsOfInitialValues.add(binding, evaluation);
     }
     if (evaluation.kind != EvaluationOfExpr::Kind::Evaluated)
@@ -1519,7 +1541,7 @@ EvaluationOfExpr Checker::evaluateValueExpr(
 }
 
 /// Evaluate `expr`, a `Call` whose type has no error, as a part of one evaluation, as
-/// `evaluateExpr` does.
+/// `evaluatePartOfExpr` does.
 ///
 EvaluationOfExpr Checker::evaluateCallExpr(
     const CheckContext& context,
@@ -1548,7 +1570,7 @@ EvaluationOfExpr Checker::evaluateCallExpr(
     for (Index i = 1; i < expr->children.getCount(); i++)
     {
         const EvaluationOfExpr evaluationOfArgument =
-            evaluateExpr(context, expr->children[i], ioEvaluationsOfInitialValues);
+            evaluatePartOfExpr(context, expr->children[i], ioEvaluationsOfInitialValues);
         if (evaluationOfArgument.kind != EvaluationOfExpr::Kind::Evaluated)
             return evaluationOfArgument;
         arguments.add(evaluationOfArgument.value);
@@ -1567,7 +1589,7 @@ EvaluationOfExpr Checker::evaluateCallExpr(
         return evaluation;
     }
     evaluation.kind = EvaluationOfExpr::Kind::Evaluated;
-    evaluation.value = m_values.getCallValue(expr->type, callee, viewOfArguments);
+    evaluation.value = m_values.getCallValue(expr->classifier, callee, viewOfArguments);
     return evaluation;
 }
 
@@ -1607,9 +1629,10 @@ bool Checker::isExprKnownAtRate(const CheckContext& context, const BodyNode* exp
         return true;
 
     // A `ValueExpr` holds a value that is no path, such as a constant or a tuple type,
-    // or a reference to a declaration. A declaration that is no variable is known when
-    // the compiler runs, as a type, a function, an enum case and a generic value
-    // parameter are.
+    // or a reference to a declaration. A reference to a declaration that is no variable
+    // is known at every rate: it stands for what the declaration declares, as a
+    // reference to a type, to a function, to an enum case or to a generic parameter
+    // does.
     //
     if (expr->nodeClass == BodyNodeClass::ValueExpr)
     {
@@ -1672,13 +1695,21 @@ void Checker::reportGenericArgumentWithoutValue(
         diagnoseNotSupportedYet(context, judgment.unsupportedConstruct, range);
         return;
 
-    // The check of the argument against the classifier of the parameter reports why the
-    // argument does not have that classifier, with a report for each element of a tuple
-    // that does not check.
+    // The judgment comes from `canTermCheckAgainst`, which reports nothing. The check
+    // of the argument against the classifier of the parameter applies the same rules,
+    // and reports why the argument does not check, with a report for each element of a
+    // tuple that does not. We run it for that report alone.
     //
-    case JudgmentOfGenericArgument::Kind::HasAnotherClassifier:
-        checkPreparedTerm(context, argument, getClassifierOfDeclaredParam(context, parameter));
-        return;
+    case JudgmentOfGenericArgument::Kind::DoesNotCheck:
+        {
+            const BodyNode* checkedTerm = checkPreparedTerm(
+                context,
+                argument,
+                getClassifierOfDeclaredParam(context, parameter));
+            SLANG_ASSERT(checkedTerm->nodeClass == BodyNodeClass::ErrorExpr);
+            SLANG_UNUSED(checkedTerm);
+            return;
+        }
 
     case JudgmentOfGenericArgument::Kind::IsKnownTooLate:
         diagnose(
@@ -1910,13 +1941,19 @@ bool Checker::isArrayType(const Value* type)
 
 bool Checker::isBufferType(const Value* type)
 {
+    // The two core types of buffers differ in whether a program can write the elements,
+    // and a type of either is a buffer type.
+    //
     if (isTypeOfCoreType(type, CoreType::StructuredBuffer))
         return true;
     return isTypeOfCoreType(type, CoreType::RWStructuredBuffer);
 }
 
-bool Checker::doesCompilerKnowElementsOfType(const Value* type)
+bool Checker::doesTypeHaveBuiltInSubscript(const Value* type)
 {
+    // The compiler knows the elements of a value of each of these types, so none of
+    // them declares a subscript in the core module.
+    //
     if (isArrayType(type))
         return true;
     if (isTypeOfCoreType(type, CoreType::Vector))
@@ -1954,11 +1991,12 @@ const Value* Checker::checkAndGetValueOfFunctionTypeTerm(
 
     // As for a declaration, a `throws` clause states the type of the errors.
     //
-    const Value* errorType = nullptr;
+    ValueRef<ProperType> errorType;
     if (const CSTThrowsClause* throwsClause = findThrowsClause(term->effects))
         errorType = checkAndGetValueOfProperTypeTerm(context, throwsClause->errorType);
 
-    const Value* resultType = checkAndGetValueOfProperTypeTerm(context, term->resultType);
+    const ValueRef<ProperType> resultType =
+        checkAndGetValueOfProperTypeTerm(context, term->resultType);
     return m_values.getFuncType(
         makeConstArrayView(params.getBuffer(), params.getCount()),
         resultType,
@@ -1968,7 +2006,7 @@ const Value* Checker::checkAndGetValueOfFunctionTypeTerm(
 /// Check `term` as the type of a parameter of a function type, and set
 /// `outPassingMode` to the passing mode that the term states before the type.
 ///
-const Value* Checker::checkParameterTypeTerm(
+ValueRef<ProperType> Checker::checkParameterTypeTerm(
     const CheckContext& context,
     const CSTTerm* term,
     PassingMode& outPassingMode)
@@ -2020,6 +2058,9 @@ const Value* Checker::getReferenceFromInside(
 
 const Value* Checker::getSelfReference(const CheckContext& context, const DeclBinding* binding)
 {
+    // The reference to a type alias whose type has an error is the error value, which
+    // is then the self reference as well.
+    //
     const Value* reference = getReferenceFromInside(context, binding);
     if (isErrorValue(reference))
         return reference;
@@ -2112,7 +2153,7 @@ const Value* Checker::normalizeReference(const CheckContext& context, const Valu
     // reference to the alias. A generic alias names a type only once it is
     // specialized, and then names its type at the generic arguments.
     //
-    if (as<TypeAliasDeclContent>(path))
+    if (TypeAliasDeclContent::contains(path))
         return getTypeOfReference(context, path);
     return path;
 }

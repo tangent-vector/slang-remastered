@@ -1000,12 +1000,13 @@ VariableClassification classifyVariable(const SyntaxTree& tree, const CSTDeclara
 {
     VariableClassification category;
 
-    // The first rate modifier of the declaration is the one that counts. A declaration
-    // with a second one is ill-formed, whatever its category.
-    //
     const CSTList<CSTModifier> modifiers = declaration->modifiers;
     for (Index i = 0; i < modifiers.getCount(); i++)
     {
+        // The first rate modifier of the declaration is the one that counts, so the
+        // search ends at it. A declaration with a second one is ill-formed, whatever
+        // its category.
+        //
         category.rateModifier = as<CSTRateModifier>(modifiers[i]);
         if (category.rateModifier)
             break;

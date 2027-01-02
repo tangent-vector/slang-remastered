@@ -27,8 +27,16 @@
 /// - A `ValueRef<C>` converts to `const Value*`, and to a `ValueRef` of `C::Parent` and
 ///   of each category that the chain of `Parent` leads to.
 ///
-/// There are two sorts of category:
+/// Code that goes on to use a value as one of a category takes the reference from
+/// `as<C>` and passes that reference on. Code that only asks the question, and does
+/// nothing with the value that depends on the answer, calls `C::contains`.
 ///
+/// Beside `AnyValue`, there are three sorts of category:
+///
+/// - A *category of a value class* holds the values of one value class, and of the
+///   classes that the class contains. Its name is the name of the value class:
+///   `TupleType` holds the tuple types, and `Path` holds every path. The error value
+///   belongs to the category `ErrorValue` alone.
 /// - A *category by classifier*, such as `ProperType`, holds the values that one
 ///   classifier classifies. Such a value can be of any value class: a struct, a tuple
 ///   type and a generic type parameter are each a proper type. The error value belongs
@@ -39,9 +47,16 @@
 ///   `DeclRef<StructDeclContent>` is a reference to a path of that category. The error
 ///   value belongs to no category of paths, because it refers to no declaration.
 ///
+/// A category by classifier and a category of paths can hold the same paths, as
+/// `Interface` and `InterfaceDeclContent` do, and they differ in the error value. A
+/// function that takes the result of a check requires the category by classifier, so
+/// that the error value of a reported mistake passes through it. A function that reads
+/// the declaration which a path reaches requires the category of paths.
+///
 /// A membership test reads the value alone. The classifier of a path to a variable or
 /// to a function follows from facts that an analysis computes, so no category here is
-/// about such a classifier.
+/// about such a classifier. `slang-remastered-values.cpp` defines each membership test
+/// that this file only declares.
 ///
 
 #include "slang-remastered/front-end/hir/slang-remastered-values.h"
@@ -57,6 +72,11 @@ struct AnyValue
 };
 
 /// A reference to a value of the semantic category `C`, or a null reference.
+///
+/// The class derives from the reference of `C::Parent`. The conversion of a reference
+/// to the reference of an ancestor category is therefore the conversion of a derived
+/// class to its base, and the constructors of the chain assert, one after the other,
+/// that the value belongs to `C` and to each ancestor of `C`.
 ///
 template<typename C>
 class ValueRef : public ValueRef<typename C::Parent>
@@ -111,6 +131,7 @@ private:
 template<typename C>
 ValueRef<C> as(const Value* value)
 {
+    SLANG_ASSERT(value);
     if (!C::contains(value))
         return ValueRef<C>();
     return ValueRef<C>(value);
@@ -126,6 +147,35 @@ ValueRef<C> cast(const Value* value)
     SLANG_ASSERT(value);
     return ValueRef<C>(value);
 }
+
+//
+// ## Categories of Value Classes
+//
+
+// clang-format off
+//
+// For each value class, the category of the values of the class. The category of an
+// abstract class holds the values of the classes that it contains. The accessors of
+// `slang-remastered-values.h`, such as `getElementsOfTupleType`, read the parts of a
+// value of one class.
+//
+#if 0 // FIDDLE TEMPLATE:
+% local valueSchema = require("source/slang-remastered/front-end/hir/slang-remastered-value-defs.lua")
+% for _, class in ipairs(valueSchema.classes) do
+%   local parent = class.parent and class.parent.name or "AnyValue"
+
+struct $(class.name)
+{
+    using Parent = $(parent);
+    static constexpr ValueClass valueClass = ValueClass::$(class.name);
+    static bool contains(const Value* value) { return isValueOfClass(value, valueClass); }
+};
+% end
+#else // FIDDLE OUTPUT:
+#define FIDDLE_GENERATED_OUTPUT_ID 0
+#include "slang-remastered/front-end/hir/slang-remastered-value-refs.h.fiddle"
+#endif // FIDDLE END
+// clang-format on
 
 //
 // ## Categories by Classifier
@@ -149,7 +199,8 @@ struct ProperType
 /// which the kind of interfaces classifies, and the error value.
 ///
 /// A path to a generic interface without its generic arguments reaches a generic
-/// content, and is no interface.
+/// content, and is no interface. The category of paths `InterfaceDeclContent` holds the
+/// same paths, and not the error value.
 ///
 struct Interface
 {
@@ -179,23 +230,17 @@ struct Kind
 ///
 bool isPathToContentOfClass(const Value* value, DeclContentClass contentClass);
 
-/// The category of every path.
-///
-struct AnyDeclContent
-{
-    using Parent = AnyValue;
-    static bool contains(const Value* value) { return isValueOfClass(value, ValueClass::Path); }
-};
-
 // clang-format off
 //
 // For each content class, the category of the paths that reach a content of the class.
-// The category of an abstract class holds the paths of the classes that it contains.
+// The category of an abstract class holds the paths of the classes that it contains,
+// and the category `Path`, of every path, is the parent of the categories of the
+// classes that no class contains.
 //
 #if 0 // FIDDLE TEMPLATE:
 % local schema = require("source/slang-remastered/front-end/hir/slang-remastered-decl-defs.lua")
 % for _, class in ipairs(schema.classes) do
-%   local parent = class.parent and (class.parent.name .. "DeclContent") or "AnyDeclContent"
+%   local parent = class.parent and (class.parent.name .. "DeclContent") or "Path"
 
 struct $(class.name)DeclContent
 {
@@ -205,7 +250,7 @@ struct $(class.name)DeclContent
 };
 % end
 #else // FIDDLE OUTPUT:
-#define FIDDLE_GENERATED_OUTPUT_ID 0
+#define FIDDLE_GENERATED_OUTPUT_ID 1
 #include "slang-remastered/front-end/hir/slang-remastered-value-refs.h.fiddle"
 #endif // FIDDLE END
 // clang-format on
@@ -213,10 +258,14 @@ struct $(class.name)DeclContent
 /// A reference to a path that reaches a content of the class that the category `D`
 /// names, or a null reference.
 ///
+/// `D` must be the category of paths of a content class. The second template parameter
+/// exists to enforce that: only such a category declares `contentClass`, so the alias
+/// does not compile for any other category.
+///
 /// `getBindingOfPath`, `getContentOfPath` and `getBaseOfPath` read the parts of the path,
 /// as they do for any path.
 ///
-template<typename D>
+template<typename D, DeclContentClass = D::contentClass>
 using DeclRef = ValueRef<D>;
 
 } // namespace SlangRemastered

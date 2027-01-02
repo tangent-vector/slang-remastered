@@ -101,10 +101,7 @@ bool doesValueReferToVariable(const Value* value)
 {
     if (!isValueOfClass(value, ValueClass::Path))
         return false;
-    const DeclContentClass leafClass = getLeafContent(getBindingOfPath(value))->contentClass;
-    if (leafClass == DeclContentClass::LocalBinding)
-        return true;
-    return isSameOrContainedClass(leafClass, DeclContentClass::Var);
+    return isContentClassOfVariable(getLeafContent(getBindingOfPath(value))->contentClass);
 }
 
 /// Can an expression of the type `actualType` stand where the type `neededType` is
@@ -117,7 +114,7 @@ bool doesTypeFit(const Value* actualType, const Value* neededType)
 {
     if (actualType == neededType)
         return true;
-    return doesTypeHaveError(actualType) || doesTypeHaveError(neededType);
+    return doesValueHaveError(actualType) || doesValueHaveError(neededType);
 }
 
 /// Is `node` a `Call` of a function that throws?
@@ -131,11 +128,11 @@ bool isCallOfThrowingFunction(const BodyNode* node)
     if (node->children.getCount() == 0)
         return false;
     const BodyNode* callee = node->children[0];
-    if (!callee || !callee->type)
+    if (!callee || !callee->classifier)
         return false;
-    if (!isValueOfClass(callee->type, ValueClass::FuncType))
+    if (!isValueOfClass(callee->classifier, ValueClass::FuncType))
         return false;
-    return getErrorTypeOfFuncType(callee->type) != nullptr;
+    return getErrorTypeOfFuncType(callee->classifier) != nullptr;
 }
 
 /// Does a `CatchClause` of `doCatch`, a `DoCatch` whose parts have been verified, take
@@ -149,7 +146,7 @@ bool doesDoCatchTakeThrownError(const BodyNode* doCatch, const Value* typeOfThro
         // a clause that the checker has reported can have an error, and such a type
         // stands in for any type.
         //
-        const Value* typeOfClause = doCatch->children[i]->type;
+        const Value* typeOfClause = doCatch->children[i]->classifier;
         if (!typeOfClause)
             return true;
         if (doesTypeFit(typeOfThrownError, typeOfClause))
@@ -255,7 +252,7 @@ void appendBodyNodeInsideLoopsAndSwitches(
     if (node->binding)
     {
         builder << " " << node->binding->name << ":";
-        appendValue(builder, node->type);
+        appendValue(builder, node->classifier);
     }
     if (isNodeOfClass(node, BodyNodeClass::Break) || isNodeOfClass(node, BodyNodeClass::Continue))
         appendTargetOfJump(builder, node, loopsAndSwitchesAround);
@@ -400,7 +397,7 @@ private:
         // The checker has reported a type that has an error, and it does not decide
         // where a thrown error of such a type goes.
         //
-        if (doesTypeHaveError(typeOfThrownError))
+        if (doesValueHaveError(typeOfThrownError))
             return true;
 
         // A thrown error leaves a `Defer` unless a `DoCatch` beneath the `Defer` takes
@@ -436,7 +433,7 @@ private:
         //
         if (isExpr(node))
         {
-            if (!node->type)
+            if (!node->classifier)
                 return fail(node, "is an expression without a type");
 
             // An expression of a body computes a value of the program, or denotes a
@@ -445,7 +442,7 @@ private:
             // interface or a module, whose classifier is no proper type, and it keeps
             // no such expression in a body.
             //
-            if (!ProperType::contains(node->type))
+            if (!ProperType::contains(node->classifier))
                 return fail(node, "is an expression whose type is no proper type");
         }
         else if (node->isPlace)
@@ -481,7 +478,7 @@ private:
             return verifyChildren(node, {.minCount = 0, .maxCount = 0, .exprCount = 0});
 
         case BodyNodeClass::ErrorExpr:
-            if (!isErrorValue(node->type))
+            if (!isErrorValue(node->classifier))
                 return fail(node, "has a type that is not the error value");
             if (node->isPlace)
                 return fail(node, "is a place");
@@ -497,7 +494,7 @@ private:
                 return fail(node, "reads something that is not a place");
             if (node->isPlace)
                 return fail(node, "is a place");
-            if (node->type != children[0]->type)
+            if (node->classifier != children[0]->classifier)
                 return fail(node, "has a type that is not the type of its place");
             return true;
 
@@ -555,13 +552,13 @@ private:
 
         case BodyNodeClass::LocalLet:
         case BodyNodeClass::LocalVar:
-            if (!node->binding || !node->type)
+            if (!node->binding || !node->classifier)
                 return fail(node, "has no binding or no type");
             if (node->binding->content->contentClass != DeclContentClass::LocalBinding)
                 return fail(node, "has a binding that is not the binding of a local variable");
             if (!verifyChildren(node, {.minCount = 0, .maxCount = 1, .exprCount = 1}))
                 return false;
-            if (children.getCount() == 1 && !doesTypeFit(children[0]->type, node->type))
+            if (children.getCount() == 1 && !doesTypeFit(children[0]->classifier, node->classifier))
                 return fail(
                     node,
                     "has an initial value whose type is not the type of the variable");
@@ -572,7 +569,7 @@ private:
                 return false;
             if (!isPlaceOrError(children[0]))
                 return fail(node, "writes to something that is not a place");
-            if (!doesTypeFit(children[1]->type, children[0]->type))
+            if (!doesTypeFit(children[1]->classifier, children[0]->classifier))
                 return fail(node, "writes a value whose type is not the type of the place");
             return true;
 
@@ -645,7 +642,7 @@ private:
                 return false;
             if (children[0]->isPlace)
                 return fail(node, "throws something that is no value");
-            return verifyThrownErrorStaysBeneathDefer(node, children[0]->type);
+            return verifyThrownErrorStaysBeneathDefer(node, children[0]->classifier);
 
         case BodyNodeClass::DoCatch:
             return verifyPartsOfDoCatch(node);
@@ -706,7 +703,7 @@ private:
     bool verifyCasesOfSwitch(const BodyNode* node)
     {
         const ConstArrayView<const BodyNode*> children = node->children;
-        const Value* typeOfSubject = children[0]->type;
+        const Value* typeOfSubject = children[0]->classifier;
         bool hasCaseWithoutValue = false;
         List<const Value*> values;
         for (Index i = 1; i < children.getCount(); i++)
@@ -727,7 +724,7 @@ private:
                 const BodyNode* valueNode = partsOfCase[j];
                 if (valueNode->nodeClass == BodyNodeClass::ErrorExpr)
                     continue;
-                if (!doesTypeFit(valueNode->type, typeOfSubject))
+                if (!doesTypeFit(valueNode->classifier, typeOfSubject))
                     return fail(node, "has a case value whose type is not the type of its subject");
                 if (values.contains(valueNode->value))
                     return fail(node, "has one value in two cases");
@@ -749,9 +746,9 @@ private:
             return fail(node, "holds no call of a function that throws");
         if (node->isPlace)
             return fail(node, "is a place");
-        if (node->type != call->type)
+        if (node->classifier != call->classifier)
             return fail(node, "has a type that is not the type of its call");
-        const Value* typeOfThrownError = getErrorTypeOfFuncType(call->children[0]->type);
+        const Value* typeOfThrownError = getErrorTypeOfFuncType(call->children[0]->classifier);
         return verifyThrownErrorStaysBeneathDefer(node, typeOfThrownError);
     }
 
@@ -780,7 +777,7 @@ private:
     {
         if (!verifyChildren(node, {.minCount = 1, .maxCount = 1, .exprCount = 0}))
             return false;
-        if ((node->binding != nullptr) != (node->type != nullptr))
+        if ((node->binding != nullptr) != (node->classifier != nullptr))
             return fail(node, "has a variable without a type, or the reverse");
         if (!node->binding)
             return true;
@@ -800,7 +797,7 @@ private:
     {
         if (!verifyChildren(node, {.minCount = 2, .maxCount = 2, .exprCount = 1}))
             return false;
-        if (!node->binding || !node->type)
+        if (!node->binding || !node->classifier)
             return fail(node, "has no binding or no type");
         if (node->binding->content->contentClass != DeclContentClass::LocalBinding)
             return fail(node, "has a binding that is not the binding of a local variable");
@@ -811,9 +808,9 @@ private:
         const BodyNode* sequence = node->children[0];
         if (sequence->isPlace)
             return fail(node, "has a place where it needs the value of a sequence");
-        if (!hasFormOfArrayType(sequence->type))
+        if (!hasFormOfArrayType(sequence->classifier))
             return fail(node, "has a sequence whose type is no array type");
-        if (node->type != getElementTypeOfArrayType(sequence->type))
+        if (node->classifier != getElementTypeOfArrayType(sequence->classifier))
             return fail(
                 node,
                 "has a variable whose type is not the type of the elements of its sequence");
@@ -834,8 +831,9 @@ private:
             if (child->isPlace)
                 return fail(node, "has a place where it needs a value");
         }
-        const bool doValuesHaveTypeOfNode = doesTypeFit(node->children[1]->type, node->type) &&
-                                            doesTypeFit(node->children[2]->type, node->type);
+        const bool doValuesHaveTypeOfNode =
+            doesTypeFit(node->children[1]->classifier, node->classifier) &&
+            doesTypeFit(node->children[2]->classifier, node->classifier);
         if (!doValuesHaveTypeOfNode)
             return fail(node, "has a value whose type is not the type of the node");
         return true;
@@ -867,9 +865,9 @@ private:
             return fail(node, "is a place when its array is none, or the other way around");
         if (index->isPlace)
             return fail(node, "has a place where it needs the value of an index");
-        if (!hasFormOfArrayType(array->type))
+        if (!hasFormOfArrayType(array->classifier))
             return fail(node, "has an array whose type is no array type");
-        if (node->type != getElementTypeOfArrayType(array->type))
+        if (node->classifier != getElementTypeOfArrayType(array->classifier))
             return fail(node, "has a type that is not the type of the elements of its array");
         return true;
     }
@@ -897,9 +895,9 @@ private:
             return fail(node, "has a place where it needs the value of a buffer");
         if (index->isPlace)
             return fail(node, "has a place where it needs the value of an index");
-        if (!hasFormOfBufferType(buffer->type))
+        if (!hasFormOfBufferType(buffer->classifier))
             return fail(node, "has a buffer whose type is no buffer type");
-        if (node->type != getElementTypeOfBufferType(buffer->type))
+        if (node->classifier != getElementTypeOfBufferType(buffer->classifier))
             return fail(node, "has a type that is not the type of the elements of its buffer");
         return true;
     }
@@ -925,17 +923,18 @@ private:
         const BodyNode* vector = node->children[0];
         if (vector->isPlace)
             return fail(node, "has a place where it needs the value of a vector");
-        if (!hasFormOfVectorType(vector->type))
+        if (!hasFormOfVectorType(vector->classifier))
             return fail(node, "has a vector whose type is no vector type");
-        if (!hasFormOfVectorType(node->type))
+        if (!hasFormOfVectorType(node->classifier))
             return fail(node, "has a type that is no vector type");
-        if (getElementTypeOfVectorType(node->type) != getElementTypeOfVectorType(vector->type))
+        if (getElementTypeOfVectorType(node->classifier) !=
+            getElementTypeOfVectorType(vector->classifier))
             return fail(node, "has a type with another element type than its vector");
 
         // The node names one element of its vector for each element of its own type.
         //
         const Index countOfNamedElements = node->children.getCount() - 1;
-        const Value* elementCount = getElementCountOfVectorType(node->type);
+        const Value* elementCount = getElementCountOfVectorType(node->classifier);
         if (!isValueOfClass(elementCount, ValueClass::IntValue))
             return fail(node, "has a type whose element count is no constant");
         if (getIntegerOfIntValue(elementCount) != countOfNamedElements)
@@ -945,7 +944,7 @@ private:
         // element count of the vector is a constant as well: the checker makes no
         // `Swizzle` of a vector whose element count is no constant.
         //
-        const Value* elementCountOfVector = getElementCountOfVectorType(vector->type);
+        const Value* elementCountOfVector = getElementCountOfVectorType(vector->classifier);
         if (!isValueOfClass(elementCountOfVector, ValueClass::IntValue))
             return fail(node, "has a vector whose element count is no constant");
         for (Index i = 1; i < node->children.getCount(); i++)
@@ -978,10 +977,10 @@ private:
         // type, and not which struct it refers to. The element count must be a
         // constant, because the node holds that many elements.
         //
-        if (!hasFormOfArrayType(node->type))
+        if (!hasFormOfArrayType(node->classifier))
             return fail(node, "has a type that is no array type");
-        const Value* elementType = getElementTypeOfArrayType(node->type);
-        const Value* elementCount = getElementCountOfArrayType(node->type);
+        const Value* elementType = getElementTypeOfArrayType(node->classifier);
+        const Value* elementCount = getElementCountOfArrayType(node->classifier);
         if (!isValueOfClass(elementCount, ValueClass::IntValue))
             return fail(node, "has a type whose element count is no constant");
         if (getIntegerOfIntValue(elementCount) != node->children.getCount())
@@ -990,7 +989,7 @@ private:
         {
             if (child->isPlace)
                 return fail(node, "has a place where it needs the value of an element");
-            if (!doesTypeFit(child->type, elementType))
+            if (!doesTypeFit(child->classifier, elementType))
                 return fail(node, "has an element whose type is not the element type of its type");
         }
         return true;
@@ -1012,10 +1011,10 @@ private:
             return false;
         if (node->isPlace)
             return fail(node, "is a place");
-        if (!hasFormOfVectorType(node->type))
+        if (!hasFormOfVectorType(node->classifier))
             return fail(node, "has a type that is no vector type");
-        const Value* elementType = getElementTypeOfVectorType(node->type);
-        const Value* elementCount = getElementCountOfVectorType(node->type);
+        const Value* elementType = getElementTypeOfVectorType(node->classifier);
+        const Value* elementCount = getElementCountOfVectorType(node->classifier);
         if (!isValueOfClass(elementCount, ValueClass::IntValue))
             return fail(node, "has a type whose element count is no constant");
 
@@ -1024,16 +1023,16 @@ private:
         {
             if (part->isPlace)
                 return fail(node, "has a place where it needs the value of a part");
-            if (doesTypeFit(part->type, elementType))
+            if (doesTypeFit(part->classifier, elementType))
             {
                 statedElementCount++;
                 continue;
             }
-            if (!hasFormOfVectorType(part->type))
+            if (!hasFormOfVectorType(part->classifier))
                 return fail(node, "has a part that is neither an element nor a vector");
-            if (getElementTypeOfVectorType(part->type) != elementType)
+            if (getElementTypeOfVectorType(part->classifier) != elementType)
                 return fail(node, "has a part that is a vector with another element type");
-            const Value* elementCountOfPart = getElementCountOfVectorType(part->type);
+            const Value* elementCountOfPart = getElementCountOfVectorType(part->classifier);
             if (!isValueOfClass(elementCountOfPart, ValueClass::IntValue))
                 return fail(node, "has a part that is a vector whose element count is no constant");
             statedElementCount += getIntegerOfIntValue(elementCountOfPart);
@@ -1055,12 +1054,12 @@ private:
             return false;
         if (node->isPlace)
             return fail(node, "is a place");
-        if (!hasFormOfVectorType(node->type))
+        if (!hasFormOfVectorType(node->classifier))
             return fail(node, "has a type that is no vector type");
         const BodyNode* scalar = node->children[0];
         if (scalar->isPlace)
             return fail(node, "has a place where it needs the value of its elements");
-        if (!doesTypeFit(scalar->type, getElementTypeOfVectorType(node->type)))
+        if (!doesTypeFit(scalar->classifier, getElementTypeOfVectorType(node->classifier)))
             return fail(node, "has a value whose type is not the element type of its type");
         return true;
     }
@@ -1078,10 +1077,10 @@ private:
             return fail(node, "is a place");
 
         const ConstArrayView<const BodyNode*> children = node->children;
-        const Value* funcType = children[0]->type;
+        const Value* funcType = children[0]->classifier;
         if (!isValueOfClass(funcType, ValueClass::FuncType))
             return fail(node, "has a callee whose type is no function type");
-        if (node->type != getResultTypeOfFuncType(funcType))
+        if (node->classifier != getResultTypeOfFuncType(funcType))
             return fail(node, "has a type that is not the result type of its callee");
         const ConstArrayView<const Value*> params = getParamsOfFuncType(funcType);
         if (children.getCount() - 1 != params.getCount())
@@ -1100,7 +1099,7 @@ private:
                 return fail(
                     node,
                     "passes a place to a parameter that takes a value, or the reverse");
-            if (!doesTypeFit(argument->type, getTypeOfFuncTypeParam(params[i])))
+            if (!doesTypeFit(argument->classifier, getTypeOfFuncTypeParam(params[i])))
                 return fail(node, "passes an argument whose type is not the type of its parameter");
         }
         return true;
@@ -1111,15 +1110,15 @@ private:
     ///
     bool verifyTypeOfTuple(const BodyNode* node)
     {
-        if (!isValueOfClass(node->type, ValueClass::TupleType))
+        if (!isValueOfClass(node->classifier, ValueClass::TupleType))
             return fail(node, "has a type that is no tuple type");
         const ConstArrayView<const BodyNode*> children = node->children;
-        const ConstArrayView<const Value*> elementTypes = getElementsOfTupleType(node->type);
+        const ConstArrayView<const Value*> elementTypes = getElementsOfTupleType(node->classifier);
         if (elementTypes.getCount() != children.getCount())
             return fail(node, "has another number of elements than its type has");
         for (Index i = 0; i < children.getCount(); i++)
         {
-            if (children[i]->type != elementTypes[i])
+            if (children[i]->classifier != elementTypes[i])
                 return fail(node, "has an element whose type is not the element type of its type");
         }
         return true;

@@ -4929,7 +4929,7 @@ err(
     "value not known early enough",
     span {
         loc = "expr",
-        message = "the value of this term must be known at ~rate, and it is known only later",
+        message = "the value of this term must be known at ~rate, and it depends on a value that is not known by then",
     }
 )
 

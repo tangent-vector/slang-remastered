@@ -116,9 +116,14 @@ bool doesAnotherItemShadow(const List<LookupItem>& items, const LookupItem& item
     return false;
 }
 
-} // namespace
-
-LookupResult lookUpName(const Scope* startingScope, UnownedStringSlice name)
+/// Look up `name` from the scope `startingScope`, as `lookUpNameInsideExtension` does.
+/// Both scopes of `extension` are null when no extension lies around the starting
+/// scope, and the lookup then takes no step to an extended type.
+///
+LookupResult lookUpNameWithStepToExtendedType(
+    const Scope* startingScope,
+    UnownedStringSlice name,
+    const ExtensionAroundLookup& extension)
 {
     SLANG_ASSERT(startingScope);
     SLANG_ASSERT(name.getLength() != 0);
@@ -140,6 +145,19 @@ LookupResult lookUpName(const Scope* startingScope, UnownedStringSlice name)
             pathToImportedScope.steps.add(LookupStep::makeImportStep(i));
             addItemsOfScope(*importedScopes[i], name, pathToImportedScope, foundItems);
         }
+
+        // From the member scope of an extension, the walk goes on to the member scope
+        // of the extended type. The path to every scope farther out passes through that
+        // step, so a member of the extended type shadows a declaration around the
+        // extension, as a member of a type shadows a declaration around the type. The
+        // member scope of the extension is null when no extension lies around the
+        // starting scope, and no scope of the walk is null.
+        //
+        if (scope == extension.memberScopeOfExtension)
+        {
+            pathToScope.steps.add(LookupStep::makeExtendedTypeStep());
+            addItemsOfScope(*extension.memberScopeOfExtendedType, name, pathToScope, foundItems);
+        }
         pathToScope.steps.add(LookupStep::makeParentStep());
     }
 
@@ -154,7 +172,14 @@ LookupResult lookUpName(const Scope* startingScope, UnownedStringSlice name)
         if (doesAnotherItemShadow(foundItems, item))
             continue;
 
+        // A declaration stands in one scope, so a member of the extended type is a
+        // declaration of the member scope of that type. That scope is null when no
+        // extension lies around the starting scope, and the scope of no declaration is
+        // null.
+        //
         result.items.add(item);
+        result.items.getLast().isMemberOfExtendedType =
+            item.binding->scope == extension.memberScopeOfExtendedType;
         if (!isOverloadable(item.binding))
             isEveryItemOverloadable = false;
     }
@@ -172,6 +197,23 @@ LookupResult lookUpName(const Scope* startingScope, UnownedStringSlice name)
     else
         result.kind = LookupResultKind::Ambiguous;
     return result;
+}
+
+} // namespace
+
+LookupResult lookUpName(const Scope* startingScope, UnownedStringSlice name)
+{
+    return lookUpNameWithStepToExtendedType(startingScope, name, ExtensionAroundLookup());
+}
+
+LookupResult lookUpNameInsideExtension(
+    const Scope* startingScope,
+    UnownedStringSlice name,
+    const ExtensionAroundLookup& extension)
+{
+    SLANG_ASSERT(extension.memberScopeOfExtension);
+    SLANG_ASSERT(extension.memberScopeOfExtendedType);
+    return lookUpNameWithStepToExtendedType(startingScope, name, extension);
 }
 
 bool doesLookupResultHoldRequirement(const LookupResult& result)

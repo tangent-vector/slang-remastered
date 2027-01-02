@@ -144,6 +144,10 @@ bool tryReadInt32LiteralArgument(
     uint64_t value = 0;
     if (!parseIntegerLiteral(token.getSpelling(), value))
         return false;
+
+    // The value has to lie in the range that the caller reads: it is no less than
+    // `minValue`, and it fits the `int32_t` of the result.
+    //
     if (value < minValue)
         return false;
     if (value > uint64_t(INT32_MAX))
@@ -168,6 +172,10 @@ bool tryReadThreadGroupSize(
 {
     if (!attribute->arguments)
         return false;
+
+    // The attribute states a number of threads for the first axis at least, and for no
+    // more axes than a thread group has.
+    //
     const Index argumentCount = attribute->arguments->arguments.getCount();
     if (argumentCount < 1)
         return false;
@@ -211,6 +219,10 @@ bool tryReadSystemValue(
 {
     if (!attribute->arguments)
         return false;
+
+    // The attribute states the name of a system value, and after it at most the index
+    // of that value.
+    //
     const Index argumentCount = attribute->arguments->arguments.getCount();
     if (argumentCount < 1)
         return false;
@@ -335,15 +347,18 @@ bool hasUniformRate(const DeclBinding* bindingOfParameter)
     auto declaration = as<CSTDeclaration>(bindingOfParameter->syntaxNode);
     SLANG_ASSERT(declaration);
 
-    // The parser has reported a rate modifier that lacks its name, and such a modifier
-    // states no rate.
-    //
     const CSTList<CSTModifier> modifiers = declaration->modifiers;
     for (Index i = 0; i < modifiers.getCount(); i++)
     {
+        // Only a rate modifier states a rate.
+        //
         const CSTRateModifier* rateModifier = as<CSTRateModifier>(modifiers[i]);
         if (!rateModifier)
             continue;
+
+        // The parser has reported a rate modifier that lacks its name, and such a
+        // modifier states no rate.
+        //
         if (rateModifier->name == kNoToken)
             continue;
         if (getSpellingOrEmpty(tree, rateModifier->name) == UnownedStringSlice("Uniform"))

@@ -13,6 +13,7 @@
 ///
 
 #include "slang-remastered/front-end/checker/slang-remastered-checker.h"
+#include "slang-remastered/front-end/checker/slang-remastered-lookup.h"
 #include "slang-remastered/front-end/hir/slang-remastered-core-types.h"
 #include "slang-remastered/front-end/hir/slang-remastered-value-refs.h"
 #include "slang-remastered/front-end/parser/slang-remastered-operators.h"
@@ -393,8 +394,9 @@ struct PreparedTerm
 
         /// The term is checked: `expr` is the checked term, and `type` is its
         /// classifier. A value of the program has its type as its classifier. A type
-        /// has a kind as its classifier, and a module has the type of modules. `expr`
-        /// computes a value of the program, and for a term of one of the other sorts it
+        /// or an interface has a kind as its classifier, and a module has the type of
+        /// modules. For a term that denotes a value of the program, `expr` computes
+        /// that value. For a term that denotes a type, an interface or a module, `expr`
         /// is a `ValueExpr` that holds what the term denotes.
         ///
         Value,
@@ -455,11 +457,11 @@ struct PreparedTerm
     ///
     BodyNode* expr = nullptr;
 
-    /// The classifier of a term of the kind `Value`, the type of the value that the
-    /// place of a term of the kind `Place` holds, or the default type of a term of the
-    /// kind `Literal`.
+    /// The classifier of what a term of the kind `Value` denotes, the type of the value
+    /// that the place of a term of the kind `Place` holds, or the default type of a
+    /// term of the kind `Literal`.
     ///
-    const Value* type = nullptr;
+    const Value* classifier = nullptr;
 
     /// The accesses that the place of a term of the kind `Place` allows.
     ///
@@ -619,49 +621,53 @@ const CSTTerm* getTypeTermOrNull(const CSTTypeAscriptionClause* clause);
 /// *classifier*, which says what a generic argument for the parameter has to be. The
 /// classifier of a type parameter is the kind of proper types, and the classifier of a
 /// value parameter is the type that the parameter states. A declared parameter
-/// *accepts* a generic argument that *checks against* its classifier, which an argument
-/// does as follows:
+/// *accepts* a generic argument that meets two conditions:
 ///
-/// - Against a kind, the argument must denote a type of that kind.
-/// - Against a type, the argument must be an expression of that type whose value is
-///   *known at link time*: no part of it reads something that the program computes
-///   later, such as a variable of a function or a global variable. The checker reads no
-///   rate of a function yet, so it takes the result of a call to be known when the
-///   arguments of the call are, whatever the body of the callee reads.
+/// - The argument *checks against* the classifier of the parameter, as
+///   `Checker::checkTerm` checks any term against a classifier: against a kind, the
+///   argument denotes a type of that kind, and against a type, it is an expression of
+///   that type.
+/// - The value of the checked argument is *known at link time*: no part of it reads
+///   something that the program computes later, such as a variable of a function or a
+///   global variable. The checker reads no rate of a function yet, so it takes the
+///   result of a call to be known when the arguments of the call are, whatever the body
+///   of the callee reads.
 ///
-/// The value of an argument that checks against a type is a *compile-time value*, which
-/// `Checker::evaluateExpr` gives for the expression of the argument: a constant, a
+/// The value of an argument that a parameter accepts is what `Checker::evaluateExpr`
+/// gives for the checked argument. For an argument of a type parameter, it is a type.
+/// For an argument of a value parameter, it is a *compile-time value*: a constant, a
 /// reference to an enum case, a reference to a generic value parameter, or a stuck
 /// call, whose arguments are compile-time values.
 ///
 
-/// A generic argument of a term: its prepared term, and the expression that the checker
-/// has given the argument for each type that a declared parameter has expected of it.
+/// A generic argument of a term: its prepared term, and the checked term that the
+/// checker has given the argument for each classifier that a declared parameter has
+/// expected of it.
 ///
 /// Several declarations can take the generic arguments of one term, as the functions of
 /// an overload set can, and the classifier of the parameter that takes an argument says
 /// what the argument is. The checker therefore prepares an argument once, and judges it
 /// against the classifier of a declared parameter once for each declaration. It checks
-/// the argument as an expression of a type the first time that a declared parameter of
-/// that type takes it. A later judgment against the same type uses the same expression,
-/// so that the check reports a mistake of the argument once.
+/// the argument against a classifier the first time that a declared parameter with that
+/// classifier takes it. A later judgment against the same classifier uses the same
+/// checked term, so that the check reports a mistake of the argument once.
 ///
 struct PreparedGenericArgument
 {
     PreparedTerm term;
 
-    /// The expression of the argument, checked as a value of one type.
+    /// The checked term of the argument against one classifier.
     ///
-    struct ExprOfType
+    struct CheckedTermOfClassifier
     {
-        const Value* type = nullptr;
-        BodyNode* expr = nullptr;
+        const Value* classifier = nullptr;
+        BodyNode* checkedTerm = nullptr;
     };
 
-    /// The expressions that the checker has given the argument so far, each for another
-    /// type.
+    /// The checked terms that the checker has given the argument so far, each for
+    /// another classifier.
     ///
-    List<ExprOfType> exprsOfTypes;
+    List<CheckedTermOfClassifier> checkedTerms;
 };
 
 /// Does `result`, the result of a request for a fact of `Initializer` or of `Body`,
@@ -676,11 +682,20 @@ inline bool isResultOfNodeFactInProgress(const AnalysisResult& result)
     return result.value != nullptr;
 }
 
-/// A rate by which code can require the value of a term to be known.
+/// A rate by which a position of a program can require the value of a term to be known,
+/// as the position of a generic argument requires the rate `Link`.
 ///
 /// The rates are in the order of time: a value that is known at the rate `Compile` is
-/// known at the rate `Link` as well. The language has later rates, at which the program
-/// computes a value while it runs, and no code requires a value by one of them.
+/// known at the rate `Link` as well. They are the two earliest of the rates that
+/// `slang-remastered-decl-defs.lua` lists for the rate modifiers of the language. The
+/// later rates are those at which the program computes a value while it runs, and no
+/// position requires a value by one of them.
+///
+/// A value that is known at a rate can name a generic parameter of a declaration around
+/// the term. Such a value stands for what it is at each argument of that parameter, and
+/// a substitution gives it that argument later.
+///
+/// No position that the checker handles so far requires the rate `Compile`.
 ///
 enum class Rate : uint8_t
 {
@@ -699,9 +714,15 @@ struct EvaluationOfExpr
 {
     enum class Kind : uint8_t
     {
-        /// The expression has the compile-time value `value`.
+        /// The expression has the value `value` at the rate that the evaluation was
+        /// asked for.
         ///
         Evaluated,
+
+        /// The expression reads something whose value is known only after the rate that
+        /// the evaluation was asked for.
+        ///
+        IsKnownTooLate,
 
         /// The expression has no value, because it divides by a constant that is zero.
         ///
@@ -730,9 +751,9 @@ struct EvaluationOfExpr
     const char* unsupportedConstruct = nullptr;
 };
 
-/// What one call of `Checker::evaluateExpr` has found so far for the initial values of
-/// compile-time constants: the evaluation of the initial value of each constant, by the
-/// binding of the constant.
+/// What one evaluation by `Checker::evaluateExpr` has found so far for the initial
+/// values of compile-time constants: the evaluation of the initial value of each
+/// constant, by the binding of the constant.
 ///
 typedef Dictionary<const DeclBinding*, EvaluationOfExpr> EvaluationsOfInitialValues;
 
@@ -752,7 +773,7 @@ struct JudgmentOfGenericArgument
         /// classifier, or one that waits for something that a generic argument does not
         /// give it, as a name of several functions waits for a call.
         ///
-        HasAnotherClassifier,
+        DoesNotCheck,
 
         /// The argument checks against the classifier, and its value is not known at
         /// link time.
@@ -789,9 +810,10 @@ struct JudgmentOfGenericArgument
 };
 
 /// Does `judgment` say that the parameter does not accept the argument: that the
-/// argument does not check against the classifier of the parameter? It does not say so
-/// of an argument that has a value, of one that checks against the classifier and has
-/// no value, or of one that the checker cannot judge or does not support.
+/// argument does not check against the classifier of the parameter, or that its value
+/// is not known at link time? It does not say so of an argument that has a value, of
+/// one that the parameter accepts and that has no value, or of one that the checker
+/// cannot judge or does not support.
 ///
 bool isJudgmentThatParamDoesNotAcceptArgument(const JudgmentOfGenericArgument& judgment);
 
@@ -836,8 +858,8 @@ enum class OutcomeOfInference : uint8_t
     /// - Two arguments ask one declared parameter to be two types, or two
     ///   compile-time values.
     /// - No argument gives a declared parameter a generic argument.
-    /// - An argument is no value of the program: it is an overload set or a static
-    ///   value.
+    /// - An argument is no value of the program: it is a name of functions, or it
+    ///   denotes a type, an interface, a module or a generic declaration.
     ///
     NotApplicable,
 
@@ -913,42 +935,26 @@ struct MembersThroughWitness
     ConstArrayView<const DeclBinding*> members;
 };
 
-/// The result of `Checker::findMembersOfExtendedTypeWithName`: the members with one
-/// name that the extended type of an extension gives a term inside the extension.
+/// The result of `Checker::lookUpNameFromCode`: what the lookup of a name finds from
+/// code, with the extended type through which the code reaches some of it.
 ///
-struct MembersOfExtendedType
+struct LookupFromCode
 {
-    enum class Kind
-    {
-        /// The extended type of an extension gives the name no meaning: either no
-        /// extension lies around the term in the way that
-        /// `findMembersOfExtendedTypeWithName` describes, or the extended type has no
-        /// member with the name.
-        ///
-        None,
+    /// What the lookup found.
+    ///
+    LookupResult result;
 
-        /// The extended type of the extension has `members`.
-        ///
-        Found,
-
-        /// A diagnostic has reported the extended type of the extension, so we cannot
-        /// tell whether the type that the extension was meant to extend has a member
-        /// with the name.
-        ///
-        BlockedByError,
-    };
-
-    Kind kind = Kind::None;
-
-    /// The extended type, as the code of the extension sees it, when `kind` is `Found`.
+    /// The type that the innermost extension around the code extends, as the code of
+    /// that extension sees it. It is the error value when a diagnostic has reported
+    /// that type, and null when no extension lies around the code.
+    ///
+    /// The code reaches an item of `result` that is a member of the extended type
+    /// through this type. No item is such a member when this value is null or the error
+    /// value.
     ///
     const Value* extendedType = nullptr;
-
-    /// The members with the name in the member scope of the extended type, when `kind`
-    /// is `Found`.
-    ///
-    ConstArrayView<const DeclBinding*> members;
 };
+
 
 /// A conformance of a nominal type that the facts of `Satisfaction` are about: a stated
 /// conformance of the nominal type, or an implied conformance.
@@ -1427,7 +1433,20 @@ public:
     /// `ConformanceTarget`.
     ///
     AnalysisResult computeConformanceTarget(AnalysisRun& run);
-    void reportBaseThatNamesNoInterface(
+
+    /// Check the term of the base that `conformance` stands for, and get the interface
+    /// that the base names. `conformance` is the binding that collection created for a
+    /// base of a nominal type declaration or of an extension.
+    ///
+    /// The result is the error value for a base that names no interface. The function
+    /// reports such a base, unless a diagnostic has already reported the term. For a
+    /// base of an enum that names the tag type of the enum, the report is about the tag
+    /// type.
+    ///
+    ValueRef<Interface> checkAndGetInterfaceOfBase(
+        const CheckContext& context,
+        const DeclBinding* conformance);
+    void reportBaseOfEnumThatNamesNoInterface(
         const CheckContext& context,
         const DeclBinding* conformance,
         const Value* base);
@@ -1544,6 +1563,25 @@ public:
     const Value* getPropositionOfWhereClause(
         const CheckContext& context,
         const DeclBinding* binding);
+    bool doesSubjectOfWhereClauseStartAtTypeParameter(
+        const CheckContext& context,
+        const DeclBinding* witnessParam);
+    bool doesCheckerReadWhereClauseAboutType(
+        const CheckContext& context,
+        const DeclBinding* witnessParam,
+        const Value* conformingType);
+
+    /// Could a `where` clause whose subject the checker does not read be about the type
+    /// `type`, for code that looks up its names from the scope of `context`?
+    ///
+    /// The checker reads a clause whose subject starts at the name of a generic type
+    /// parameter, or at the name `This` inside an interface. The proposition of a
+    /// clause with any other subject is the error value, which a diagnostic reports,
+    /// and the declarations alone do not show which type the clause is about. Such a
+    /// clause of a generic declaration around that scope could therefore state that any
+    /// type which its code can name conforms to an interface.
+    ///
+    bool couldUnreadWhereClauseBeAboutType(const CheckContext& context, const Value* type);
 
     /// Get the proposition that the conformance requirement of `binding` states. For
     /// a base of an interface, it is that the conforming type of the interface
@@ -1581,6 +1619,44 @@ public:
         const CheckContext& context,
         const DeclBinding* witnessParam,
         const Value* type);
+
+    /// Find the interface that the term `term` names, as the declarations alone show
+    /// it: the leaf content of the one declaration that the lookup from `scope` finds
+    /// for the name of `term`, when `term` is a name, with or without generic
+    /// arguments, and that declaration is an interface. `tree` is the syntax tree that
+    /// holds `term`.
+    ///
+    /// Returns null when the declarations alone do not show which interface `term`
+    /// names, as for a member access, and for a name that finds a type alias.
+    ///
+    const DeclContent* findInterfaceThatDeclarationsShowForTerm(
+        const CheckContext& context,
+        const SyntaxTree& tree,
+        const Scope* scope,
+        const CSTTerm* term);
+
+    /// Append to `outInterfaces` the leaf content of the interface that the term `term`
+    /// names, and of each interface that it reaches through bases, as the declarations
+    /// alone show them. `tree` is the syntax tree that holds `term`, and `scope` is the
+    /// scope from which the names of `term` are looked up.
+    ///
+    /// Returns false when the declarations alone do not show one of those interfaces,
+    /// and `outInterfaces` then holds only some of them.
+    ///
+    bool tryAppendInterfacesThatDeclarationsShowForTerm(
+        const CheckContext& context,
+        const SyntaxTree& tree,
+        const Scope* scope,
+        const CSTTerm* term,
+        List<const DeclContent*>& outInterfaces);
+
+    /// Do the declarations alone show that the `where` clause of the witness parameter
+    /// `witnessParam` cannot give the search `search` what it looks for?
+    ///
+    bool canSearchLeaveOutWhereClause(
+        const CheckContext& context,
+        const DeclBinding* witnessParam,
+        const WitnessSearch& search);
     void appendWitnessParamsOfWhereClausesOfScope(
         const CheckContext& context,
         const Scope* parameterScope,
@@ -1691,8 +1767,8 @@ public:
     bool isPropositionOfWitnessBeingComputed(const Value* witness);
 
     /// Is the proposition of the witness `witness` not known yet: is the analysis that
-    /// computes it running, or is the substitution that states it for a reference
-    /// through another witness in progress?
+    /// computes it running, or, for a witness that is reached through another witness,
+    /// is `getPropositionOfWitness` substituting its proposition now?
     ///
     bool isPropositionOfWitnessNotKnownYet(const Value* witness);
 
@@ -2005,20 +2081,18 @@ public:
         UnownedStringSlice name,
         SourceRange range);
 
-    /// Find the members with the name `name` that the extended type of an extension
-    /// gives a term inside that extension whose names are looked up from the scope of
-    /// `context`: the declarations with the name in the member scope of the extended
-    /// type of the innermost extension around the term.
+    /// Look up `name` from `scope`, as code whose names are looked up from that scope
+    /// names a declaration.
     ///
     /// The code of an extension names a member of the extended type by its name alone,
-    /// as the code of the type itself does, and that member is nearer to the term than
-    /// a declaration around the extension. The result is of the kind `None` when the
-    /// term does not stand in the body of an extension, and when the body of the
-    /// innermost extension around it, or a scope between that body and the term, holds
-    /// a declaration with the name, which is then what the name means.
+    /// as the code of the type itself does. When `scope` lies in the body of an
+    /// extension, the lookup therefore also reaches the members of the type that the
+    /// innermost such extension extends, as `lookUpNameInsideExtension` describes. It
+    /// reaches no such member when a diagnostic has reported the extended type.
     ///
-    MembersOfExtendedType findMembersOfExtendedTypeWithName(
+    LookupFromCode lookUpNameFromCode(
         const CheckContext& context,
+        const Scope* scope,
         UnownedStringSlice name);
 
     /// Check `term` against `expectedClassifier`: the type that is expected of a value
@@ -2027,20 +2101,25 @@ public:
     /// Returns the checked term, whose classifier is `expectedClassifier`. Returns an
     /// `ErrorExpr` when `term` does not check against the classifier, in which case the
     /// function has reported why, unless a diagnostic has already reported the term.
-    /// When `expectedClassifier` has an error, which a diagnostic has reported, the
-    /// function checks the term as `checkTermOfAnyClassifier` does.
+    ///
+    /// An `expectedClassifier` with an error, which a diagnostic has reported, is a
+    /// type, and says nothing about which type. The function then checks that the term
+    /// denotes a value of the program, as `settleTermAsValue` does, and the checked
+    /// term has whatever type the term has by its defaults.
     ///
     BodyNode* checkTerm(
         const CheckContext& context,
         const CSTTerm* term,
         const Value* expectedClassifier);
 
-    /// Check `term` where the language expects no one classifier of it, as it does of a
-    /// base of an enum, which names an interface or a tag type.
+    /// Check `term` where the language expects no one classifier of it. The one such
+    /// position is a base of an enum, which names an interface or a tag type.
     ///
-    /// Returns the checked term, whatever its classifier is, or an `ErrorExpr` after a
-    /// report when the term is one that only something around it can finish: a name of
-    /// functions without a call, or a generic declaration without generic arguments.
+    /// Returns the checked term, whatever its classifier is. A tuple is the tuple type
+    /// of its elements there, because the position expects no value of the program.
+    /// Returns an `ErrorExpr` for a term that only something around it can finish: a
+    /// name of functions without a call, or a generic declaration without generic
+    /// arguments. The function reports such a term as one that is no type.
     ///
     BodyNode* checkTermOfAnyClassifier(const CheckContext& context, const CSTTerm* term);
 
@@ -2050,7 +2129,10 @@ public:
     /// Returns the error value, after a report, when the value is known only later,
     /// when the term divides by a constant that is zero, and when the checker cannot
     /// evaluate the term yet. Returns the error value without a report when
-    /// `checkedTerm` has an error, which a diagnostic has reported.
+    /// `checkedTerm` is an `ErrorExpr` or holds one, which a diagnostic has reported.
+    ///
+    /// The function reports what `evaluateExpr` finds, and is the way to the value of a
+    /// term for every position that reports a term without a value.
     ///
     const Value* getValueOfTerm(
         const CheckContext& context,
@@ -2079,26 +2161,34 @@ public:
     /// Get the classifier of `value`: the value, one level above, that says what
     /// `value` is an instance of.
     ///
-    /// `value` must not be a path to a generic declaration without its generic
-    /// arguments, whose classifier no value stands for yet. The classifier of the error
-    /// value is the error value.
+    /// `value` must be a value that a term can denote. Three sorts of value are none:
+    ///
+    /// - A path to a generic declaration without its generic arguments, whose
+    ///   classifier no value stands for yet
+    /// - A witness, whose classifier is its proposition, which
+    ///   `getPropositionOfWitness` gives
+    /// - A `FuncTypeParam`, which is a part of a function type and has no classifier
+    ///
+    /// The error value has no classifier either, and stands in for a value of any. The
+    /// function gives the error value for it, which stands in for that classifier.
     ///
     const Value* getClassifierOfValue(const CheckContext& context, const Value* value);
 
-    /// Report that `term` does not check against `expectedClassifier`. `term` is a
-    /// settled term without an error, or a term of the kind `OverloadSet`, and
-    /// `expectedClassifier` must have no error.
+    /// Report that `term` does not check against `expectedClassifier`, which must have
+    /// no error. `term` is a settled term without an error, a term of the kind
+    /// `OverloadSet`, or a term of the kind `Tuple` where `expectedClassifier` is the
+    /// kind of interfaces.
     ///
-    void reportTermOfAnotherClassifier(
+    void reportTermThatDoesNotCheckAgainst(
         const CheckContext& context,
         const PreparedTerm& term,
         const Value* expectedClassifier);
 
     /// Append to `builder` what `term` denotes, for a report that something else was
     /// expected. `term` is a settled term without an error, or a term of the kind
-    /// `OverloadSet`. The text is `an expression` for a value of the program, the name
-    /// of the functions of an overload set, and what `appendDescriptionOfValue` gives
-    /// for anything else.
+    /// `OverloadSet` or `Tuple`. The text is `an expression` for a value of the
+    /// program, the name of the functions of an overload set, `a tuple` for a tuple,
+    /// and what `appendDescriptionOfValue` gives for anything else.
     ///
     void appendDescriptionOfTerm(
         const CheckContext& context,
@@ -2170,11 +2260,12 @@ public:
     const Value* getTypeOfReference(const CheckContext& context, const Value* reference);
 
     //
-    // Preparing terms, in `slang-remastered-term-preparation.cpp`
+    // Preparing a term, in `slang-remastered-term-preparation.cpp`, and settling and
+    // checking a prepared term, in `slang-remastered-term-checking.cpp`
     //
 
     /// Prepare `term`: find out what it denotes, as far as that can be told without
-    /// knowing which type is expected of the term.
+    /// knowing its expected classifier.
     ///
     PreparedTerm prepareTerm(const CheckContext& context, const CSTTerm* term);
 
@@ -2190,6 +2281,10 @@ public:
     /// the term what an expected classifier would have decided. The result has the kind
     /// `Error`, `Generic`, `Value` or `Place`.
     ///
+    /// The function reports a name of functions, as a function that is used as a value,
+    /// and a pending call that its defaults do not decide. The result is an error term
+    /// for either.
+    ///
     PreparedTerm settleTerm(const CheckContext& context, const PreparedTerm& prepared);
 
     /// Settle `prepared` as a term that must give a value of the program, of whatever
@@ -2200,13 +2295,29 @@ public:
     ///
     BodyNode* settleTermAsValue(const CheckContext& context, const PreparedTerm& prepared);
 
-    /// Settle `prepared`, a term without an error of which `expectedClassifier` is
-    /// expected, as the comment on the definition describes.
+    /// Settle `prepared`, a term without an error of which `expectedClassifier`, which
+    /// has no error either, is expected. A form that waits for a classifier takes the
+    /// expected one when it can: a literal, a pending call, and a tuple, which is a
+    /// tuple type where the kind of proper types is expected. The function reports a
+    /// tuple where the kind of interfaces is expected, because no tuple is an
+    /// interface. Any other term is settled by its defaults, as `settleTerm` settles
+    /// it.
+    ///
+    /// The result has the kind `Error`, `Generic`, `Value` or `Place`, and it need not
+    /// have the expected classifier: the caller compares the two.
     ///
     PreparedTerm settleTermToward(
         const CheckContext& context,
         const PreparedTerm& prepared,
         const Value* expectedClassifier);
+
+    /// Settle `tuple`, a prepared term of the kind `Tuple`, as the tuple type of its
+    /// elements: a proper type is expected of each element, and the term denotes the
+    /// tuple type of those types.
+    ///
+    /// Returns an error term when an element denotes no proper type, which the check of
+    /// that element has reported.
+    ///
     PreparedTerm settleTupleAsTupleType(const CheckContext& context, const PreparedTerm& tuple);
 
     /// Get the checked term of the settled term `settled`, whatever its classifier is.
@@ -2215,12 +2326,12 @@ public:
     /// `settled` must not be of the kind `Generic`: a generic declaration without
     /// generic arguments has no classifier, and no checked term stands for it.
     ///
-    BodyNode* getCheckedTermOfSettledTerm(const CheckContext& context, const PreparedTerm& settled);
+    BodyNode* getCheckedTermOfSettledTerm(const PreparedTerm& settled);
 
-    /// Get the module or the type whose members a member term names when its settled
-    /// base is `base`, which has no error: the type of a base that denotes a value of
-    /// the program, and the module, the type or the generic declaration that any other
-    /// base denotes.
+    /// Get the container whose members a member term names when its settled base is
+    /// `base`, which has no error: the type of a base that denotes a value of the
+    /// program, and otherwise what the base denotes itself, which is a module, a type,
+    /// an interface or a generic declaration.
     ///
     const Value* getContainerOfMembersOfBase(const CheckContext& context, const PreparedTerm& base);
 
@@ -2229,9 +2340,15 @@ public:
     ///
     bool doesTermDenoteValueOfCoreType(const PreparedTerm& term, CoreType coreType);
 
-    /// Get the value that the settled term `settled` denotes, as `getValueOfTerm` gives
-    /// it at the rate `Rate::Link` for the checked term, and the path to the generic
-    /// declaration for a term of the kind `Generic`.
+    /// Get what the settled term `settled` denotes. `settled` must have no error, and
+    /// must denote no value of the program: it denotes a type, an interface, a module
+    /// or a generic declaration.
+    ///
+    /// For a term of the kind `Value`, the result is the value of its checked term, as
+    /// `getValueOfTerm` gives it at the rate `Rate::Link`. A term of the kind `Generic`
+    /// has no checked term, because no value stands for the classifier of a generic
+    /// declaration yet. The result is then the path that the prepared term holds, which
+    /// is the one value of a term that does not come from a checked term.
     ///
     const Value* getValueOfSettledTerm(const CheckContext& context, const PreparedTerm& settled);
 
@@ -2334,7 +2451,7 @@ private:
     const Value* getTypeOfInstancesThatMemberWorksOn(
         const CheckContext& context,
         const DeclBinding* binding);
-    const Value* checkOptionalTypeTerm(const CheckContext& context, const CSTTerm* term);
+    ValueRef<ProperType> checkOptionalTypeTerm(const CheckContext& context, const CSTTerm* term);
 
     /// Get the reference to what `generic` wraps at the generic arguments
     /// `ioArguments`, in normal form. `range` is the range of the term that names the
@@ -2386,32 +2503,49 @@ private:
         const CheckContext& context,
         const DeclBinding* parameter);
 
-    /// Judge whether `ioArgument`, a prepared generic argument, checks against the
-    /// classifier of `parameter`, a type parameter or a value parameter, and find its
-    /// value when it does.
+    /// Judge whether `parameter`, a type parameter or a value parameter, accepts
+    /// `ioArgument`, a prepared generic argument, and find the value of the argument
+    /// when it does.
     ///
-    /// The function uses the checked term of an earlier check of the argument against
-    /// the same classifier when `ioArgument` holds one. Otherwise it checks the
-    /// argument against the classifier, and adds the checked term to `ioArgument`. It
-    /// reports what that check reports, and nothing else. The judgment is of the kind
-    /// `BlockedByError` when the checked term has an error.
+    /// The function asks `canTermCheckAgainst` first. The judgment is of the kind
+    /// `DoesNotCheck` for an argument that cannot check against the classifier of the
+    /// parameter, and the function then neither checks the argument nor reports
+    /// anything. It checks any other argument, through
+    /// `getCheckedTermOfGenericArgument`, and that check reports a mistake inside the
+    /// argument. The judgment is of the kind `BlockedByError` when the checked term has
+    /// an error.
+    ///
+    /// The function does not report that the parameter does not accept the argument, or
+    /// that the argument has no value, because another declaration with the same name
+    /// can take the argument. `reportGenericArgumentWithoutValue` reports a judgment.
     ///
     JudgmentOfGenericArgument judgeGenericArgument(
         const CheckContext& context,
         const DeclBinding* parameter,
         PreparedGenericArgument& ioArgument);
+
+    /// Get the checked term of `ioArgument` against `classifier`: the checked term of
+    /// an earlier check against the same classifier when `ioArgument` holds one, and
+    /// otherwise the result of a check now, which the function adds to `ioArgument`.
+    /// `canTermCheckAgainst` must hold for the argument and `classifier`.
+    ///
+    /// Several declarations can take one argument, and each judges it against the
+    /// classifier of its own parameter. Keeping the checked term lets the check report
+    /// a mistake inside the argument once.
+    ///
     BodyNode* getCheckedTermOfGenericArgument(
         const CheckContext& context,
         PreparedGenericArgument& ioArgument,
         const Value* classifier);
 
-    /// Evaluate `expr`, a checked expression, to its compile-time value.
+    /// Evaluate `expr`, a checked term, for a position that requires its value at the
+    /// rate `rate` or earlier.
     ///
     /// The value of an expression is one of the following:
     ///
-    /// - The constant of an expression that states one.
-    /// - The reference of an expression that names an enum case or a generic value
-    ///   parameter, which stands for its value.
+    /// - What a `ValueExpr` holds, when that is no reference to a variable: a constant,
+    ///   a type, an interface, a module, or a reference to a function, to an enum case
+    ///   or to a generic parameter, which stands for what it names.
     /// - The value of the initial value of a constant that a `let` with the rate
     ///   `Compile` declares, at the generic arguments of the reference to the constant.
     /// - For a call of a function of the core module that states a known operation,
@@ -2419,15 +2553,26 @@ private:
     ///   constant when each of them is one and the operation gives a value for them,
     ///   and a stuck call otherwise.
     ///
-    /// A call that divides by a constant that is zero has no value, and the result says
-    /// so. A stuck call that comes to divide by zero only when a substitution gives it
-    /// its divisor stays a stuck call, and the passes over the IR report it. The
-    /// checker evaluates no other expression yet, and the result then names what it
-    /// does not handle. An expression with an error, or whose type has one, is blocked
-    /// by that error. The function reports nothing.
+    /// An expression that is not known at the rate, as `isExprKnownAtRate` tells, has
+    /// no value by that rate, and the result says so. A call that divides by a constant
+    /// that is zero has no value, and the result says so. A stuck call that comes to
+    /// divide by zero only when a substitution gives it its divisor stays a stuck call,
+    /// and the passes over the IR report it. The checker evaluates no other expression
+    /// yet, and the result then names what it does not handle. An expression that is an
+    /// `ErrorExpr` or holds one, or whose classifier has an error, is blocked by that
+    /// error.
     ///
-    EvaluationOfExpr evaluateExpr(const CheckContext& context, const BodyNode* expr);
-    EvaluationOfExpr evaluateExpr(
+    /// The function reports nothing. `getValueOfTerm` reports what it finds, and
+    /// `judgeGenericArgument` turns what it finds into a judgment.
+    ///
+    EvaluationOfExpr evaluateExpr(const CheckContext& context, const BodyNode* expr, Rate rate);
+
+    /// Evaluate `expr`, as `evaluateExpr` does for an expression that is known at the
+    /// rate, as a part of one evaluation. `ioEvaluationsOfInitialValues` holds what
+    /// that evaluation has found so far for the initial values of compile-time
+    /// constants.
+    ///
+    EvaluationOfExpr evaluatePartOfExpr(
         const CheckContext& context,
         const BodyNode* expr,
         EvaluationsOfInitialValues& ioEvaluationsOfInitialValues);
@@ -2451,9 +2596,11 @@ private:
     /// Is the value of the checked term `expr` known at the rate `rate` or earlier:
     /// does no part of the term read something that is known only later?
     ///
-    /// A constant such as `1`, a type, an enum case, a generic value parameter, and a
+    /// A constant such as `1`, a type, an enum case, a generic parameter, and a
     /// variable that a `let` with the rate `Compile` declares outside a function body
-    /// are known at the rate `Compile`. A variable that a `let` with the rate `Link`
+    /// are known at the rate `Compile`. A reference to a generic parameter is known
+    /// there as a value that stands for the argument of the parameter, as the
+    /// documentation of `Rate` describes. A variable that a `let` with the rate `Link`
     /// declares outside a function body is known at the rate `Link`. Every other
     /// variable is known later, and so is the instance of a function. The result of a
     /// call counts as known when its arguments and its instance are, and the default
@@ -2503,8 +2650,10 @@ private:
     /// the term between the brackets state, in that order.
     ///
     /// Returns the error value, after a report, when the term does not state exactly
-    /// one term between its brackets, and when `specializeGenericAtPreparedArguments`
-    /// gives the error value for the two generic arguments.
+    /// one term between its brackets. Returns the error value as well when
+    /// `specializeGenericAtPreparedArguments` gives it for the two generic arguments,
+    /// with or without a report of its own, as the documentation of that function
+    /// describes.
     ///
     const Value* getArrayTypeOfSubscriptTerm(
         const CheckContext& context,
@@ -2517,7 +2666,8 @@ private:
     /// term that states the array type.
     ///
     /// Returns the error value when `specializeGenericAtPreparedArguments` gives it for
-    /// the two generic arguments, which has then reported why.
+    /// the two generic arguments, with or without a report of its own, as the
+    /// documentation of that function describes.
     ///
     const Value* getArrayTypeAtPreparedArguments(
         const CheckContext& context,
@@ -2543,11 +2693,11 @@ private:
     ///
     bool isBufferType(const Value* type);
 
-    /// Does the compiler know the elements of a value of the type `type`, so that a
-    /// subscript term can name one of them without a declaration of a subscript: is the
-    /// type an array type, a vector type or a buffer type?
+    /// Does a value of the type `type` have elements that a subscript term names
+    /// without a declaration of a subscript: is the type an array type, a vector type
+    /// or a buffer type?
     ///
-    bool doesCompilerKnowElementsOfType(const Value* type);
+    bool doesTypeHaveBuiltInSubscript(const Value* type);
 
     /// Does the language allow `type` as the tag type of an enum?
     ///
@@ -2593,7 +2743,7 @@ private:
     const Value* checkAndGetValueOfFunctionTypeTerm(
         const CheckContext& context,
         const CSTFunctionTypeTerm* term);
-    const Value* checkParameterTypeTerm(
+    ValueRef<ProperType> checkParameterTypeTerm(
         const CheckContext& context,
         const CSTTerm* term,
         PassingMode& outPassingMode);
@@ -2604,20 +2754,22 @@ private:
     ///
     PreparedTerm makeErrorTerm(const CSTTerm* term);
 
-    /// Make the prepared term of the kind `Value` for `term`, whose value `expr`
-    /// computes.
+    /// Make the prepared term of the kind `Value` for `term`, whose checked term is
+    /// `expr`.
     ///
     PreparedTerm makeValueTerm(const CSTTerm* term, BodyNode* expr);
 
-    /// Make the prepared term for `term`, which denotes `value`: a value that the front
-    /// end knows by itself, such as a type or a module. The term is of the kind
-    /// `Generic` when `value` is a path to a generic declaration without its generic
-    /// arguments. Otherwise it is of the kind `Value`, and its checked term is a
-    /// `ValueExpr` that holds `value`, with the classifier of `value`.
+    /// Make the prepared term for `term`, which denotes `value` itself: a type, an
+    /// interface, a module, a generic declaration, a constant, or a reference to an
+    /// enum case or to a generic value parameter. The term is of the kind `Generic`
+    /// when `value` is a path to a generic declaration without its generic arguments.
+    /// Otherwise it is of the kind `Value`, and its checked term is a `ValueExpr` that
+    /// holds `value`, with the classifier of `value`.
     ///
-    /// `value` must not be the error value.
+    /// `value` must be a value that a term can denote, as `getClassifierOfValue`
+    /// requires, and must not be the error value.
     ///
-    PreparedTerm makeTermOfKnownValue(
+    PreparedTerm makeTermThatDenotesValue(
         const CheckContext& context,
         const CSTTerm* term,
         const Value* value);
@@ -2664,8 +2816,7 @@ private:
     PreparedTerm prepareNameThatDenotesDeclarations(
         const CheckContext& context,
         const CSTNameTerm* term,
-        ConstArrayView<const DeclBinding*> declarations,
-        const Value* container);
+        const LookupFromCode& lookup);
     PreparedTerm applyGenericArguments(
         const CheckContext& context,
         const CSTTerm* term,
@@ -2852,15 +3003,35 @@ private:
         const PreparedTerm& pending,
         const Value* expectedType);
 
-    /// Can `argument` be passed to a parameter whose classifier is `paramType`, with
-    /// the passing mode `passingMode`?
+    /// Can `term` check against `classifier`, a type or a kind?
     ///
-    /// The classifier of a parameter of a function is its type. The classifier of a
-    /// generic parameter is a type or a kind, and a generic argument is passed with the
-    /// mode `PassingMode::In`.
+    /// The function answers for code that has to choose before it checks: among the
+    /// candidates of a call, among the declarations that can take a generic argument,
+    /// and between the two meanings of a subscript term. It reports nothing. It answers
+    /// `true` for a term or a classifier with an error, which a diagnostic has reported
+    /// and which rules nothing out.
     ///
-    /// The function reports nothing. `passArgument` does the passing of an argument of
-    /// a call, and `checkPreparedTerm` checks a generic argument.
+    /// The function states the rules of `settleTermToward` and of `checkPreparedTerm` a
+    /// second time, as a question, so a change to those rules changes this function as
+    /// well. When the answer is `false`, `checkPreparedTerm` reports the term and gives
+    /// an `ErrorExpr` for it, which `reportGenericArgumentWithoutValue` relies on. An
+    /// answer of `true` promises less: the check can still report a mistake inside the
+    /// term, or a pending call that the classifier does not decide.
+    ///
+    bool canTermCheckAgainst(
+        const CheckContext& context,
+        const PreparedTerm& term,
+        const Value* classifier);
+
+    /// Can `argument` be passed to a parameter of a function that has the type
+    /// `paramType` and the passing mode `passingMode`?
+    ///
+    /// A parameter that takes a value takes an argument that can check against its
+    /// type, as `canTermCheckAgainst` tells. A parameter that takes a place takes a
+    /// place that holds a value of its type and allows what the mode needs.
+    ///
+    /// The function reports nothing, and answers `true` for an argument with an error.
+    /// `passArgument` does the passing.
     ///
     bool canPass(
         const CheckContext& context,
@@ -2938,13 +3109,14 @@ private:
         const List<Index>& indicesOfParts,
         const Value* type);
 
-    /// Get the default type of `prepared`: the type that the term has when no type is
+    /// Find the default type of `prepared`: the type that the term has when no type is
     /// expected of it. Returns null for a term that has no default type: an overload
     /// set, a generic declaration, a term that denotes a type, an interface or a
     /// module, a pending call that its defaults do not decide, or a tuple with an
-    /// element that has no default type.
+    /// element that has no default type. Returns the error value for a term with an
+    /// error.
     ///
-    const Value* getDefaultType(const CheckContext& context, const PreparedTerm& prepared);
+    const Value* findDefaultType(const CheckContext& context, const PreparedTerm& prepared);
     const Value* findCandidateOfDefaultTypes(
         const CheckContext& context,
         const List<const Value*>& candidates,
@@ -2999,6 +3171,23 @@ private:
         const CSTList<CSTStatement>& statements,
         const CSTNode* syntaxNode);
     BodyNode* checkSwitch(const CheckContext& context, const CSTSwitchStatement* statement);
+
+    /// Does the language allow the subject of a `switch` statement to have the type
+    /// `type`?
+    ///
+    bool doesLanguageAllowTypeOfSubjectOfSwitch(const Value* type);
+
+    /// Get the type that the cases of the `switch` statement `statement` state
+    /// constants of, where `type` is the type of the subject of the statement.
+    ///
+    /// Returns `type` when the language allows the subject to have it, and when `type`
+    /// has an error, which a diagnostic has reported. Returns the error value, after a
+    /// report, for any other type.
+    ///
+    const Value* checkTypeOfSubjectOfSwitch(
+        const CheckContext& context,
+        const CSTSwitchStatement* statement,
+        const Value* type);
     BodyNode* checkSwitchCase(
         const CheckContext& context,
         const CSTSwitchCase* switchCase,
@@ -3230,6 +3419,14 @@ bool isEnumType(const Value* type);
 ///
 bool doesTermDenoteValueOfProgram(const PreparedTerm& settled);
 
+/// Find the tuple type that gives `tuple`, a prepared term of the kind `Tuple`, a type
+/// for each of its elements: `classifier`, when it is a tuple type with as many
+/// elements as the tuple has. Returns a null reference for any other classifier.
+///
+ValueRef<TupleType> findTupleTypeThatGivesTupleItsElementTypes(
+    const Value* classifier,
+    const PreparedTerm& tuple);
+
 /// Get the scope from which the names in the signature of the declaration of `binding`
 /// are looked up, and the names in its initial value when the declaration is a
 /// variable.
@@ -3252,18 +3449,6 @@ const DeclContent* findDeclarationThatGivesNameThisItsMeaning(
 /// itself, or for a declaration that the path goes through?
 ///
 bool doesPathStateGenericArguments(const Value* path);
-
-/// Could a `where` clause whose subject the checker does not read be about the type
-/// `type`, for code that looks up its names from `scope`?
-///
-/// The checker reads a clause whose subject starts at the name of a generic type
-/// parameter, or at the name `This` inside an interface. The proposition of a clause
-/// with any other subject is the error value, which a diagnostic reports, and the
-/// declarations alone do not show which type the clause is about. Such a clause of a
-/// generic declaration around `scope` could therefore state that any type which its
-/// code can name conforms to an interface.
-///
-bool couldUnreadWhereClauseBeAboutType(const Scope* scope, const Value* type);
 
 //
 // A variable is declared by a node of one of three classes: a variable declaration, a

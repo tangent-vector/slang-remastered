@@ -785,11 +785,14 @@ void DeclarationValidator::validateRatesOfParameter(
 
     for (Index i = 0; i < modifiers.getCount(); i++)
     {
-        // The parser has reported a rate modifier that lacks its name.
+        // Only a rate modifier states a rate.
         //
         const CSTRateModifier* rateModifier = as<CSTRateModifier>(modifiers[i]);
         if (!rateModifier)
             continue;
+
+        // The parser has reported a rate modifier that lacks its name.
+        //
         if (rateModifier->name == kNoToken)
             continue;
 

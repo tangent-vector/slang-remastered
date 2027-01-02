@@ -354,7 +354,7 @@ AnalysisResult Checker::computeBody(AnalysisRun& run)
     //
     if (body.typeOfThis)
     {
-        if (doesTypeHaveError(body.typeOfThis))
+        if (doesValueHaveError(body.typeOfThis))
             return result;
     }
 
@@ -630,7 +630,7 @@ BodyNode* Checker::checkBinding(
     if (!type)
     {
         if (initialValue)
-            type = initialValue->type;
+            type = initialValue->classifier;
     }
     if (!type)
     {
@@ -650,7 +650,7 @@ BodyNode* Checker::checkBinding(
     BodyNode* node =
         createNode(isVar ? BodyNodeClass::LocalVar : BodyNodeClass::LocalLet, syntaxNode);
     node->binding = createLocalVariable(context, pattern, pattern->name, type, accesses);
-    node->type = type;
+    node->classifier = type;
     if (initialValue)
         setChild(node, initialValue);
     return node;
@@ -720,7 +720,7 @@ const DeclBinding* Checker::createLocalVariable(
 ///
 static bool doesTermDenotePlaceThatAllowsWriting(const PreparedTerm& settled)
 {
-    // A term that denotes no place, as a value does, has nothing to write.
+    // A program cannot write to a term that denotes no place, such as a value.
     //
     if (settled.kind != PreparedTerm::Kind::Place)
         return false;
@@ -746,12 +746,14 @@ BodyNode* Checker::checkAssignment(
     SLANG_ASSERT(!assignment->hasFlag(CSTNodeFlag::IsMissing));
 
     // The target is a place that allows writing, and the value has the type of what the
-    // place holds. The value is checked even when the target has an error, so that an
-    // error in it is reported.
+    // place holds. A diagnostic has reported a target that has an error, as a tuple
+    // with an element that denotes no value has, so such a target gets no report about
+    // what it denotes. The value is checked even then, so that an error in it is
+    // reported.
     //
     const PreparedTerm target = settleTerm(context, prepareTerm(context, assignment->target));
     const PreparedTerm value = prepareTerm(context, assignment->value);
-    if (target.kind == PreparedTerm::Kind::Error)
+    if (doesTermHaveError(target))
     {
         settleTermAsValue(context, value);
         return createErrorStmt(syntaxNode);
@@ -768,7 +770,7 @@ BodyNode* Checker::checkAssignment(
 
     List<const BodyNode*> children;
     children.add(target.expr);
-    children.add(checkPreparedTerm(context, value, target.type));
+    children.add(checkPreparedTerm(context, value, target.classifier));
     BodyNode* node = createNode(BodyNodeClass::Write, syntaxNode);
     setChildren(node, children);
     return node;
@@ -788,13 +790,13 @@ BodyNode* Checker::checkAssignment(
 ///
 bool Checker::canStatementDropValueOf(const BodyNode* expr)
 {
-    if (expr->type == m_values.getUnitType())
+    if (expr->classifier == m_values.getUnitType())
         return true;
 
     // A diagnostic has reported an expression whose type has an error, and the
     // statement gets no report of its own.
     //
-    if (doesTypeHaveError(expr->type))
+    if (doesValueHaveError(expr->classifier))
         return true;
 
     // A `Try` holds the call that it is applied to.
@@ -945,23 +947,39 @@ JumpTargetScope::~JumpTargetScope()
         m_body.jumpTargetsAround.removeLast();
 }
 
-/// Can the subject of a `switch` statement have the type `type`, or has a diagnostic
-/// reported the type already? `typeOfInt` is the type `Int` of the core module.
-///
-static bool canSubjectOfSwitchHaveType(const Value* type, const Value* typeOfInt)
+bool Checker::doesLanguageAllowTypeOfSubjectOfSwitch(const Value* type)
+{
+    // The language allows a subject of an integer type or of an enum, and the integer
+    // types of the core module are `Int` and `UInt`.
+    //
+    if (type == getCoreType(CoreType::Int))
+        return true;
+    if (type == getCoreType(CoreType::UInt))
+        return true;
+    return isEnumType(type);
+}
+
+const Value* Checker::checkTypeOfSubjectOfSwitch(
+    const CheckContext& context,
+    const CSTSwitchStatement* statement,
+    const Value* type)
 {
     // A diagnostic has reported a type with an error, and we cannot tell which type was
     // meant.
     //
-    if (doesTypeHaveError(type))
-        return true;
+    if (doesValueHaveError(type))
+        return type;
+    if (doesLanguageAllowTypeOfSubjectOfSwitch(type))
+        return type;
 
-    // The language allows a subject of an integer type or of an enum, and `Int` is the
-    // only integer type that the checker knows so far.
-    //
-    if (type == typeOfInt)
-        return true;
-    return isEnumType(type);
+    StringBuilder typeText;
+    appendValue(typeText, type);
+    diagnose(
+        context,
+        Diagnostics::SwitchConditionNotInteger{
+            .type = typeText.produceString(),
+            .expr = getRangeOfNode(*context.tree, statement->subject)});
+    return m_values.getErrorValue();
 }
 
 /// Check the `switch` statement `statement`.
@@ -971,24 +989,13 @@ BodyNode* Checker::checkSwitch(const CheckContext& context, const CSTSwitchState
     BodyNode* node = createNode(BodyNodeClass::Switch, statement);
     List<const BodyNode*> children;
 
-    // The language allows a subject of an integer type or of an enum, and `Int` is the
-    // only integer type that the checker knows so far. A case states constants of the
-    // type of the subject. After a report of a subject of any other type, the cases
-    // are checked as the cases of a subject whose type has an error.
+    // A case states constants of the type of the subject. After a report of a subject
+    // whose type the language does not allow, the cases are checked as the cases of a
+    // subject whose type has an error.
     //
     BodyNode* subject = settleTermAsValue(context, prepareTerm(context, statement->subject));
-    const Value* typeOfSubject = subject->type;
-    if (!canSubjectOfSwitchHaveType(typeOfSubject, getCoreType(CoreType::Int)))
-    {
-        StringBuilder typeText;
-        appendValue(typeText, typeOfSubject);
-        diagnose(
-            context,
-            Diagnostics::SwitchConditionNotInteger{
-                .type = typeText.produceString(),
-                .expr = getRangeOfNode(*context.tree, statement->subject)});
-        typeOfSubject = m_values.getErrorValue();
-    }
+    const Value* typeOfSubject =
+        checkTypeOfSubjectOfSwitch(context, statement, subject->classifier);
     children.add(subject);
 
     // A `break` in a case leaves the statement, so the statement is a jump target for
@@ -1126,19 +1133,19 @@ BodyNode* Checker::checkValueOfCaseLabel(
         return createErrorExpr(label->pattern);
     }
 
-    // The value has the type of the subject. A value with an error has been reported,
-    // and a subject whose type has an error leaves nothing to check the value against.
+    // The value of a label has the type of the subject.
     //
     BodyNode* valueNode = checkTerm(context, pattern->expression, typeOfSubject);
 
-    // A diagnostic has reported a subject whose type has an error, and a value of a
-    // label says nothing about such a subject.
+    // A diagnostic has reported a subject whose type has an error. We do not know which
+    // type the value of the label was meant to have, so we neither evaluate the label
+    // nor compare it with the labels before it.
     //
-    if (doesTypeHaveError(typeOfSubject))
+    if (doesValueHaveError(typeOfSubject))
         return createErrorExpr(label->pattern);
 
-    // The value of the label must be known without running the program. A diagnostic
-    // has reported why the label has no such value when the value is the error value.
+    // The language requires the value of a label by the rate `Link`. The value is the
+    // error value when a diagnostic has reported why the label has no such value.
     //
     const Value* constant = getValueOfTerm(context, valueNode, Rate::Link);
     if (isErrorValue(constant))
@@ -1166,7 +1173,7 @@ BodyNode* Checker::checkValueOfCaseLabel(
     {
         BodyNode* constantNode = createNode(BodyNodeClass::ValueExpr, pattern->expression);
         constantNode->value = constant;
-        constantNode->type = valueNode->type;
+        constantNode->classifier = valueNode->classifier;
         valueNode = constantNode;
     }
 
@@ -1340,9 +1347,9 @@ static bool areTypesKnownToDiffer(const Value* first, const Value* second)
     // A diagnostic has reported a type with an error, and we cannot tell which type was
     // meant, so we cannot tell whether the two types differ.
     //
-    if (doesTypeHaveError(first))
+    if (doesValueHaveError(first))
         return false;
-    if (doesTypeHaveError(second))
+    if (doesValueHaveError(second))
         return false;
     return first != second;
 }
@@ -1430,18 +1437,18 @@ BodyNode* Checker::checkForIn(const CheckContext& context, const CSTForInStateme
         pattern->name,
         typeOfVariable,
         AccessSet(Access::Read));
-    node->type = typeOfVariable;
+    node->classifier = typeOfVariable;
     BodyNode* body = checkBodyOfLoop(bodyContext, node, statement->body);
 
     // A `ForIn` holds an array as its sequence and a variable of the element type of
     // that array. A statement with a mistake has neither, and we have reported the
     // mistake.
     //
-    if (doesTypeHaveError(elementType))
+    if (doesValueHaveError(elementType))
         return createErrorStmt(statement);
     if (!doesStatedTypeFit)
         return createErrorStmt(statement);
-    if (doesTypeHaveError(typeOfVariable))
+    if (doesValueHaveError(typeOfVariable))
         return createErrorStmt(statement);
     List<const BodyNode*> children;
     children.add(sequence);
@@ -1461,10 +1468,10 @@ const Value* Checker::getElementTypeOfSequence(
     const CheckContext& context,
     const BodyNode* sequence)
 {
-    if (doesTypeHaveError(sequence->type))
+    if (doesValueHaveError(sequence->classifier))
         return m_values.getErrorValue();
-    if (isArrayType(sequence->type))
-        return getElementTypeOfArrayType(sequence->type);
+    if (isArrayType(sequence->classifier))
+        return getElementTypeOfArrayType(sequence->classifier);
     diagnoseNotSupportedYet(
         context,
         "a `for`-`in` statement whose sequence is no array",
@@ -1518,7 +1525,7 @@ BodyNode* Checker::checkThrow(
     const SourceRange range = getRangeOfToken(*context.tree, term->throwKeyword);
     const bool hasDestination = checkDestinationOfThrownError(
         context,
-        thrownError->type,
+        thrownError->classifier,
         OriginOfThrownError::Throw,
         range);
     if (!hasDestination)
@@ -1551,7 +1558,7 @@ BodyNode* Checker::checkDoCatch(const CheckContext& context, const CSTDoCatchSta
         typesOfThrownErrors.add(typeOfThrownErrors);
         if (!typeOfThrownErrors)
             thrownErrorsTaken.takesEveryType = true;
-        else if (doesTypeHaveError(typeOfThrownErrors))
+        else if (doesValueHaveError(typeOfThrownErrors))
             thrownErrorsTaken.takesEveryType = true;
         else
             thrownErrorsTaken.types.add(typeOfThrownErrors);
@@ -1647,7 +1654,7 @@ BodyNode* Checker::checkCatchClause(
                 parameter->name,
                 typeOfThrownErrors,
                 Access::Read);
-            node->type = typeOfThrownErrors;
+            node->classifier = typeOfThrownErrors;
             setChild(node, checkStatement(clauseContext, clause->body));
             return node;
         }
@@ -1692,13 +1699,13 @@ BodyNode* Checker::checkReturn(const CheckContext& context, const CSTReturnState
         return node;
     }
 
-    // A `return` statement without a value is what a function that returns nothing
-    // states. A diagnostic has reported a result type with an error, and we cannot tell
-    // whether the function was meant to return a value.
-    //
     if (resultType == m_values.getUnitType())
         return node;
-    if (doesTypeHaveError(resultType))
+
+    // A diagnostic has reported a result type with an error, and we cannot tell whether
+    // the function was meant to return a value.
+    //
+    if (doesValueHaveError(resultType))
         return node;
     diagnose(
         context,

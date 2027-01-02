@@ -94,11 +94,12 @@ struct BodyNode
     /// interface or a module, and the classifier of such an expression is the kind of
     /// that type or interface, or the type of modules.
     ///
-    /// For a `LocalLet` or a `LocalVar`, the type of the local variable. For a
-    /// `CatchClause`, the type of the thrown errors that the clause takes, or null when
-    /// the clause takes the thrown errors of every type.
+    /// For a `LocalLet` or a `LocalVar`, the type of the local variable, which
+    /// classifies the value that the variable holds. For a `CatchClause`, the type of
+    /// the thrown errors that the clause takes, or null when the clause takes the
+    /// thrown errors of every type.
     ///
-    const Value* type = nullptr;
+    const Value* classifier = nullptr;
 
     /// Does the expression denote a place? It is `false` for a statement.
     ///

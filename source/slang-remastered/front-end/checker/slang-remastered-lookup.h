@@ -25,6 +25,11 @@ struct LookupStep
         /// A step from a scope to a scope that it imports.
         ///
         Import,
+
+        /// A step from the member scope of an extension to the member scope of the type
+        /// that the extension extends.
+        ///
+        ExtendedType,
     };
 
     Kind kind = Kind::Parent;
@@ -55,6 +60,16 @@ struct LookupStep
         return step;
     }
 
+    /// Make the step from the member scope of an extension to the member scope of the
+    /// type that the extension extends.
+    ///
+    static LookupStep makeExtendedTypeStep()
+    {
+        LookupStep step;
+        step.kind = Kind::ExtendedType;
+        return step;
+    }
+
     bool operator==(const LookupStep& other) const
     {
         return kind == other.kind && importedScopeIndex == other.importedScopeIndex;
@@ -82,6 +97,12 @@ struct LookupItem
     /// The lookup paths that lead to the declaration, of which there is at least one.
     ///
     List<LookupPath> paths;
+
+    /// Whether the declaration stands in the member scope of the extended type of the
+    /// extension around the lookup. Code reaches such a declaration through the
+    /// extended type, and any other declaration directly.
+    ///
+    bool isMemberOfExtendedType = false;
 };
 
 /// What the items of a lookup result amount to.
@@ -132,6 +153,46 @@ struct LookupResult
 /// `startingScope` must not be null, and `name` must not be empty.
 ///
 LookupResult lookUpName(const Scope* startingScope, UnownedStringSlice name);
+
+/// The scopes of an extension around the starting scope of a lookup, through which the
+/// lookup reaches the members of the type that the extension extends.
+///
+/// The code of an extension names a member of the extended type by its name alone, as
+/// the code of the type itself does. The member scope of the extended type is no scope
+/// around that code, so a lookup reaches it by a step of its own, from the member scope
+/// of the extension.
+///
+struct ExtensionAroundLookup
+{
+    /// The member scope of the extension, which is the starting scope of the lookup or
+    /// a scope around it.
+    ///
+    const Scope* memberScopeOfExtension = nullptr;
+
+    /// The member scope of the type that the extension extends.
+    ///
+    const Scope* memberScopeOfExtendedType = nullptr;
+};
+
+/// Look up `name` from the scope `startingScope`, which lies in the body of the
+/// extension whose scopes `extension` gives.
+///
+/// The lookup reaches what `lookUpName(startingScope, name)` reaches, and the
+/// declarations of the member scope of the extended type as well. The walk goes from
+/// the member scope of the extension to the member scope of the extended type, and from
+/// there to the parent of the member scope of the extension. A member of the extended
+/// type is therefore farther from the starting scope than a member of the extension,
+/// and nearer than a declaration around the extension. The lookup sets
+/// `LookupItem::isMemberOfExtendedType` of each item that is a member of the extended
+/// type.
+///
+/// `startingScope` must not be null, `name` must not be empty, and neither scope of
+/// `extension` may be null.
+///
+LookupResult lookUpNameInsideExtension(
+    const Scope* startingScope,
+    UnownedStringSlice name,
+    const ExtensionAroundLookup& extension);
 
 /// Does `result` hold a declaration that is a requirement of an interface?
 ///

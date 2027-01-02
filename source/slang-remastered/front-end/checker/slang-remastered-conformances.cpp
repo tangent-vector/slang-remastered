@@ -413,9 +413,9 @@ AnalysisResult Checker::computeExtendedType(AnalysisRun& run)
     //
     AnalysisResult result;
     result.value = m_values.getErrorValue();
-    const Value* extendedType =
+    const ValueRef<ProperType> extendedType =
         checkAndGetValueOfProperTypeTerm(context, declaration->extendedType);
-    if (doesTypeHaveError(extendedType))
+    if (doesValueHaveError(extendedType))
         return result;
 
     // A search for the stated conformances of a type looks at the extensions of a
@@ -552,24 +552,9 @@ AnalysisResult Checker::computeConformanceTarget(AnalysisRun& run)
     //
     AnalysisResult result;
     result.value = m_values.getErrorValue();
-    const CSTTerm* baseTerm = static_cast<const CSTTerm*>(binding->syntaxNode);
-    // A base of an enum can name the tag type of the enum in place of an interface, so
-    // the language expects no one classifier of a base. A diagnostic has reported a
-    // base whose value is the error value.
-    //
-    const BodyNode* checkedBase = checkTermOfAnyClassifier(context, baseTerm);
-    const Value* base = getValueOfTerm(context, checkedBase, Rate::Link);
-    if (isErrorValue(base))
+    const ValueRef<Interface> interfaceOfBase = checkAndGetInterfaceOfBase(context, binding);
+    if (isErrorValue(interfaceOfBase))
         return result;
-
-    // A base states a conformance when it names an interface. A generic interface is
-    // an interface only at its generic arguments.
-    //
-    if (!as<InterfaceDeclContent>(base))
-    {
-        reportBaseThatNamesNoInterface(context, binding, base);
-        return result;
-    }
 
     // The conforming type of a conformance that an extension states is the extended
     // type of the extension. A diagnostic has reported an extended type that is the
@@ -580,7 +565,7 @@ AnalysisResult Checker::computeConformanceTarget(AnalysisRun& run)
         const Value* extendedType = requireFact(&run, Analysis::ExtendedType, owner->binding).value;
         if (isErrorValue(extendedType))
             return result;
-        result.value = m_values.getConformanceProposition(base, extendedType);
+        result.value = m_values.getConformanceProposition(interfaceOfBase, extendedType);
         return result;
     }
 
@@ -591,8 +576,41 @@ AnalysisResult Checker::computeConformanceTarget(AnalysisRun& run)
     SLANG_ASSERT(isSameOrContainedClass(owner->contentClass, DeclContentClass::NominalType));
     const Value* conformingType = getSelfReference(context, owner->binding);
     SLANG_ASSERT(isValueOfClass(conformingType, ValueClass::Path));
-    result.value = m_values.getConformanceProposition(base, conformingType);
+    result.value = m_values.getConformanceProposition(interfaceOfBase, conformingType);
     return result;
+}
+
+ValueRef<Interface> Checker::checkAndGetInterfaceOfBase(
+    const CheckContext& context,
+    const DeclBinding* conformance)
+{
+    const DeclContent* owner = conformance->scope->owner;
+    const CSTTerm* baseTerm = static_cast<const CSTTerm*>(conformance->syntaxNode);
+
+    // A struct has no base but an interface, because the language has no inheritance of
+    // structs, and an extension states conformances alone. The position of such a base
+    // therefore expects an interface, as the position of a constraint does.
+    //
+    if (owner->contentClass != DeclContentClass::Enum)
+        return checkAndGetValueOfInterfaceTerm(context, baseTerm);
+
+    // A base of an enum can name the tag type of the enum in place of an interface, so
+    // the position of such a base expects no one classifier.
+    //
+    const BodyNode* checkedBase = checkTermOfAnyClassifier(context, baseTerm);
+    const Value* base = getValueOfTerm(context, checkedBase, Rate::Link);
+
+    // A base that names an interface states a conformance. The error value stands in
+    // for the interface of a base that a diagnostic has reported.
+    //
+    if (const ValueRef<Interface> interfaceOfBase = as<Interface>(base))
+        return interfaceOfBase;
+
+    // Any other base of an enum states no conformance: it names the tag type of the
+    // enum, or something that no base can name.
+    //
+    reportBaseOfEnumThatNamesNoInterface(context, conformance, base);
+    return cast<Interface>(m_values.getErrorValue());
 }
 
 bool Checker::doesLanguageAllowTagType(const Value* type)
@@ -607,96 +625,62 @@ bool Checker::doesLanguageAllowTagType(const Value* type)
     return type == getCoreType(CoreType::Bool);
 }
 
-/// Report the base of a nominal type declaration or of an extension that names no
-/// interface.
+/// Report the base of an enum that names no interface.
 ///
 /// `conformance` is the binding that collection created for the base, and `base` is
 /// the value that the term of the base denotes, which has no error and is no
 /// reference to an interface.
 ///
-void Checker::reportBaseThatNamesNoInterface(
+void Checker::reportBaseOfEnumThatNamesNoInterface(
     const CheckContext& context,
     const DeclBinding* conformance,
     const Value* base)
 {
     const DeclContent* owner = conformance->scope->owner;
+    SLANG_ASSERT(owner->contentClass == DeclContentClass::Enum);
     const SourceRange rangeOfBase = getRangeOfNode(*conformance->tree, conformance->syntaxNode);
     StringBuilder textOfBase;
     appendValue(textOfBase, base);
-    switch (owner->contentClass)
-    {
-    // A struct has no base but an interface: the language has no inheritance of
-    // structs.
+
+    // A base that names a type which is no interface names the tag type of the enum:
+    // the type whose values stand for the cases. A base that names anything else, such
+    // as a constant, names neither of the two.
     //
-    case DeclContentClass::Struct:
+    if (!ProperType::contains(base))
+    {
         diagnose(
             context,
-            Diagnostics::BaseOfStructMustBeInterface{
+            Diagnostics::BaseOfEnumMustBeIntegerOrInterface{
                 .decl = owner->binding->name,
                 .baseType = textOfBase.produceString(),
                 .inheritanceDecl = rangeOfBase});
         return;
+    }
 
-    // A base of an enum that names a type which is no interface names the tag type
-    // of the enum: the type whose values stand for the cases. A base that names
-    // anything else, such as a function, names neither of the two.
+    // The tag type has to be the first base, so that an enum states at most one.
+    // Collection puts the conformances of the bases first in the member scope, in the
+    // order of the bases.
     //
-    case DeclContentClass::Enum:
-        if (!ProperType::contains(base))
-        {
-            diagnose(
-                context,
-                Diagnostics::BaseOfEnumMustBeIntegerOrInterface{
-                    .decl = owner->binding->name,
-                    .baseType = textOfBase.produceString(),
-                    .inheritanceDecl = rangeOfBase});
-            return;
-        }
-
-        // The tag type has to be the first base, so that an enum states at most one.
-        // Collection puts the conformances of the bases first in the member scope,
-        // in the order of the bases.
-        //
-        if (conformance != owner->memberScope->bindings[0])
-        {
-            diagnose(
-                context,
-                Diagnostics::TagTypeMustBeListedFirst{.inheritanceDecl = rangeOfBase});
-            return;
-        }
-
-        if (!doesLanguageAllowTagType(base))
-        {
-            diagnose(
-                context,
-                Diagnostics::InvalidEnumTagType{
-                    .type = textOfBase.produceString(),
-                    .location = rangeOfBase});
-            return;
-        }
-
-        // We do not read a tag type yet: an enum that we accept has the tag type `Int`,
-        // which is the tag type of an enum that states none.
-        //
-        diagnoseNotSupportedYet(context, "an enum that states its tag type", rangeOfBase);
+    if (conformance != owner->memberScope->bindings[0])
+    {
+        diagnose(context, Diagnostics::TagTypeMustBeListedFirst{.inheritanceDecl = rangeOfBase});
         return;
+    }
 
-    // An extension states conformances alone, so each of its bases must name an
-    // interface.
-    //
-    case DeclContentClass::Extension:
+    if (!doesLanguageAllowTagType(base))
+    {
         diagnose(
             context,
-            Diagnostics::BaseOfExtensionMustBeInterface{
-                .baseType = textOfBase.produceString(),
-                .inheritanceDecl = rangeOfBase});
+            Diagnostics::InvalidEnumTagType{
+                .type = textOfBase.produceString(),
+                .location = rangeOfBase});
         return;
-
-    default:
-        SLANG_UNEXPECTED(
-            "a conformance of a declaration that is neither a nominal type declaration nor an "
-            "extension");
     }
+
+    // We do not read a tag type yet: an enum that we accept has the tag type `Int`,
+    // which is the tag type of an enum that states none.
+    //
+    diagnoseNotSupportedYet(context, "an enum that states its tag type", rangeOfBase);
 }
 
 //
@@ -750,15 +734,21 @@ AnalysisResult Checker::computeSatisfaction(AnalysisRun& run)
     SLANG_ASSERT(isValueOfClass(conformance.proposition, ValueClass::ConformanceProposition));
 
     // An interface can have many requirements that we do not judge, and a report for
-    // each of them would say the same thing about the conformance. We report the
-    // conformance once, for the first of those requirements. The report points at
-    // the base that states the conformance, where the report for an earlier
-    // conformance of the same base points as well, so it stands for this one too.
+    // each of them would say the same thing about the conformance, so we report the
+    // conformance once.
     //
     if (!doesCheckerJudgeRequirement(requirement))
     {
+        // The request for the first of those requirements makes the one report, and the
+        // request for each later one leaves the report to it.
+        //
         if (!isFirstRequirementThatCheckerDoesNotJudge(requirement))
             return result;
+
+        // The report points at the base that states the conformance. The report for an
+        // earlier conformance of the same base points there as well, so it stands for
+        // this conformance too.
+        //
         if (doesEarlierConformanceHaveRequirementThatCheckerDoesNotJudge(context, conformance))
             return result;
         diagnoseNotSupportedYet(
@@ -1250,7 +1240,7 @@ const Value* Checker::computeSatisfactionOfFunctionRequirement(
     //
     const Value* requiredType =
         getRequiredTypeOfFunctionRequirement(context, conformance, requirement);
-    if (doesTypeHaveError(requiredType))
+    if (doesValueHaveError(requiredType))
         return m_values.getErrorValue();
 
     const DeclBinding* member =
@@ -1321,7 +1311,7 @@ bool Checker::doesMemberSatisfyFunctionRequirement(
     //
     const Value* requiredType =
         getRequiredTypeOfFunctionRequirement(context, conformance, requirement);
-    if (doesTypeHaveError(requiredType))
+    if (doesValueHaveError(requiredType))
         return false;
     return getTypeOfAvailableMember(context, member) == requiredType;
 }
@@ -1547,7 +1537,7 @@ void Checker::reportFunctionRequirementWithoutMember(
     {
         if (getLeafContent(member)->contentClass != DeclContentClass::Func)
             continue;
-        if (doesTypeHaveError(getTypeOfAvailableMember(context, member)))
+        if (doesValueHaveError(getTypeOfAvailableMember(context, member)))
             return;
         if (firstGenericFunction)
             continue;
@@ -1637,7 +1627,8 @@ const Value* Checker::getPropositionOfWitnessParam(
     const CSTTerm* term = getTypeTermOrNull(clause);
     if (!term)
         return m_values.getErrorValue();
-    const Value* interfaceOfConstraint = checkAndGetValueOfInterfaceTerm(context, term);
+    const ValueRef<Interface> interfaceOfConstraint =
+        checkAndGetValueOfInterfaceTerm(context, term);
     if (isErrorValue(interfaceOfConstraint))
         return m_values.getErrorValue();
     const Value* constrainedType =
@@ -1715,7 +1706,9 @@ static Index findDepthOfSubjectOfWhereClause(const DeclBinding* witnessParam)
 /// interface. Only such a subject can name a generic type parameter, or an
 /// associated type, as a term of the depth of that type.
 ///
-static bool doesSubjectOfWhereClauseStartAtTypeParameter(const DeclBinding* witnessParam)
+bool Checker::doesSubjectOfWhereClauseStartAtTypeParameter(
+    const CheckContext& context,
+    const DeclBinding* witnessParam)
 {
     auto whereClause = as<CSTWhereClause>(witnessParam->syntaxNode);
     SLANG_ASSERT(whereClause);
@@ -1743,23 +1736,28 @@ static bool doesSubjectOfWhereClauseStartAtTypeParameter(const DeclBinding* witn
     const Scope* scope = getScopeOfSignature(witnessParam);
     if (const DeclContent* declaration = findDeclarationThatGivesNameThisItsMeaning(scope, name))
         return declaration->contentClass == DeclContentClass::Interface;
-    const LookupResult result = lookUpName(scope, name);
+
+    // We look the name up as the check of the subject does, so that the two agree about
+    // what the name means: inside an extension, it can mean a member of the extended
+    // type.
+    //
+    const LookupResult result = lookUpNameFromCode(context, scope, name).result;
     if (result.kind != LookupResultKind::OneItem)
         return false;
     return result.items[0].binding->content->contentClass == DeclContentClass::GenericTypeParam;
 }
 
-bool couldUnreadWhereClauseBeAboutType(const Scope* scope, const Value* type)
+bool Checker::couldUnreadWhereClauseBeAboutType(const CheckContext& context, const Value* type)
 {
     // A clause can only be about a type that its code can name.
     //
-    if (!canCodeOfScopeNameType(scope, type))
+    if (!canCodeOfScopeNameType(context.scope, type))
         return false;
 
     // The witness parameters of the `where` clauses of a generic declaration stand
     // in the parameter scope of its generic content.
     //
-    for (; scope; scope = scope->parent)
+    for (const Scope* scope = context.scope; scope; scope = scope->parent)
     {
         if (scope->owner->contentClass != DeclContentClass::Generic)
             continue;
@@ -1767,7 +1765,7 @@ bool couldUnreadWhereClauseBeAboutType(const Scope* scope, const Value* type)
         {
             if (!isWitnessParamOfWhereClause(parameter))
                 continue;
-            if (!doesSubjectOfWhereClauseStartAtTypeParameter(parameter))
+            if (!doesSubjectOfWhereClauseStartAtTypeParameter(context, parameter))
                 return true;
         }
     }
@@ -1822,7 +1820,7 @@ static Index findDepthOfTypeParameterOrAssociatedType(const Value* type)
     switch (type->valueClass)
     {
     case ValueClass::DirectDeclRef:
-        if (getBindingOfPath(type)->content->contentClass != DeclContentClass::GenericTypeParam)
+        if (!GenericTypeParamDeclContent::contains(type))
             return -1;
         return 0;
 
@@ -1831,7 +1829,7 @@ static Index findDepthOfTypeParameterOrAssociatedType(const Value* type)
     // abstract witness.
     //
     case ValueClass::DynamicMemberRef:
-        if (getBindingOfPath(type)->content->contentClass != DeclContentClass::AssociatedType)
+        if (!AssociatedTypeDeclContent::contains(type))
             return -1;
         return 1 + getDepthOfConformingTypeOfAbstractWitness(getBaseOfPath(type));
 
@@ -1845,11 +1843,12 @@ static Index findDepthOfTypeParameterOrAssociatedType(const Value* type)
 /// that stands for an argument, and is `conformingType` a generic type parameter or
 /// an associated type of the depth of the subject?
 ///
-static bool doesCheckerReadWhereClauseAboutType(
+bool Checker::doesCheckerReadWhereClauseAboutType(
+    const CheckContext& context,
     const DeclBinding* witnessParam,
     const Value* conformingType)
 {
-    if (!doesSubjectOfWhereClauseStartAtTypeParameter(witnessParam))
+    if (!doesSubjectOfWhereClauseStartAtTypeParameter(context, witnessParam))
         return false;
     const Index depthOfConformingType = findDepthOfTypeParameterOrAssociatedType(conformingType);
     if (depthOfConformingType < 0)
@@ -1874,7 +1873,8 @@ const Value* Checker::getPropositionOfWhereClause(
     SLANG_ASSERT(whereClause);
     auto proposition = as<CSTConformanceProposition>(whereClause->proposition);
     SLANG_ASSERT(proposition);
-    const Value* conformingType = checkAndGetValueOfProperTypeTerm(context, proposition->subject);
+    const ValueRef<ProperType> conformingType =
+        checkAndGetValueOfProperTypeTerm(context, proposition->subject);
     if (isErrorValue(conformingType))
         return m_values.getErrorValue();
 
@@ -1888,7 +1888,7 @@ const Value* Checker::getPropositionOfWhereClause(
     // `appendWitnessParamsOfWhereClausesOfScope` relies on the depth of the term to
     // tell which types a clause could be about.
     //
-    if (!doesCheckerReadWhereClauseAboutType(binding, conformingType))
+    if (!doesCheckerReadWhereClauseAboutType(context, binding, conformingType))
     {
         diagnoseNotSupportedYet(
             context,
@@ -1905,7 +1905,7 @@ const Value* Checker::getPropositionOfWhereClause(
     // witness whose proposition is being computed.
     //
     m_conformingTypesOfWhereClausesInProgress.add({binding, conformingType});
-    const Value* interfaceOfConstraint =
+    const ValueRef<Interface> interfaceOfConstraint =
         checkAndGetValueOfInterfaceTerm(context, proposition->type);
     m_conformingTypesOfWhereClausesInProgress.removeLast();
     if (isErrorValue(interfaceOfConstraint))
@@ -1918,7 +1918,7 @@ const Value* Checker::getPropositionOfConformanceRequirement(
     const DeclBinding* binding)
 {
     const CSTTerm* term = static_cast<const CSTTerm*>(binding->syntaxNode);
-    const Value* interfaceOfBase = checkAndGetValueOfInterfaceTerm(context, term);
+    const ValueRef<Interface> interfaceOfBase = checkAndGetValueOfInterfaceTerm(context, term);
     if (isErrorValue(interfaceOfBase))
         return m_values.getErrorValue();
 
@@ -2113,6 +2113,11 @@ bool Checker::couldWhereClauseBeAboutType(
 // the proposition. A clause about which the declarations alone do not say enough
 // stays, and the search asks for its proposition.
 //
+// The lookup of the name at the head of a term is the lookup that the check of the term
+// uses. Inside an extension it reaches the members of the extended type, so it asks for
+// the extended type of the extension, which no `where` clause inside the extension
+// helps to compute.
+//
 
 /// What a search among the abstract witnesses of a type looks for. A search that
 /// names neither a member nor an interface takes every witness of the type.
@@ -2131,15 +2136,8 @@ struct WitnessSearch
     const DeclContent* interfaceOfProposition = nullptr;
 };
 
-/// Find the interface that the term `term` names, as the declarations alone show
-/// it: the leaf content of the one declaration that a lookup from `scope` finds for
-/// the name of `term`, when `term` is a name, with or without generic arguments, and
-/// that declaration is an interface. `tree` is the syntax tree that holds `term`.
-///
-/// Returns null when the declarations alone do not show which interface `term`
-/// names, as for a member access, and for a name that finds a type alias.
-///
-static const DeclContent* findInterfaceThatDeclarationsShowForTerm(
+const DeclContent* Checker::findInterfaceThatDeclarationsShowForTerm(
+    const CheckContext& context,
     const SyntaxTree& tree,
     const Scope* scope,
     const CSTTerm* term)
@@ -2150,7 +2148,12 @@ static const DeclContent* findInterfaceThatDeclarationsShowForTerm(
     const UnownedStringSlice name = getSpellingOrEmpty(tree, nameTerm->name);
     if (name.getLength() == 0)
         return nullptr;
-    const LookupResult result = lookUpName(scope, name);
+
+    // We look the name up as the check of the term does, so that the two agree about
+    // what the name means: inside an extension, it can mean a member of the extended
+    // type.
+    //
+    const LookupResult result = lookUpNameFromCode(context, scope, name).result;
     if (result.kind != LookupResultKind::OneItem)
         return nullptr;
     const DeclContent* content = getLeafContent(result.items[0].binding);
@@ -2159,22 +2162,15 @@ static const DeclContent* findInterfaceThatDeclarationsShowForTerm(
     return content;
 }
 
-/// Append to `outInterfaces` the leaf content of the interface that the term `term`
-/// names, and of each interface that it reaches through bases, as the declarations
-/// alone show them. `tree` is the syntax tree that holds `term`, and `scope` is the
-/// scope from which the names of `term` are looked up.
-///
-/// Returns false when the declarations alone do not show one of those interfaces,
-/// and `outInterfaces` then holds only some of them.
-///
-static bool tryAppendInterfacesThatDeclarationsShowForTerm(
+bool Checker::tryAppendInterfacesThatDeclarationsShowForTerm(
+    const CheckContext& context,
     const SyntaxTree& tree,
     const Scope* scope,
     const CSTTerm* term,
     List<const DeclContent*>& outInterfaces)
 {
     const DeclContent* interfaceOfTerm =
-        findInterfaceThatDeclarationsShowForTerm(tree, scope, term);
+        findInterfaceThatDeclarationsShowForTerm(context, tree, scope, term);
     if (!interfaceOfTerm)
         return false;
 
@@ -2189,6 +2185,7 @@ static bool tryAppendInterfacesThatDeclarationsShowForTerm(
              getConformanceRequirementsOfBasesOfInterface(outInterfaces[i]))
         {
             const DeclContent* interfaceOfBase = findInterfaceThatDeclarationsShowForTerm(
+                context,
                 *base->tree,
                 getScopeOfSignature(base),
                 static_cast<const CSTTerm*>(base->syntaxNode));
@@ -2206,18 +2203,22 @@ static bool tryAppendInterfacesThatDeclarationsShowForTerm(
 ///
 static bool doesSearchLookForMemberOrInterface(const WitnessSearch& search)
 {
+    // A search that names a member looks for that member, whether or not it also names
+    // an interface.
+    //
     if (search.nameOfMember.getLength() != 0)
         return true;
     return search.interfaceOfProposition != nullptr;
 }
 
-/// Do the declarations alone show that the `where` clause of the witness parameter
-/// `witnessParam` cannot give the search `search` what it looks for?
-///
-static bool canSearchLeaveOutWhereClause(
+bool Checker::canSearchLeaveOutWhereClause(
+    const CheckContext& context,
     const DeclBinding* witnessParam,
     const WitnessSearch& search)
 {
+    // A search that looks for neither a member nor an interface takes every witness of
+    // the type, so every clause gives it something.
+    //
     if (!doesSearchLookForMemberOrInterface(search))
         return false;
 
@@ -2227,10 +2228,15 @@ static bool canSearchLeaveOutWhereClause(
     SLANG_ASSERT(proposition);
     List<const DeclContent*> interfaces;
     const bool doDeclarationsShowInterfaces = tryAppendInterfacesThatDeclarationsShowForTerm(
+        context,
         *witnessParam->tree,
         getScopeOfSignature(witnessParam),
         proposition->type,
         interfaces);
+
+    // A clause whose interfaces the declarations do not show could be about any
+    // interface, so the search cannot leave the clause out.
+    //
     if (!doDeclarationsShowInterfaces)
         return false;
 
@@ -2268,7 +2274,7 @@ void Checker::appendWitnessParamsOfWhereClausesOfScope(
     {
         if (!isWitnessParamOfWhereClause(parameter))
             continue;
-        if (canSearchLeaveOutWhereClause(parameter, search))
+        if (canSearchLeaveOutWhereClause(context, parameter, search))
             continue;
 
         // We ask for the proposition of a clause only when its subject has the
@@ -3868,7 +3874,7 @@ const Value* Checker::findWitness(const CheckContext& context, const Value* prop
     // and a diagnostic has reported the clause.
     //
     const Value* conformingType = getConformingTypeOfConformanceProposition(proposition);
-    if (couldUnreadWhereClauseBeAboutType(context.scope, conformingType))
+    if (couldUnreadWhereClauseBeAboutType(context, conformingType))
         return m_values.getErrorValue();
     return nullptr;
 }
@@ -3894,9 +3900,9 @@ const Value* Checker::findWitnessDisregardingUnreadWhereClauses(
     const Value* proposition)
 {
     SLANG_ASSERT(isValueOfClass(proposition, ValueClass::ConformanceProposition));
-    SLANG_ASSERT(as<InterfaceDeclContent>(getInterfaceOfConformanceProposition(proposition)));
+    SLANG_ASSERT(InterfaceDeclContent::contains(getInterfaceOfConformanceProposition(proposition)));
     const Value* conformingType = getConformingTypeOfConformanceProposition(proposition);
-    SLANG_ASSERT(!doesTypeHaveError(conformingType));
+    SLANG_ASSERT(!doesValueHaveError(conformingType));
 
     // A type conforms to the interfaces that a statement which we read gives it, to
     // each base of an interface that it conforms to, and to no other. A nominal type
@@ -3990,21 +3996,35 @@ const Value* Checker::findWitnessDisregardingUnreadWhereClauses(
             continue;
 
         // This implied witness is the first witness of the proposition unless the
-        // walk would have gathered another one before it. The walk gathers the
-        // witnesses through one witness before those through a later one. A witness
-        // whose proposition is being computed, and that stands before the witness
-        // which implies this one, could therefore imply an earlier witness of the
-        // proposition. The proposition that is being computed then depends on which
-        // of the two is the first, and so on itself, and the request for it reports
-        // the cycle.
+        // walk would have gathered another one before it. Only a witness whose
+        // proposition is being computed keeps the walk from gathering witnesses, so
+        // without one this witness is the first.
+        //
+        if (indexOfFirstWitnessBeingComputed == -1)
+            return witness;
+
+        // The walk passes over the bases of a witness whose proposition is being
+        // computed, so the witness that implies this one is no such witness.
         //
         const Index indexOfWitnessThatImplies =
             witnessesOfNominalType.indexOf(getBaseOfPath(witness));
         SLANG_ASSERT(indexOfWitnessThatImplies != -1);
-        if (indexOfFirstWitnessBeingComputed == -1)
-            return witness;
+        SLANG_ASSERT(indexOfWitnessThatImplies != indexOfFirstWitnessBeingComputed);
+
+        // The walk gathers the witnesses through one witness before those through a
+        // later one. A witness whose proposition is being computed, and that stands
+        // after the witness which implies this one, could therefore imply only a later
+        // witness of the proposition.
+        //
         if (indexOfFirstWitnessBeingComputed > indexOfWitnessThatImplies)
             return witness;
+
+        // A witness whose proposition is being computed, and that stands before the
+        // witness which implies this one, could imply an earlier witness of the
+        // proposition. The proposition that is being computed then depends on which of
+        // the two is the first, and so on itself, and the request for it reports the
+        // cycle.
+        //
         getPropositionOfWitness(context, witnessesOfNominalType[indexOfFirstWitnessBeingComputed]);
         return m_values.getErrorValue();
     }
