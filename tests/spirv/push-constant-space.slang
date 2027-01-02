@@ -15,5 +15,5 @@ param gData : ParameterBlock<Data>;
 [numthreads(1,1,1)]
 entry_point taskMain(@Uniform a : uint)
 {
-    gData.output[0] = gData.data[0].x + a;
+    gData.output[0] = float(gData.data[0].x + a);
 }

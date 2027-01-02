@@ -50,6 +50,6 @@ entry_point computeMain()
     outputBuffer[8] = float(oldValue); // 4
 
     // BUF: 3
-    outputBuffer[9] = uintBuffer.Load(0);
+    outputBuffer[9] = float(uintBuffer.Load(0));
 
 }

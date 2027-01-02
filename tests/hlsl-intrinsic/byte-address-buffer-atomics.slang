@@ -50,10 +50,10 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
     // CHECK: 1
     // CHECK: 3
     // CHECK: 3
-    outputBuffer[0] = bbuffer.Load(0);
-    outputBuffer[1] = bbuffer.Load(4);
-    outputBuffer[2] = bbuffer.Load(8);
-    outputBuffer[3] = bbuffer.Load(12);
+    outputBuffer[0] = int(bbuffer.Load(0));
+    outputBuffer[1] = int(bbuffer.Load(4));
+    outputBuffer[2] = int(bbuffer.Load(8));
+    outputBuffer[3] = int(bbuffer.Load(12));
     // CHECK: 1
     // CHECK: 3
     // CHECK: 2

@@ -9,5 +9,5 @@ param y : ByteAddressBuffer;
 [shader("fragment")]
 entry_point main([SystemValue("Target")] result : out float4)
 {
-    { result = x[0] + y.Load<uint>(0); return; }
+    { result = float4(float(x[0] + y.Load<uint>(0))); return; }
 }

@@ -17,6 +17,6 @@ param outputBuffer : RWStructuredBuffer<float>;
 entry_point computeMain()
 {
     // CHECK: 5
-    outputBuffer[0] = params.data[1].y;
+    outputBuffer[0] = float(params.data[1].y);
 }
 

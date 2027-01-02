@@ -52,5 +52,5 @@ entry_point computeMain([SystemValue("DispatchThreadID")] sv_dispatchThreadID : 
     // CHECK-NEXT: 7
     // CHECK-NEXT: 7
     // CHECK-NEXT: 7
-    pb2.resultBuffer[sv_dispatchThreadID.x] = sv_dispatchThreadID.x + scene.sceneCb.value.x + scene.data[0].x + scene.material.cb.value.x + scene.material.data[0].x;
+    pb2.resultBuffer[sv_dispatchThreadID.x] = uint4(sv_dispatchThreadID.x + scene.sceneCb.value.x + scene.data[0].x + scene.material.cb.value.x + scene.material.data[0].x);
 }

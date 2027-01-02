@@ -56,7 +56,7 @@ entry_point computeMain([SystemValue("DispatchThreadID")] dispatchThreadID : uin
     else
     {
         buffer4.GetDimensions(count);
-        last = buffer4.Load(count - 4);
+        last = int(buffer4.Load(count - 4));
     }
 	outputBuffer[index * 2] = int(count);
     outputBuffer[index * 2 + 1] = last;
