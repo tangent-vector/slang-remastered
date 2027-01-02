@@ -560,6 +560,11 @@ ConstArrayView<const DeclBinding*> getRequirementsOfInterface(const DeclContent*
 ///
 bool isRequirementOfInterface(const DeclBinding* binding);
 
+/// Is `contentClass` the class of the content of a variable: a class that the class
+/// `Var` contains, or the class `LocalBinding` of a variable that a statement declares?
+///
+bool isContentClassOfVariable(DeclContentClass contentClass);
+
 /// Can the declaration of `binding` share its name with other declarations of its
 /// scope, as the class of its leaf content says?
 ///

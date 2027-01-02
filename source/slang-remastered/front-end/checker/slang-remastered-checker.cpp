@@ -158,12 +158,13 @@ void Checker::reportCycle(AnalysisRun* requester, const AnalysisKey& key)
     //
     List<AnalysisRun*> runsOfCycle;
     AnalysisRun* runOfFact = requester;
-    while (runOfFact && !(runOfFact->key == key))
+    SLANG_ASSERT(runOfFact);
+    while (!(runOfFact->key == key))
     {
         runsOfCycle.add(runOfFact);
         runOfFact = runOfFact->requester;
+        SLANG_ASSERT(runOfFact);
     }
-    SLANG_ASSERT(runOfFact);
     runsOfCycle.add(runOfFact);
 
     StringBuilder fact;
@@ -271,11 +272,20 @@ void appendDescriptionOfReduction(StringBuilder& builder, const Reduction& reduc
     builder << "'";
 }
 
+/// Is the fact of `key` the type that a type alias names: the fact of `Signature` about
+/// a type alias?
+///
+static bool isFactTypeOfTypeAlias(const AnalysisKey& key)
+{
+    if (key.analysis != Analysis::Signature)
+        return false;
+    return getLeafContent(key.binding)->contentClass == DeclContentClass::TypeAlias;
+}
+
 void appendDescriptionOfFact(StringBuilder& builder, const AnalysisKey& key)
 {
     const DeclContentClass contentClass = getLeafContent(key.binding)->contentClass;
-    const bool isTypeOfTypeAlias =
-        key.analysis == Analysis::Signature && contentClass == DeclContentClass::TypeAlias;
+    const bool isTypeOfTypeAlias = isFactTypeOfTypeAlias(key);
 
     // The phrase for the fact of `Signature` follows what the schema says that the
     // analysis computes: the proposition of a witness parameter or of a conformance

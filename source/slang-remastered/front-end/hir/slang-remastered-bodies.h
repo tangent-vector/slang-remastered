@@ -87,10 +87,16 @@ struct BodyNode
     ///
     const CSTNode* syntaxNode = nullptr;
 
-    /// For an expression, the type of the value that the expression denotes, or of the
-    /// value that the place that it denotes holds. For a `LocalLet` or a `LocalVar`, the type
-    /// of the local variable. For a `CatchClause`, the type of the thrown errors that
-    /// the clause takes, or null when the clause takes the thrown errors of every type.
+    /// For an expression, the classifier of what the expression denotes: the type of
+    /// the value that the expression denotes, or of the value that the place that it
+    /// denotes holds. It is a proper type, or the error value, for every expression of
+    /// a body. The checker also makes a `ValueExpr` for a term that denotes a type, an
+    /// interface or a module, and the classifier of such an expression is the kind of
+    /// that type or interface, or the type of modules.
+    ///
+    /// For a `LocalLet` or a `LocalVar`, the type of the local variable. For a
+    /// `CatchClause`, the type of the thrown errors that the clause takes, or null when
+    /// the clause takes the thrown errors of every type.
     ///
     const Value* type = nullptr;
 

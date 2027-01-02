@@ -14,6 +14,7 @@
 
 #include "slang-remastered/front-end/checker/slang-remastered-checker.h"
 #include "slang-remastered/front-end/hir/slang-remastered-core-types.h"
+#include "slang-remastered/front-end/hir/slang-remastered-value-refs.h"
 #include "slang-remastered/front-end/parser/slang-remastered-operators.h"
 #include "slang-remastered/front-end/slang-remastered-diagnostics.h"
 
@@ -369,8 +370,8 @@ struct InstanceOfCall
     AccessSet accessesOfPlace = 0;
 };
 
-/// A prepared term: what the checker makes of a term before it knows which type, if
-/// any, is expected of the term where it stands. `checker.md` describes the kinds.
+/// A prepared term: what the checker makes of a term before it knows which classifier,
+/// if any, is expected of the term where it stands. `checker.md` describes the kinds.
 ///
 /// Each kind uses some of the members, which the comment on the kind names, and leaves
 /// the others at their defaults.
@@ -383,15 +384,18 @@ struct PreparedTerm
         ///
         Error,
 
-        /// The term denotes `value`, a static value that is no value of the program: a
-        /// type, a module, a generic declaration. A term of another kind can have a
-        /// static value as well, as a literal does, and
-        /// `Checker::findStaticValueOfTerm` gives the static value of a term of any
-        /// kind.
+        /// The term names the generic declaration `generic`, and states no generic
+        /// arguments for it. Such a term waits for its generic arguments, as an
+        /// overload set waits for a call: no value stands for the classifier of a
+        /// generic declaration yet, so the term cannot be checked against one.
         ///
-        StaticValue,
+        Generic,
 
-        /// The term denotes a value of the type `type`, which `expr` computes.
+        /// The term is checked: `expr` is the checked term, and `type` is its
+        /// classifier. A value of the program has its type as its classifier. A type
+        /// has a kind as its classifier, and a module has the type of modules. `expr`
+        /// computes a value of the program, and for a term of one of the other sorts it
+        /// is a `ValueExpr` that holds what the term denotes.
         ///
         Value,
 
@@ -438,19 +442,22 @@ struct PreparedTerm
     ///
     const CSTTerm* syntax = nullptr;
 
-    /// The value that a term of the kind `StaticValue` denotes, or the constant of the
-    /// default type of a term of the kind `Literal`.
+    /// The constant of the default type of a term of the kind `Literal`.
     ///
     const Value* value = nullptr;
 
-    /// The expression that computes the value of a term of the kind `Value`, or that
-    /// denotes the place of a term of the kind `Place`.
+    /// The path to the generic declaration that a term of the kind `Generic` names.
+    ///
+    DeclRef<GenericDeclContent> generic;
+
+    /// The checked term of a term of the kind `Value`, or the expression that denotes
+    /// the place of a term of the kind `Place`.
     ///
     BodyNode* expr = nullptr;
 
-    /// The type of the value of a term of the kind `Value`, the type of the value that
-    /// the place of a term of the kind `Place` holds, or the default type of a term
-    /// of the kind `Literal`.
+    /// The classifier of a term of the kind `Value`, the type of the value that the
+    /// place of a term of the kind `Place` holds, or the default type of a term of the
+    /// kind `Literal`.
     ///
     const Value* type = nullptr;
 
@@ -669,7 +676,24 @@ inline bool isResultOfNodeFactInProgress(const AnalysisResult& result)
     return result.value != nullptr;
 }
 
-/// What `Checker::evaluateExpr` finds for a checked expression.
+/// A rate by which code can require the value of a term to be known.
+///
+/// The rates are in the order of time: a value that is known at the rate `Compile` is
+/// known at the rate `Link` as well. The language has later rates, at which the program
+/// computes a value while it runs, and no code requires a value by one of them.
+///
+enum class Rate : uint8_t
+{
+    /// The value is known when the compiler checks the module that states the term.
+    ///
+    Compile,
+
+    /// The value is known when the modules of the program are linked.
+    ///
+    Link,
+};
+
+/// What `Checker::evaluateExpr` finds for a checked term.
 ///
 struct EvaluationOfExpr
 {
@@ -724,21 +748,14 @@ struct JudgmentOfGenericArgument
         ///
         HasValue,
 
-        /// The classifier is a kind, and the argument denotes no type of that kind.
+        /// The argument does not check against the classifier: it is a term of another
+        /// classifier, or one that waits for something that a generic argument does not
+        /// give it, as a name of several functions waits for a call.
         ///
-        DenotesNoType,
+        HasAnotherClassifier,
 
-        /// The classifier is a type, and the argument is no expression: it denotes a
-        /// type, a module or a generic declaration, or it names functions.
-        ///
-        IsNoValue,
-
-        /// The classifier is a type, and the argument is an expression of another type.
-        ///
-        HasAnotherType,
-
-        /// The classifier is a type, and the value of the argument is not known at link
-        /// time.
+        /// The argument checks against the classifier, and its value is not known at
+        /// link time.
         ///
         IsKnownTooLate,
 
@@ -892,6 +909,43 @@ struct MembersThroughWitness
     const Value* witness = nullptr;
 
     /// The requirements with the name, when `kind` is `Found`.
+    ///
+    ConstArrayView<const DeclBinding*> members;
+};
+
+/// The result of `Checker::findMembersOfExtendedTypeWithName`: the members with one
+/// name that the extended type of an extension gives a term inside the extension.
+///
+struct MembersOfExtendedType
+{
+    enum class Kind
+    {
+        /// The extended type of an extension gives the name no meaning: either no
+        /// extension lies around the term in the way that
+        /// `findMembersOfExtendedTypeWithName` describes, or the extended type has no
+        /// member with the name.
+        ///
+        None,
+
+        /// The extended type of the extension has `members`.
+        ///
+        Found,
+
+        /// A diagnostic has reported the extended type of the extension, so we cannot
+        /// tell whether the type that the extension was meant to extend has a member
+        /// with the name.
+        ///
+        BlockedByError,
+    };
+
+    Kind kind = Kind::None;
+
+    /// The extended type, as the code of the extension sees it, when `kind` is `Found`.
+    ///
+    const Value* extendedType = nullptr;
+
+    /// The members with the name in the member scope of the extended type, when `kind`
+    /// is `Found`.
     ///
     ConstArrayView<const DeclBinding*> members;
 };
@@ -1523,9 +1577,6 @@ public:
         const CheckContext& context,
         const DeclContent* startInterface,
         const DeclContent* targetInterface);
-    const Value* evaluateInterfaceOfConstraintOrBase(
-        const CheckContext& context,
-        const CSTTerm* term);
     bool couldWhereClauseBeAboutType(
         const CheckContext& context,
         const DeclBinding* witnessParam,
@@ -1638,6 +1689,12 @@ public:
         const CheckContext& context,
         const Value* witness);
     bool isPropositionOfWitnessBeingComputed(const Value* witness);
+
+    /// Is the proposition of the witness `witness` not known yet: is the analysis that
+    /// computes it running, or is the substitution that states it for a reference
+    /// through another witness in progress?
+    ///
+    bool isPropositionOfWitnessNotKnownYet(const Value* witness);
 
     /// Find the members with the name `name` that the type `type` has through a
     /// witness that it conforms to an interface: the requirements of that interface
@@ -1847,7 +1904,7 @@ public:
     ///
     SpecializationOfGeneric specializeGenericAtArguments(
         const CheckContext& context,
-        const Value* generic,
+        DeclRef<GenericDeclContent> generic,
         ConstArrayView<const Value*> declaredArguments);
     bool areArgumentsOwnDeclaredParamsOfGeneric(
         const CheckContext& context,
@@ -1933,9 +1990,9 @@ public:
         const CheckContext& context,
         UnownedStringSlice name);
 
-    /// Get the static value that the name `name` at `range` denotes as a requirement
-    /// of a base of an interface, as `findRequirementsOfBasesWithName` finds it: the
-    /// reference to the requirement through the witness that gives it.
+    /// Get the value that the name `name` at `range` denotes as a requirement of a base
+    /// of an interface, as `findRequirementsOfBasesWithName` finds it: the reference to
+    /// the requirement through the witness that gives it.
     ///
     /// Returns null when the name finds no such requirement, so that the lookup
     /// decides what the name means. Returns the error value when a diagnostic has
@@ -1948,66 +2005,105 @@ public:
         UnownedStringSlice name,
         SourceRange range);
 
-    /// Check `term` as a term of which a proper type is expected.
+    /// Find the members with the name `name` that the extended type of an extension
+    /// gives a term inside that extension whose names are looked up from the scope of
+    /// `context`: the declarations with the name in the member scope of the extended
+    /// type of the innermost extension around the term.
     ///
-    /// Returns the type, or the error value when the term names none, in which case the
-    /// function has reported why, unless the parser already reported the term.
+    /// The code of an extension names a member of the extended type by its name alone,
+    /// as the code of the type itself does, and that member is nearer to the term than
+    /// a declaration around the extension. The result is of the kind `None` when the
+    /// term does not stand in the body of an extension, and when the body of the
+    /// innermost extension around it, or a scope between that body and the term, holds
+    /// a declaration with the name, which is then what the name means.
     ///
-    const Value* checkTypeTerm(const CheckContext& context, const CSTTerm* term);
+    MembersOfExtendedType findMembersOfExtendedTypeWithName(
+        const CheckContext& context,
+        UnownedStringSlice name);
 
-    /// Get the static value that `term` denotes, where an interface is expected: the
-    /// static value of the prepared term, as `findStaticValueOfTerm` defines it. A
-    /// tuple is checked as a tuple type, as it is where a type is expected, so that
-    /// each of its elements that is no type gets a report of its own. The caller tests
-    /// whether the value is an interface, and reports a value that is none in its own
-    /// words.
+    /// Check `term` against `expectedClassifier`: the type that is expected of a value
+    /// of the program, or the kind that is expected of a type or of an interface.
     ///
-    /// Returns the error value when `term` has no static value, or has a constant as
-    /// its static value, and has then reported why, unless a diagnostic has already
-    /// reported the term.
+    /// Returns the checked term, whose classifier is `expectedClassifier`. Returns an
+    /// `ErrorExpr` when `term` does not check against the classifier, in which case the
+    /// function has reported why, unless a diagnostic has already reported the term.
+    /// When `expectedClassifier` has an error, which a diagnostic has reported, the
+    /// function checks the term as `checkTermOfAnyClassifier` does.
     ///
-    const Value* getStaticValueOfTermWhereInterfaceIsExpected(
+    BodyNode* checkTerm(
+        const CheckContext& context,
+        const CSTTerm* term,
+        const Value* expectedClassifier);
+
+    /// Check `term` where the language expects no one classifier of it, as it does of a
+    /// base of an enum, which names an interface or a tag type.
+    ///
+    /// Returns the checked term, whatever its classifier is, or an `ErrorExpr` after a
+    /// report when the term is one that only something around it can finish: a name of
+    /// functions without a call, or a generic declaration without generic arguments.
+    ///
+    BodyNode* checkTermOfAnyClassifier(const CheckContext& context, const CSTTerm* term);
+
+    /// Get the value of `checkedTerm`, which must be known at the rate `expectedRate`
+    /// or earlier.
+    ///
+    /// Returns the error value, after a report, when the value is known only later,
+    /// when the term divides by a constant that is zero, and when the checker cannot
+    /// evaluate the term yet. Returns the error value without a report when
+    /// `checkedTerm` has an error, which a diagnostic has reported.
+    ///
+    const Value* getValueOfTerm(
+        const CheckContext& context,
+        const BodyNode* checkedTerm,
+        Rate expectedRate);
+
+    /// Check `term` as a term that denotes a proper type, and get that type.
+    ///
+    /// Returns the error value when `term` denotes none, in which case the function has
+    /// reported why, unless a diagnostic has already reported the term.
+    ///
+    ValueRef<ProperType> checkAndGetValueOfProperTypeTerm(
         const CheckContext& context,
         const CSTTerm* term);
 
-    /// Get the *static value* of `prepared`: the value that the term denotes by itself,
-    /// which the front end knows without evaluating an expression. Returns null for a
-    /// term without one, such as a call, and the error value for a term with an error.
+    /// Check `term` as a term that denotes an interface, and get the path to that
+    /// interface.
     ///
-    /// The terms with a static value are the following:
+    /// Returns the error value when `term` denotes none, in which case the function has
+    /// reported why, unless a diagnostic has already reported the term.
     ///
-    /// - A term of the kind `StaticValue`, which denotes a type, a module or a generic
-    ///   declaration
-    /// - A literal, whose static value is the constant of its default type
-    /// - A term of the kind `Value` or `Place` whose expression is a reference to a
-    ///   declaration alone, or a constant alone, as the name of a variable, of an enum
-    ///   case or of a generic value parameter is, and as `true` is
-    /// - A term that names one function, whose static value is the reference to the
-    ///   function, or to its generic declaration when the term leaves the function
-    ///   partially specialized
-    /// - A tuple each of whose elements has a proper type as its static value, whose
-    ///   static value is the tuple type of those types
-    ///
-    /// The static value of a term that names a variable is the reference to the
-    /// variable, and not the value that the variable holds when the program runs.
-    ///
-    const Value* findStaticValueOfTerm(const PreparedTerm& prepared);
-
-    /// Check `prepared` as a term of which a proper type is expected, as
-    /// `checkTypeTerm` does for the term that it prepares.
-    ///
-    const Value* checkPreparedTypeTerm(const CheckContext& context, const PreparedTerm& prepared);
-
-    /// Report `prepared`, a term without an error that is one of the following:
-    ///
-    /// - A term that names several functions where no call chooses among them, which
-    ///   the report calls an ambiguous reference
-    /// - An expression where a type or an interface is expected: a term without a
-    ///   static value, or one whose static value is a constant
-    ///
-    void reportTermThatIsOverloadSetOrExpression(
+    ValueRef<Interface> checkAndGetValueOfInterfaceTerm(
         const CheckContext& context,
-        const PreparedTerm& prepared);
+        const CSTTerm* term);
+
+    /// Get the classifier of `value`: the value, one level above, that says what
+    /// `value` is an instance of.
+    ///
+    /// `value` must not be a path to a generic declaration without its generic
+    /// arguments, whose classifier no value stands for yet. The classifier of the error
+    /// value is the error value.
+    ///
+    const Value* getClassifierOfValue(const CheckContext& context, const Value* value);
+
+    /// Report that `term` does not check against `expectedClassifier`. `term` is a
+    /// settled term without an error, or a term of the kind `OverloadSet`, and
+    /// `expectedClassifier` must have no error.
+    ///
+    void reportTermOfAnotherClassifier(
+        const CheckContext& context,
+        const PreparedTerm& term,
+        const Value* expectedClassifier);
+
+    /// Append to `builder` what `term` denotes, for a report that something else was
+    /// expected. `term` is a settled term without an error, or a term of the kind
+    /// `OverloadSet`. The text is `an expression` for a value of the program, the name
+    /// of the functions of an overload set, and what `appendDescriptionOfValue` gives
+    /// for anything else.
+    ///
+    void appendDescriptionOfTerm(
+        const CheckContext& context,
+        StringBuilder& builder,
+        const PreparedTerm& term);
 
     /// Get the reference to the declaration of `binding` that a name denotes when the
     /// name finds the declaration by lookup, from the scopes around the name.
@@ -2074,7 +2170,7 @@ public:
     const Value* getTypeOfReference(const CheckContext& context, const Value* reference);
 
     //
-    // Expressions, in `slang-remastered-expressions.cpp`
+    // Preparing terms, in `slang-remastered-term-preparation.cpp`
     //
 
     /// Prepare `term`: find out what it denotes, as far as that can be told without
@@ -2082,36 +2178,68 @@ public:
     ///
     PreparedTerm prepareTerm(const CheckContext& context, const CSTTerm* term);
 
-    /// Check `prepared` as a term that is expected to give a value of the type
-    /// `expectedType`.
+    /// Check `prepared` against `expectedClassifier`, as `checkTerm` does for the term
+    /// that it prepares.
     ///
-    /// Returns the expression that computes the value, or an `ErrorExpr` when the term
-    /// gives no such value, in which case the function has reported why, unless the
-    /// term already had an error.
-    ///
-    BodyNode* checkTerm(
+    BodyNode* checkPreparedTerm(
         const CheckContext& context,
         const PreparedTerm& prepared,
-        const Value* expectedType);
+        const Value* expectedClassifier);
 
-    /// Settle `prepared`, of which no type is expected: decide by the defaults of the
-    /// term what an expected type would have decided. The result has the kind `Error`,
-    /// `StaticValue`, `Value` or `Place`.
+    /// Settle `prepared`, of which no classifier is expected: decide by the defaults of
+    /// the term what an expected classifier would have decided. The result has the kind
+    /// `Error`, `Generic`, `Value` or `Place`.
     ///
     PreparedTerm settleTerm(const CheckContext& context, const PreparedTerm& prepared);
 
-    /// Settle `prepared` as a term that must give a value, of whatever type it has.
+    /// Settle `prepared` as a term that must give a value of the program, of whatever
+    /// type it has.
     ///
     /// Returns the expression that computes the value, or an `ErrorExpr`, as
-    /// `checkTerm` does.
+    /// `checkPreparedTerm` does.
     ///
     BodyNode* settleTermAsValue(const CheckContext& context, const PreparedTerm& prepared);
+
+    /// Settle `prepared`, a term without an error of which `expectedClassifier` is
+    /// expected, as the comment on the definition describes.
+    ///
+    PreparedTerm settleTermToward(
+        const CheckContext& context,
+        const PreparedTerm& prepared,
+        const Value* expectedClassifier);
+    PreparedTerm settleTupleAsTupleType(const CheckContext& context, const PreparedTerm& tuple);
+
+    /// Get the checked term of the settled term `settled`, whatever its classifier is.
+    /// A place is read there. Returns an `ErrorExpr` for a term with an error.
+    ///
+    /// `settled` must not be of the kind `Generic`: a generic declaration without
+    /// generic arguments has no classifier, and no checked term stands for it.
+    ///
+    BodyNode* getCheckedTermOfSettledTerm(const CheckContext& context, const PreparedTerm& settled);
+
+    /// Get the module or the type whose members a member term names when its settled
+    /// base is `base`, which has no error: the type of a base that denotes a value of
+    /// the program, and the module, the type or the generic declaration that any other
+    /// base denotes.
+    ///
+    const Value* getContainerOfMembersOfBase(const CheckContext& context, const PreparedTerm& base);
+
+    /// Does the settled term `term`, which has no error, denote a value of the program
+    /// whose type is of the core type `coreType`?
+    ///
+    bool doesTermDenoteValueOfCoreType(const PreparedTerm& term, CoreType coreType);
+
+    /// Get the value that the settled term `settled` denotes, as `getValueOfTerm` gives
+    /// it at the rate `Rate::Link` for the checked term, and the path to the generic
+    /// declaration for a term of the kind `Generic`.
+    ///
+    const Value* getValueOfSettledTerm(const CheckContext& context, const PreparedTerm& settled);
 
     /// Check `prepared` as a term that is expected to give a value of the type `Bool`
     /// of the core module, as a condition is.
     ///
     /// Returns the expression that computes the value, or an `ErrorExpr`, as
-    /// `checkTerm` does.
+    /// `checkPreparedTerm` does.
     ///
     BodyNode* checkTermAsBool(const CheckContext& context, const PreparedTerm& prepared);
 
@@ -2146,7 +2274,7 @@ public:
     /// generic arguments. An array type is that struct at an element type and an
     /// element count, and `getArrayTypeAt` gives it.
     ///
-    const Value* getArrayStruct();
+    DeclRef<GenericDeclContent> getArrayStruct();
 
     /// Get the reference to the struct of the core module that `coreType` names,
     /// without generic arguments.
@@ -2208,14 +2336,12 @@ private:
         const DeclBinding* binding);
     const Value* checkOptionalTypeTerm(const CheckContext& context, const CSTTerm* term);
 
-    /// Get the static value that `value` denotes with the generic arguments of
-    /// `clause`: the reference to what the generic declaration of `value` wraps, at
-    /// those arguments, in normal form. `range` is the range of the term that states
-    /// `value` and the arguments.
+    /// Get the reference to what `generic` wraps at the generic arguments
+    /// `ioArguments`, in normal form. `range` is the range of the term that names the
+    /// generic declaration and states the arguments.
     ///
     /// Returns the error value, after a report, in the following cases:
     ///
-    /// - `value` refers to no generic declaration.
     /// - The checker does not take the arguments for the declaration.
     /// - A declared parameter of the declaration does not accept its argument, or
     ///   the checker does not support the argument yet.
@@ -2226,15 +2352,14 @@ private:
     /// Returns the error value without a report when a diagnostic has reported what
     /// keeps the function from building the reference:
     ///
-    /// - `value` is the error value.
     /// - An argument has an error.
-    /// - The type of a value parameter of the declaration has an error.
+    /// - The classifier of a declared parameter of the declaration has an error.
     /// - An error keeps the checker from telling whether a constraint holds.
     ///
-    const Value* specializeStaticValue(
+    const Value* specializeGenericAtPreparedArguments(
         const CheckContext& context,
-        const Value* value,
-        const CSTGenericArgumentsClause* clause,
+        DeclRef<GenericDeclContent> generic,
+        List<PreparedGenericArgument>& ioArguments,
         SourceRange range);
 
     /// Prepare each generic argument of `clause`, and add the prepared arguments to
@@ -2262,22 +2387,23 @@ private:
         const DeclBinding* parameter);
 
     /// Judge whether `ioArgument`, a prepared generic argument, checks against the
-    /// classifier of `parameter`, a type parameter or a value parameter.
+    /// classifier of `parameter`, a type parameter or a value parameter, and find its
+    /// value when it does.
     ///
-    /// Against a type, the function uses the expression of an earlier check of the
-    /// argument against that type when `ioArgument` holds one. Otherwise it checks the
-    /// argument as a value of the type, and adds the expression to `ioArgument`. It
+    /// The function uses the checked term of an earlier check of the argument against
+    /// the same classifier when `ioArgument` holds one. Otherwise it checks the
+    /// argument against the classifier, and adds the checked term to `ioArgument`. It
     /// reports what that check reports, and nothing else. The judgment is of the kind
-    /// `BlockedByError` when the checked expression has an error.
+    /// `BlockedByError` when the checked term has an error.
     ///
     JudgmentOfGenericArgument judgeGenericArgument(
         const CheckContext& context,
         const DeclBinding* parameter,
         PreparedGenericArgument& ioArgument);
-    JudgmentOfGenericArgument judgeGenericArgumentAgainstType(
+    BodyNode* getCheckedTermOfGenericArgument(
         const CheckContext& context,
-        const Value* type,
-        PreparedGenericArgument& ioArgument);
+        PreparedGenericArgument& ioArgument,
+        const Value* classifier);
 
     /// Evaluate `expr`, a checked expression, to its compile-time value.
     ///
@@ -2322,23 +2448,20 @@ private:
     ///
     bool isDeclarationOfCoreModule(const DeclBinding* binding);
 
-    /// Is the value of the prepared term `term` known at link time: does no part of it
-    /// read something that the program computes later?
+    /// Is the value of the checked term `expr` known at the rate `rate` or earlier:
+    /// does no part of the term read something that is known only later?
     ///
-    /// A constant such as `1`, an enum case, a generic value parameter, and a variable
-    /// that a `let` with the rate `Compile` or `Link` declares outside a function body
-    /// are known at link time. Every other variable is known later, and so is the
-    /// instance of a function. The result of a call counts as known when its arguments
-    /// and its instance are, and the default value of a parameter is the argument of a
-    /// call that leaves that argument out. An expression with an error, which a
-    /// diagnostic has reported, rules nothing out and counts as known.
+    /// A constant such as `1`, a type, an enum case, a generic value parameter, and a
+    /// variable that a `let` with the rate `Compile` declares outside a function body
+    /// are known at the rate `Compile`. A variable that a `let` with the rate `Link`
+    /// declares outside a function body is known at the rate `Link`. Every other
+    /// variable is known later, and so is the instance of a function. The result of a
+    /// call counts as known when its arguments and its instance are, and the default
+    /// value of a parameter is the argument of a call that leaves that argument out. An
+    /// expression with an error, which a diagnostic has reported, rules nothing out and
+    /// counts as known.
     ///
-    bool isTermKnownAtLinkTime(const CheckContext& context, const PreparedTerm& term);
-
-    /// Is the value of `expr`, a checked expression, known at link time, by the rules
-    /// that the documentation of `isTermKnownAtLinkTime` gives?
-    ///
-    bool isExprKnownAtLinkTime(const CheckContext& context, const BodyNode* expr);
+    bool isExprKnownAtRate(const CheckContext& context, const BodyNode* expr, Rate rate);
 
     /// Report why `argument` has no value as a generic argument of `parameter`: why the
     /// parameter does not accept it, that it divides by zero, or that the checker does
@@ -2374,52 +2497,33 @@ private:
         const List<PreparedGenericArgument>& arguments,
         const JudgmentOfGenericArguments& judgment);
 
-    /// Check that `elementCount`, the compile-time value that a term states as the
-    /// element count of an array type, is no negative constant, and report a negative
-    /// one at `range`. The function accepts an element count that is no constant: a
-    /// generic value parameter or a stuck call, whose value the checker does not know.
+    /// Get the array type that the subscript term `term` denotes when its base is
+    /// `base`, a settled term without an error that denotes no value of the program:
+    /// the struct `Array` of the core module at the generic arguments that `base` and
+    /// the term between the brackets state, in that order.
     ///
-    /// Returns whether the function has accepted the element count.
-    ///
-    bool checkElementCountOfArrayType(
-        const CheckContext& context,
-        const Value* elementCount,
-        SourceRange range);
-
-    /// Get the array type that the subscript term `term` denotes when its base
-    /// denotes the static value `elementType`, which has no error: the struct `Array`
-    /// of the core module at the generic arguments `elementType` and the element count
-    /// that the term states between its brackets.
-    ///
-    /// Returns the error value, after a report, when the term denotes no array type
-    /// that the checker handles: `elementType` is no proper type, or the term does not
-    /// state exactly one element count that `checkElementCountTerm` accepts. A mistake
-    /// in the element type and one in the element count each get a report.
+    /// Returns the error value, after a report, when the term does not state exactly
+    /// one term between its brackets, and when `specializeGenericAtPreparedArguments`
+    /// gives the error value for the two generic arguments.
     ///
     const Value* getArrayTypeOfSubscriptTerm(
         const CheckContext& context,
         const CSTSubscriptTerm* term,
-        const Value* elementType);
+        const PreparedTerm& base);
 
-    /// Check `term` as the element count of an array type, and return its compile-time
-    /// value: a value that the value parameter of the struct `Array` accepts and that
-    /// is no negative constant.
+    /// Get the array type whose element type the term `elementType` states and whose
+    /// element count the term `elementCount` states: the struct `Array` of the core
+    /// module at the two terms as its generic arguments. `range` is the range of the
+    /// term that states the array type.
     ///
-    /// Returns the error value for any other term, which the function has then
-    /// reported, unless a diagnostic has already reported the term.
+    /// Returns the error value when `specializeGenericAtPreparedArguments` gives it for
+    /// the two generic arguments, which has then reported why.
     ///
-    const Value* checkElementCountTerm(const CheckContext& context, const CSTTerm* term);
-
-    /// Check that `elementType`, the static value without an error that the base of the
-    /// subscript term `term` denotes, is a proper type, which the element type of an
-    /// array type must be, and report a value that is none.
-    ///
-    /// Returns whether `elementType` is a proper type.
-    ///
-    bool checkThatElementTypeOfArrayTypeIsProper(
+    const Value* getArrayTypeAtPreparedArguments(
         const CheckContext& context,
-        const CSTSubscriptTerm* term,
-        const Value* elementType);
+        const PreparedTerm& elementType,
+        const PreparedTerm& elementCount,
+        SourceRange range);
 
     /// Get the type of the arrays of `elementCount` elements of the type
     /// `elementType`. `elementType` must be a proper type without an error, and
@@ -2433,6 +2537,17 @@ private:
     /// Is `type` an array type: a type of the core type `Array`?
     ///
     bool isArrayType(const Value* type);
+
+    /// Is `type` a buffer type: a type of the core type `StructuredBuffer` or of the
+    /// core type `RWStructuredBuffer`?
+    ///
+    bool isBufferType(const Value* type);
+
+    /// Does the compiler know the elements of a value of the type `type`, so that a
+    /// subscript term can name one of them without a declaration of a subscript: is the
+    /// type an array type, a vector type or a buffer type?
+    ///
+    bool doesCompilerKnowElementsOfType(const Value* type);
 
     /// Does the language allow `type` as the tag type of an enum?
     ///
@@ -2475,7 +2590,7 @@ private:
         const DeclBinding* generic,
         Index argumentCount,
         SourceRange range);
-    const Value* evaluateFunctionTypeTerm(
+    const Value* checkAndGetValueOfFunctionTypeTerm(
         const CheckContext& context,
         const CSTFunctionTypeTerm* term);
     const Value* checkParameterTypeTerm(
@@ -2483,7 +2598,6 @@ private:
         const CSTTerm* term,
         PassingMode& outPassingMode);
     const Value* normalizeReference(const CheckContext& context, const Value* path);
-    bool isProperType(const Value* value) const;
 
     /// Make the prepared term of the kind `Error` for `term`, whose mistake a
     /// diagnostic has reported.
@@ -2495,10 +2609,18 @@ private:
     ///
     PreparedTerm makeValueTerm(const CSTTerm* term, BodyNode* expr);
 
-    /// Make the prepared term of the kind `StaticValue` for `term`, which denotes the
-    /// static value `value`. `value` must not be the error value.
+    /// Make the prepared term for `term`, which denotes `value`: a value that the front
+    /// end knows by itself, such as a type or a module. The term is of the kind
+    /// `Generic` when `value` is a path to a generic declaration without its generic
+    /// arguments. Otherwise it is of the kind `Value`, and its checked term is a
+    /// `ValueExpr` that holds `value`, with the classifier of `value`.
     ///
-    PreparedTerm makeStaticValueTerm(const CSTTerm* term, const Value* value);
+    /// `value` must not be the error value.
+    ///
+    PreparedTerm makeTermOfKnownValue(
+        const CheckContext& context,
+        const CSTTerm* term,
+        const Value* value);
 
     /// Make the prepared term of the kind `Place` for `term`, whose place `expr`
     /// denotes and allows `accesses`.
@@ -2539,6 +2661,11 @@ private:
     PreparedTerm prepareNameWithoutGenericArguments(
         const CheckContext& context,
         const CSTNameTerm* term);
+    PreparedTerm prepareNameThatDenotesDeclarations(
+        const CheckContext& context,
+        const CSTNameTerm* term,
+        ConstArrayView<const DeclBinding*> declarations,
+        const Value* container);
     PreparedTerm applyGenericArguments(
         const CheckContext& context,
         const CSTTerm* term,
@@ -2725,10 +2852,15 @@ private:
         const PreparedTerm& pending,
         const Value* expectedType);
 
-    /// Can `argument` be passed to a parameter of the type `paramType` with the passing
-    /// mode `passingMode`?
+    /// Can `argument` be passed to a parameter whose classifier is `paramType`, with
+    /// the passing mode `passingMode`?
     ///
-    /// The function reports nothing. `passArgument` does the passing.
+    /// The classifier of a parameter of a function is its type. The classifier of a
+    /// generic parameter is a type or a kind, and a generic argument is passed with the
+    /// mode `PassingMode::In`.
+    ///
+    /// The function reports nothing. `passArgument` does the passing of an argument of
+    /// a call, and `checkPreparedTerm` checks a generic argument.
     ///
     bool canPass(
         const CheckContext& context,
@@ -2808,8 +2940,9 @@ private:
 
     /// Get the default type of `prepared`: the type that the term has when no type is
     /// expected of it. Returns null for a term that has no default type: an overload
-    /// set, a static value, a pending call that its defaults do not decide, or a tuple
-    /// with an element that has no default type.
+    /// set, a generic declaration, a term that denotes a type, an interface or a
+    /// module, a pending call that its defaults do not decide, or a tuple with an
+    /// element that has no default type.
     ///
     const Value* getDefaultType(const CheckContext& context, const PreparedTerm& prepared);
     const Value* findCandidateOfDefaultTypes(
@@ -3085,13 +3218,17 @@ void appendDescriptionOfValue(StringBuilder& builder, const Value* value);
 ///
 const Scope* getMemberScopeOfContainer(const Value* value);
 
-/// Is `value` a reference to an interface?
-///
-bool isReferenceToInterface(const Value* value);
-
 /// Is `type` the type of the values of an enum?
 ///
 bool isEnumType(const Value* type);
+
+/// Does the settled term `settled`, which has no error, denote a value of the program:
+/// a value that a proper type classifies, or a place that holds one?
+///
+/// A term that denotes a type, an interface, a module or a generic declaration denotes
+/// no value of the program.
+///
+bool doesTermDenoteValueOfProgram(const PreparedTerm& settled);
 
 /// Get the scope from which the names in the signature of the declaration of `binding`
 /// are looked up, and the names in its initial value when the declaration is a

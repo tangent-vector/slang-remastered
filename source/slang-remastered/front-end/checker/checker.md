@@ -275,24 +275,45 @@ A walk over the bases of an interface therefore ends, because it does not go on 
 ### Type terms
 
 The grammar has one syntax for expressions and for types, so a term of which a type is expected can be a term of any form.
-One function gives a term its meaning wherever it stands: `prepareTerm`, which [Expressions](#expressions) describes, and a type term is a prepared term of which a proper type is expected.
-`checkTypeTerm` finishes such a term: a tuple is the tuple type of its elements, of each of which a type is expected, and any other term must have a proper type as its _static value_.
-The static value of a prepared term is the value that the term denotes and that the front end knows without running the program:
+The checker reads such a term as it reads every other term, in the two steps that [Expressions](#expressions) describes: `prepareTerm` prepares the term, and `checkPreparedTerm` checks the prepared term against the _classifier_ that is expected of it.
+`checkTerm` does both steps for a term of the syntax tree.
 
-- A type, a module or a generic declaration
-- The constant that a literal, `true` or `false` states
-- The reference to the declaration that the name of a variable, of an enum case or of a generic value parameter finds, and not the value that a variable holds when the program runs
-- The reference to the function, for a term that names one function
-- The tuple type, for a tuple each of whose elements has a proper type as its static value
+A classifier says what a term has to denote:
 
-A term without a static value, such as a call, computes its value when the program runs.
-Only the check of a [generic argument](#generic-arguments) evaluates such an expression, to a compile-time value.
-The checker reports such a term where a type is expected, as in "expected a type, got an expression".
-`getStaticValueOfTermWhereInterfaceIsExpected` gives the static value of a term of which an interface is expected, as the base of a declaration is, and reports a term that has none, or whose static value is a constant.
+- The classifier of a value of the program is its type.
+- The classifier of a type is a kind: the kind of proper types for a type that a variable can have, and the kind of interfaces for an interface.
+- The classifier of a module is the type of modules.
+
+The result of the check is a _checked term_: an expression of the HIR that records its classifier.
+A checked term that denotes a type is a `ValueExpr` that holds the type, as a checked literal is a `ValueExpr` that holds its constant.
+A tuple is the tuple type of its elements where the kind of proper types is expected, and each of its elements is then checked against that kind.
+A generic declaration without generic arguments has no classifier yet, so a term that names one is no checked term, and the checker reports it wherever a classifier is expected.
+
+`getValueOfTerm` gives the value that a checked term denotes, when that value is known at a given [rate](#generic-arguments) or earlier.
+It is the only way from a term to a value: the value of a checked term that denotes a type is that type, and the value of any other expression is what `evaluateExpr` computes, as [Generic arguments](#generic-arguments) describes.
+The function reports a term whose value is known only later than the rate, and a term that the checker does not evaluate yet.
+It returns the error value for those, and for a checked term that is an `ErrorExpr`, about which it reports nothing.
+
+The positions that need the value of a term use a function that combines the check and the value:
+
+- `checkAndGetValueOfProperTypeTerm` checks a term against the kind of proper types, as for the type of a variable, and gives the type.
+- `checkAndGetValueOfInterfaceTerm` checks a term against the kind of interfaces, as for a constraint, a base of an interface and a base of an associated type, and gives the interface.
+
+A base of a nominal type declaration or of an extension can name an interface, and a base of an enum can name its tag type, so no one classifier is expected of such a base.
+`checkTermOfAnyClassifier` checks the term, and [the check of the base](#the-analysis-conformancetarget) tests the value that `getValueOfTerm` gives for it.
+
+The checker reports a term whose classifier is not the expected one, and says what the term denotes:
+
+| Expected                 | Term                                                  | Report                                                                 |
+| ------------------------ | ----------------------------------------------------- | ---------------------------------------------------------------------- |
+| The kind of proper types | Anything but a type                                   | "expected a type", as in "expected a type, got an expression"          |
+| The kind of interfaces   | Anything but an interface                             | "expected an interface", as in "expected an interface, got struct 'S'" |
+| A type                   | A type, an interface, a module, a generic declaration | "expected a value", as in "expected a value, got struct 'S'"           |
+| A type                   | A value of another type                               | The expected type and the type of the value                            |
 
 A term can name a member of a generic type parameter or a requirement of an interface, which [Members through a witness](#members-through-a-witness) describes.
 
-The following forms of term have a static value:
+The following forms of term denote a type, an interface, a module or a generic declaration:
 
 | Term                                                                            | Value                                                                  |
 | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -322,13 +343,14 @@ In the bases clause of `struct S : I<This> {}`, the name is therefore undefined,
 
 The type `T[N]` is the type of the arrays of `N` elements of the type `T`.
 It is the struct `Array` of the core module at the generic arguments `T` and `N`, so `Int[3]` and `Array<Int, 3>` are one type.
-`getArrayTypeOfSubscriptTerm` builds the type from a subscript term whose base denotes a static value, and tests the two parts of the term as the checker tests [generic arguments](#generic-arguments): the base must be a proper type, and the element count a compile-time value of the type `Int`.
+`getArrayTypeOfSubscriptTerm` builds the type from a subscript term whose base denotes a type.
+The base and the element count are the generic arguments of `Array`, and the checker checks them by the rule for the [generic arguments](#generic-arguments) of every generic declaration: the base against the kind of proper types, and the element count against the type `Int`, with a value that is known at link time.
 The brackets of a subscript term follow its base, so the element type of `Float[2][3]` is `Float[2]`: the type is an array of three elements, each of which is an array of two `Float` values.
 The checker reports an array type with more than one element count with the diagnostic of the language for a multi-dimensional array.
-The language requires that an element count is not negative, so `Int[0]` is a type, whose arrays have no elements.
-`checkElementCountOfArrayType` reports an element count that is a negative constant, as in `Int[-1]` and `Array<Int, 2 - 3>`, with the diagnostic of the language that says that an array size must be non-negative.
-An element count that is a generic value parameter or a stuck call is no constant, so the checker cannot tell whether it is negative, and accepts it.
-A substitution can make such a count a negative constant, as the generic argument 0 does for the count `N - 1`, and neither the checker nor the lowering tests the count again then, so an array type can have a negative element count.
+`Int[0]` is a type, whose arrays have no elements.
+The language requires that an element count is not negative.
+The checker has no rule of its own for the element count of an array type, so it does not test that: `Int[-1]` is the type `Array<Int, -1>`.
+The passes over the IR report an index into an array of such a type as out of bounds.
 A subscript term whose base has an error does not say whether it is an array type or [an element of an array](#expressions), so the checker judges nothing about the terms between its brackets, and reports only a mistake that it finds in one of those terms by itself, such as an undefined name.
 
 A term names a _proper type_, which a variable can have, when its value is a struct, an enum, an associated type, a generic type parameter, the conforming type of an interface, a tuple type or a function type.
@@ -368,7 +390,7 @@ When several rows of the following table apply to one term, the checker gives th
 | An argument that is no proper type, for a type parameter                                                                                                                                                       | That a type is expected, with what the argument is instead                                                  |
 | An argument that is no expression, for a value parameter                                                                                                                                                       | That a value is expected, with what the argument is instead                                                 |
 | An argument that is an expression of another type than its value parameter has                                                                                                                                 | The type of the parameter and the type of the argument                                                      |
-| An argument for a value parameter whose value is known only later than at link time                                                                                                                            | That the value of a generic argument must be known at link time                                             |
+| An argument for a value parameter whose value is known only later than at link time                                                                                                                            | That the value of the term must be known at link time                                                       |
 | An argument for a value parameter that divides by a constant that is zero                                                                                                                                      | That the argument divides by zero                                                                           |
 | An argument for a value parameter that is known at link time and that the checker does not evaluate yet                                                                                                        | Not supported                                                                                               |
 | A type argument for which a constraint that a type parameter states after its name does not hold                                                                                                               | The type argument, its generic parameter, and the interface of the constraint                               |
@@ -379,9 +401,11 @@ A pack parameter can have any number of arguments, so a declaration that has one
 Every declared parameter that is no pack parameter has a _classifier_, which says what a generic argument for the parameter has to be: the kind of proper types for a type parameter, and the type that the parameter states for a value parameter.
 The check of a generic argument tells the two apart by the classifier alone, and `getClassifierOfDeclaredParam` gives the classifier of either.
 The term of an argument does not say what the argument is for, because a name can denote a type or a value.
-`prepareGenericArguments` therefore prepares each argument as it prepares any other term, and `judgeGenericArgument` checks the prepared term against the classifier of the declared parameter that takes it:
+`prepareGenericArguments` therefore prepares each argument as it prepares any other term, and `judgeGenericArgument` judges the prepared term in the two steps of [every other term](#type-terms): it checks the term against the classifier of the declared parameter that takes it, and gets the value of the checked term at the rate `Link`.
+A judgment reports nothing, because another declaration with the same name can accept an argument that one declaration does not.
 
-- Against a kind, the argument must denote a type of that kind: its [static value](#type-terms) is a proper type, and a tuple is the tuple type of its elements.
+- Against a kind, the argument must denote a type of that kind, and a tuple is the tuple type of its elements.
+  A type is known at every rate.
 - Against a type, the argument must be an expression of that type, as an argument of a call is for a parameter of the type, and its value must be _known at link time_.
   Every generic parameter takes its argument at the rate `Link`, so no part of the argument may read something that the program computes later: a variable of a function, a field, a global variable, or `this`.
   A constant such as `1`, an enum case, a generic value parameter, and a variable that a `let` with the rate `Compile` or `Link` declares outside a function body are known at link time.
@@ -390,7 +414,7 @@ The term of an argument does not say what the argument is for, because a name ca
   A variable that a statement of a function body declares is not, whatever its initial value is: the checker infers no rate, and it does not read the modifiers of a statement yet, so a `@Compile let` in a function body is as any other `let` there.
 
 The value of an argument that checks against a type is a _compile-time value_: a constant, a reference to an enum case, a reference to a generic value parameter, or a _stuck call_, which [the description of the HIR](../hir/hir.md#values) defines.
-`judgeGenericArgumentAgainstType` checks the argument as an expression of the type, and `evaluateExpr` gives the compile-time value of that checked expression:
+`evaluateExpr` gives the compile-time value of the checked expression of such an argument:
 
 - A literal is its constant, and a reference to an enum case or to a generic value parameter is that reference.
 - A reference to a constant that a `@Compile let` declares is the value of the initial value of the constant, at the generic arguments that the reference states for the declarations around the constant.
@@ -606,7 +630,7 @@ The body of a function that is called on an instance can read the instance.
 The body of a function that states the attribute `[mutating]` can also write the instance and modify it, and a call of such a function changes the instance on which the function is called.
 A field that the keyword `let` declares allows reading alone in either body.
 
-A body with an instance can name a field of the type of the instance by its name alone, unless its declaration is a member of an extension: such a body names the field through the instance, as in `this.x`.
+A body with an instance can name a field of the type of the instance by its name alone.
 The body of a constructor returns nothing, because the instance is its result.
 The type of the instance of a function is the type of the first parameter of its function type, which `Signature` computes.
 That parameter has the mode `inout` for a function that states `[mutating]`, and the mode `in` for any other function.
@@ -641,7 +665,9 @@ The members of an extension are there to satisfy the requirements of the interfa
 That an extension adds no member to its extended type is a rule of the language, and not something that the checker has yet to do.
 The lookup of a member of a type therefore does not look at the members of an extension, so a term outside the extension cannot name one, and the checker reports such a term as it reports any name that is no member of the type.
 Code inside an extension finds a member of the extension by its name alone, and not through an instance or through the type: `this.m()` finds no member `m` that the extension declares.
-It reaches a member of the extended type through an instance or through the type, as in `this.x`, and not by its name alone.
+It reaches a member of the extended type by its name alone, as the code of the type itself does, and through an instance or through the type, as in `this.x`.
+[The lookup](#lookup) walks the scopes around a term, and the member scope of the extended type is none of them, so `findMembersOfExtendedTypeWithName` gives such a name its meaning before the lookup: the members with the name in the member scope of the extended type of the innermost extension around the term.
+A declaration with the name that stands inside the extension is nearer to the term, and the lookup finds it instead: a member of the extension, a parameter, or a variable of a body.
 
 ### Conformances that extensions state
 
@@ -709,7 +735,7 @@ The answer of every extension application is blocked by an error after that repo
 
 `ConformanceTarget` computes the proposition that a stated conformance of a nominal type states: that the nominal type conforms to the interface that the base names.
 For a conformance that an extension states, the nominal type is the fact of [`ExtendedType`](#the-analysis-extendedtype) about the extension, and the fact about the conformance is the error value when that fact is.
-It evaluates the term of the base in the scope around the members of the stating declaration, in which the generic parameters of a generic nominal type declaration or of a generic extension are in scope, and expects a reference to an interface: the name of an interface, or the name of a generic interface with its generic arguments.
+It checks the term of the base in the scope around the members of the stating declaration, in which the generic parameters of a generic nominal type declaration or of a generic extension are in scope, and expects the value of the term to be a reference to an interface: the name of an interface, or the name of a generic interface with its generic arguments.
 The checker reports a base that names anything else, such as a struct, a function, or a generic interface without generic arguments, and the fact about the conformance of such a base is the error value.
 A base whose term has a diagnostic of its own, such as a name that no declaration has, gets no second one.
 
@@ -821,27 +847,26 @@ A requirement whose own type has an error, which a diagnostic has reported, gets
 What a term means can depend on where it stands: the literal `1` is an `Int` where no other type is expected of it, and a `Float` where a `Float` is expected.
 The checker therefore checks a term in two steps, and the description of the steps uses the following terms:
 
-- The _expected type_ of a term is the type of the value that the code around the term needs from it, when that code needs a value of one type.
+- The _expected classifier_ of a term is what the code around the term needs it to denote, as [Type terms](#type-terms) defines a classifier.
+- The _expected type_ of a term is its expected classifier when the code around the term needs a value of the program of one type.
 - The _default type_ of a term is the type that the term has when no type is expected of it.
-- To _prepare_ a term is to check it without knowing its expected type.
+- To _prepare_ a term is to check it without knowing its expected classifier.
   The result is a _prepared term_.
-- To _check_ a prepared term against a type is to finish it as a term of which that type is expected.
-- To _settle_ a prepared term is to finish it as a term of which no type is expected.
-- A _static value_ is a value that the front end knows without running the program: a type, a module, a reference to a declaration, or a constant.
-  The name has nothing to do with the modifier `static`.
+- To _check_ a prepared term against a classifier is to finish it as a term of which that classifier is expected.
+- To _settle_ a prepared term is to finish it as a term of which no classifier is expected.
 
 A prepared term has one of the following kinds:
 
-| Kind         | What the term is                                                            | What finishing it does                                                                                                                                                                                                                                     |
-| ------------ | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Value        | An expression that computes a value                                         | Nothing                                                                                                                                                                                                                                                    |
-| Place        | An expression that denotes a place, with the accesses that the place allows | Wraps it in a `Read` where a value is needed, and nothing otherwise                                                                                                                                                                                        |
-| Static value | A static value that is no value of the program: a type, a module            | Reports it, where a value is needed                                                                                                                                                                                                                        |
-| Overload set | The functions that a name finds, among which only a call can choose         | Reports it, because the checker does not handle a function as a value                                                                                                                                                                                      |
-| Literal      | A numeric literal whose suffix does not state its type                      | Gives it its expected type when it can have that type, or its default type                                                                                                                                                                                 |
-| Tuple        | A tuple of prepared terms                                                   | Makes the tuple of the values of its elements: each element is checked against the corresponding element type of an expected tuple type with as many elements, and settled otherwise. Where a type is expected, the term is the tuple type of its elements |
-| Pending call | A call whose arguments leave several [candidates](#calls) to choose among   | Chooses the callee, as [the section on calls](#calls) describes                                                                                                                                                                                            |
-| Error        | A term with a mistake that a diagnostic has reported                        | Nothing                                                                                                                                                                                                                                                    |
+| Kind         | What the term is                                                                                          | What finishing it does                                                                                                                                                                                                                                     |
+| ------------ | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Value        | A checked term: an expression that computes a value, or one that denotes a type, an interface or a module | Nothing, when its classifier is the expected one, and a report otherwise                                                                                                                                                                                   |
+| Place        | An expression that denotes a place, with the accesses that the place allows                               | Wraps it in a `Read` where a value is needed, and nothing otherwise                                                                                                                                                                                        |
+| Generic      | A generic declaration without generic arguments, which has no classifier yet                              | Reports it, wherever a classifier is expected                                                                                                                                                                                                              |
+| Overload set | The functions that a name finds, among which only a call can choose                                       | Reports it, because the checker does not handle a function as a value                                                                                                                                                                                      |
+| Literal      | A numeric literal whose suffix does not state its type                                                    | Gives it its expected type when it can have that type, or its default type                                                                                                                                                                                 |
+| Tuple        | A tuple of prepared terms                                                                                 | Makes the tuple of the values of its elements: each element is checked against the corresponding element type of an expected tuple type with as many elements, and settled otherwise. Where a type is expected, the term is the tuple type of its elements |
+| Pending call | A call whose arguments leave several [candidates](#calls) to choose among                                 | Chooses the callee, as [the section on calls](#calls) describes                                                                                                                                                                                            |
+| Error        | A term with a mistake that a diagnostic has reported                                                      | Nothing                                                                                                                                                                                                                                                    |
 
 An integer literal without a suffix can have the type `Int`, the type `UInt` or the type `Float`, and `Int` is its default type.
 The checker tests the value of such a literal against the range of `Int` before it knows the expected type, so it reports a literal that does not fit `Int` as not supported even where a `Float` is expected, or a `UInt` that could hold it.
@@ -878,7 +903,7 @@ The checker handles the following terms as expressions:
 | The name `This`, inside a struct, an enum, an interface or an extension                                                                                        | The type that the name denotes there, as [Type terms](#type-terms) describes                                                              |
 | A term between parentheses                                                                                                                                     | The term                                                                                                                                  |
 | A tuple                                                                                                                                                        | A `MakeTuple` of the values of its elements, where a value is expected                                                                    |
-| A function type                                                                                                                                                | The function type, which is a static value                                                                                                |
+| A function type                                                                                                                                                | The function type                                                                                                                         |
 | A member of a module or of a type                                                                                                                              | What the member with that name is                                                                                                         |
 | A member of an expression                                                                                                                                      | The field with that name of the type of the expression, or its functions with that name, when each of them is called on an instance       |
 | A member of a generic type parameter, of an associated type through a witness or of the conforming type of an interface, or of an expression whose type is one | The requirements with that name that the type has through a witness, as [Members through a witness](#members-through-a-witness) describes |
@@ -956,7 +981,7 @@ The checker does not report seven mistakes in declarations yet:
 - A second `module` declaration among the source units of a module, of which the collection uses the first
 - A default value of a parameter of the mode `out`, `inout` or `ref`, which no call can pass
 - A function with the name `&&` or `||`, which no application of the operator calls
-- An array type whose element count a generic argument makes negative, as the count `N - 1` is at the generic argument 0
+- An array type whose element count is negative, as in `Int[-1]`, when the program states no index into an array of the type
 
 ### Conditionals
 
@@ -1296,8 +1321,8 @@ Beside this document, the directory holds the following files:
 - `slang-remastered-checker.cpp` runs the analyses, and reports a fact that depends on itself.
 - `slang-remastered-signatures.cpp` holds the analysis `Signature`.
 - `slang-remastered-conformances.cpp` holds the analyses `ExtendedType`, `ConformanceTarget` and `Satisfaction`, computes the proposition of a constraint, finds the witnesses of the constraints of a generic declaration and the extensions that apply to a type, and builds the reference to the declaration at its generic arguments.
-- `slang-remastered-term-checking.cpp` finishes a term of which a type or another static value is expected, builds the reference to a declaration, decides which generic arguments the checker takes, judges a generic argument against the classifier of its parameter, and evaluates a checked expression to a compile-time value.
-- `slang-remastered-expressions.cpp` prepares every term, and checks expressions and calls.
+- `slang-remastered-term-preparation.cpp` prepares every term, and resolves calls.
+- `slang-remastered-term-checking.cpp` checks a prepared term against the classifier that is expected of it, gets the value of a checked term, builds the reference to a declaration, decides which generic arguments the checker takes, judges a generic argument against the classifier of its parameter, and evaluates a checked expression to a compile-time value.
 - `slang-remastered-inference.cpp` infers the generic arguments of a generic function from the arguments of a call, and matches a type with the extended type of a generic extension.
 - `slang-remastered-statements.cpp` holds the analyses `Initializer` and `Body`, and checks statements.
 - `slang-remastered-stage-attributes.h` and `slang-remastered-stage-attributes.cpp` hold the reading of the stage attributes of an entry point, and of the system value attribute and the rate of a parameter of an entry point.

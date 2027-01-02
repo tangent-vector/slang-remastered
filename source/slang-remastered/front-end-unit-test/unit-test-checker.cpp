@@ -37,7 +37,6 @@
 // | 30011 | Assignment to something that cannot be written                 |
 // | 30015 | Name that no declaration has                                   |
 // | 30019 | Expression of another type than the type that is expected      |
-// | 30025 | Array type whose element count is negative                     |
 // | 30027 | Name that no member of a module or of a type has               |
 // | 30050 | Call of a `[mutating]` function on what the code cannot change |
 // | 30060 | Term that must name a type, and names something else           |
@@ -52,7 +51,6 @@
 // | 30114 | `try` whose thrown error would leave a deferred statement      |
 // | 30115 | `throw` whose thrown error no clause and no caller takes       |
 // | 30116 | Thrown error of another type than the callable's error type    |
-// | 30401 | Constraint of a generic type parameter that is no interface    |
 // | 30438 | Wrong number of generic arguments                              |
 // | 30602 | Second `default` label in a `switch` statement                 |
 // | 30605 | Value that two `case` labels of a `switch` statement state     |
@@ -73,14 +71,14 @@
 // | 31439 | Chain of requirements through conformances that is too long    |
 // | 31440 | Type that does not conform as a `where` clause requires        |
 // | 31441 | Chain of extension applications that is too long               |
-// | 31442 | Generic argument whose value is not known at link time         |
+// | 31442 | Term whose value is not known as early as its use requires     |
 // | 31443 | Extension application that needs too many further applications |
 // | 31444 | Member name that names no elements of a vector                 |
+// | 31445 | Term that must name an interface, and names something else     |
 // | 38021 | Type argument that does not conform to the interface of a constraint |
 // | 38100 | Requirement that a struct has no member with the name of       |
 // | 38105 | Member that does not satisfy the requirement with its name     |
 // | 39999 | Ambiguous name, or call that no one function takes             |
-// | 39999 | `case` label whose value the program computes                  |
 // | 39999 | Generic arguments after a term that names no generic declaration |
 // | 40009 | Floating-point literal too large for its type (a warning)      |
 // | 40010 | Floating-point literal too close to zero for its type (a warning) |
@@ -649,12 +647,12 @@ SLANG_UNIT_TEST(typeTermsReportWhatIsNoType, NoRenderApi)
         "struct S { var x: S; } @Global var g: S.x;",
         "31434");
 
-    // A name that several functions share names no one declaration.
+    // A name that several functions share is no type either.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f() {} func f(a: ()) {} @Global var g: f;",
-        "39999");
+        "30060");
 
     // A passing mode belongs to the type of a parameter alone.
     //
@@ -1231,13 +1229,8 @@ SLANG_UNIT_TEST(subscriptsAfterTypesNameArrayTypes, NoRenderApi)
         "(Generic name:S parameters:[(GenericValueParam name:N Signature:{Int})] "
         "inner:(Struct members:[(Field name:a Signature:{Array<Int, N * 2>})]))");
 
-    // The number of elements of an array type cannot be negative. The checker reports
-    // an element count that is a negative constant, in either spelling of the array
-    // type, and an expression for an element count that divides by zero.
+    // The checker reports an expression for an element count that divides by zero.
     //
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[-1];", "30025");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[2 - 3];", "30025");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Array<Int, -1>;", "30025");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Int[1 / 0];", "30002");
 
     // An array type states one element count. The checker does not handle the array
@@ -1920,7 +1913,7 @@ SLANG_UNIT_TEST(statementsCheckSwitch, NoRenderApi)
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f(n: Int) { switch (n) { case n: break; } }",
-        "39999");
+        "31442");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f<let N: Int>(n: Int) { switch (n) { case N: break; } }",
@@ -2954,15 +2947,15 @@ SLANG_UNIT_TEST(genericValueParametersAcceptCompileTimeValues, NoRenderApi)
         "struct V<let N: Int> {} @Global var g: V<true>;",
         "30019");
 
-    // The report about an argument of another type names the type of the argument, or
-    // says what the argument is when it has no type of its own, as a call that several
-    // functions are applicable to has none.
+    // An argument that is a call which several functions are applicable to, none of
+    // which returns the type of the parameter, is reported as the ambiguous call that
+    // it is.
     //
     SLANG_CHECK(doesDiagnosticOutputHold(
         "func h(a: Int, b: Float) -> Float { return b; } "
         "func h(a: Float, b: Int) -> Float { return a; } "
         "struct V<let N: Int> {} @Global var g: V<h(1, 1)>;",
-        "got '<ambiguous call of 'h'>'"));
+        "ambiguous call to 'h' with arguments of type (Int, Int)"));
 
     // The value of an argument must be known at link time. The value of a global
     // variable or of a parameter is known only when the program runs, and so is the
@@ -3315,6 +3308,18 @@ SLANG_UNIT_TEST(callsPreferLessGeneralCandidates, NoRenderApi)
 //
 SLANG_UNIT_TEST(callsReportFailedInference, NoRenderApi)
 {
+    // A term that denotes a type or an interface is no value of the program, so no
+    // parameter takes it, and it gives a generic type parameter no type.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g<T>(a: T) {} func f() { g(Int); }",
+        "39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} func g<T>(a: T) {} func f() { g(I); }",
+        "39999");
+
     // A generic function is not applicable when two arguments with types of their own
     // ask one generic parameter to be two types, or when the type of an argument
     // differs from the declared type of its parameter in more than a generic
@@ -3721,9 +3726,10 @@ SLANG_UNIT_TEST(conformancesNameInterfaces, NoRenderApi)
         "(Struct name:W members:[(Struct name:X members:["
         "(Conformance ConformanceTarget:{W.X : I})])])");
 
-    // A base that names something other than an interface is reported, and the fact
-    // of its conformance is the error value: a struct, a type of the core module, a
-    // generic interface without generic arguments, and a function.
+    // A base that denotes something other than an interface is reported, and the fact
+    // of its conformance is the error value: a struct, a type of the core module, and a
+    // constant. A generic interface without generic arguments and a function denote
+    // nothing that has a classifier, and are reported as no type.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct A {} struct B : A {}", "30811");
     SLANG_CHECK_RENDERING(
@@ -3731,8 +3737,9 @@ SLANG_UNIT_TEST(conformancesNameInterfaces, NoRenderApi)
         "struct A {} struct B : A {}",
         "(Struct name:A) (Struct name:B members:[(Conformance ConformanceTarget:{<error>})])");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct B : Int {}", "30811");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I<T> {} struct S : I {}", "30811");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() {} struct S : f {}", "30811");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S : 3 {}", "30811");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I<T> {} struct S : I {}", "30060");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() {} struct S : f {}", "30060");
 
     // Each base is judged alone, so one base that names no interface leaves the
     // conformance of another base as it is.
@@ -3750,11 +3757,9 @@ SLANG_UNIT_TEST(conformancesNameInterfaces, NoRenderApi)
         "(Conformance ConformanceTarget:{S : I})])");
 
     // A base whose term already has a diagnostic gets no second one: a name that no
-    // declaration has, a term that is no name of anything, and a wrong number of
-    // generic arguments.
+    // declaration has, and a wrong number of generic arguments.
     //
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S : Nope {}", "30015");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S : 3 {}", "30060");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I<T> {} struct S : I<Int, Int> {}",
@@ -4113,11 +4118,11 @@ SLANG_UNIT_TEST(constraintsGiveMembersToTypeParameters, NoRenderApi)
     // generic arguments. A constraint whose term has a diagnostic of its own gets no
     // second one.
     //
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct A {} func f<T : A>() {}", "30401");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct A {} func f<T : A>() {}", "31445");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface J<E> {} func f<T : J>() {}",
-        "30401");
+        "31445");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f<T : Nope>() {}", "30015");
 
     // A value of a generic type parameter has the functions that the interface of the
@@ -4583,7 +4588,7 @@ SLANG_UNIT_TEST(basesOfInterfacesAreRequirements, NoRenderApi)
     // A base that names no interface is reported, and a base whose term has a
     // diagnostic of its own gets no second one.
     //
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct X {} interface I : X {}", "30401");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct X {} interface I : X {}", "31445");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "interface I : Nope {}", "30015");
 
     // The bases clause stands before the body of the interface, so a base can name
@@ -5221,7 +5226,7 @@ SLANG_UNIT_TEST(enumsAreNominalTypes, NoRenderApi)
         "30821");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S {} enum E : S { a }", "32000");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "enum E : Float { a }", "32000");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() {} enum E : f { a }", "30812");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() {} enum E : f { a }", "30060");
 }
 
 // The test `extensionsStateConformances` checks the conformances that the bases of an
@@ -5547,6 +5552,67 @@ SLANG_UNIT_TEST(extensionsStateConformances, NoRenderApi)
         "(Func name:n Signature:{(S) -> Int} "
         "Body:{(BlockStmt (Return (Read (Member (ThisExpr) x))))})])");
 
+    // Inside an extension, a name alone denotes a member of the extended type, as it
+    // does inside the declaration of the type: a field of the instance of the body, a
+    // function that is called on that instance, a `static` function, and a type. A
+    // generic extension reaches the member through its extended type, at the generic
+    // parameters of the extension.
+    //
+    SLANG_CHECK_RENDERING(
+        renderFacts,
+        "interface I {} struct S { var x : Int; func g() -> Int { return 1; } } "
+        "extension S : I { func n() -> Int { return x + g(); } }",
+        "(Interface name:I parameters:[(ConformingTypeParam) "
+        "(WitnessParam Signature:{This : I})]) "
+        "(Struct name:S members:[(Field name:x Signature:{Int}) "
+        "(Func name:g Signature:{(S) -> Int} Body:{(BlockStmt (Return 1))})]) "
+        "(Extension ExtendedType:{S} members:[(Conformance ConformanceTarget:{S : I}) "
+        "(Func name:n Signature:{(S) -> Int} "
+        "Body:{(BlockStmt (Return (Call + (Read (Member (ThisExpr) x)) "
+        "(Call S.g (Read (ThisExpr))))))})])");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct S { var x : Int; static func h() -> Int { return 2; } "
+        "typealias A = Int; } "
+        "extension S : I { func n() -> A { return x + h(); } "
+        "static func p() -> A { return h(); } }",
+        "");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct Box<T> { var content : T; func get() -> T { return content; } } "
+        "extension<U> Box<U> : I { func n() -> U { return content; } "
+        "func p() -> U { return get(); } }",
+        "");
+
+    // A declaration with the name that stands inside the extension is nearer to the
+    // term than a member of the extended type, and the name denotes that declaration: a
+    // member of the extension, or a parameter of one of its functions.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct S { var x : Int; } "
+        "extension S : I { static func x() -> Float { return 1.0; } "
+        "func n() -> Float { return x(); } func p(x : Bool) -> Bool { return x; } }",
+        "");
+
+    // A field is a part of an instance, so a name alone denotes a field of the extended
+    // type only in a body that has an instance of that type.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} struct S { var x : Int; } "
+        "extension S : I { static func n() -> Int { return x; } }",
+        "31434");
+
+    // When the checker has reported the extended type of an extension, it does not also
+    // report a name inside the extension that no declaration has, which could be a
+    // member of the type that the extension was meant to extend.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "interface I {} extension Nope : I { func n(a : Zork) {} }",
+        "30015");
+
     // The members of an extension are there to satisfy the requirements of its
     // conformances, and a term does not find them as members of the type.
     //
@@ -5744,7 +5810,7 @@ SLANG_UNIT_TEST(whereClausesStateConstraints, NoRenderApi)
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "struct A {} func f<T>() where T : A {}",
-        "30401");
+        "31445");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I {} func f<T>() where T.A : I {}",
@@ -5909,7 +5975,7 @@ SLANG_UNIT_TEST(basesOfAssociatedTypesAreRequirements, NoRenderApi)
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I { associatedtype A : Int; }",
-        "30401");
+        "31445");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "interface I { associatedtype A : Nope; } struct S : I { typealias A = Int; }",

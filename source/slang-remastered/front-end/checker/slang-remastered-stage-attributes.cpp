@@ -144,7 +144,9 @@ bool tryReadInt32LiteralArgument(
     uint64_t value = 0;
     if (!parseIntegerLiteral(token.getSpelling(), value))
         return false;
-    if (value < minValue || value > uint64_t(INT32_MAX))
+    if (value < minValue)
+        return false;
+    if (value > uint64_t(INT32_MAX))
         return false;
     outValue = int32_t(value);
     return true;
@@ -167,7 +169,9 @@ bool tryReadThreadGroupSize(
     if (!attribute->arguments)
         return false;
     const Index argumentCount = attribute->arguments->arguments.getCount();
-    if (argumentCount < 1 || argumentCount > kThreadGroupAxisCount)
+    if (argumentCount < 1)
+        return false;
+    if (argumentCount > kThreadGroupAxisCount)
         return false;
 
     // A thread group has one thread along an axis for which the attribute states no
@@ -208,7 +212,9 @@ bool tryReadSystemValue(
     if (!attribute->arguments)
         return false;
     const Index argumentCount = attribute->arguments->arguments.getCount();
-    if (argumentCount != 1 && argumentCount != 2)
+    if (argumentCount < 1)
+        return false;
+    if (argumentCount > 2)
         return false;
 
     const CSTArgument* nameArgument = attribute->arguments->arguments[0];
@@ -336,7 +342,9 @@ bool hasUniformRate(const DeclBinding* bindingOfParameter)
     for (Index i = 0; i < modifiers.getCount(); i++)
     {
         const CSTRateModifier* rateModifier = as<CSTRateModifier>(modifiers[i]);
-        if (!rateModifier || rateModifier->name == kNoToken)
+        if (!rateModifier)
+            continue;
+        if (rateModifier->name == kNoToken)
             continue;
         if (getSpellingOrEmpty(tree, rateModifier->name) == UnownedStringSlice("Uniform"))
             return true;

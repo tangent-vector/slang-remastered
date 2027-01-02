@@ -2,6 +2,7 @@
 #include "slang-remastered/front-end/hir/slang-remastered-values.h"
 
 #include "slang-remastered/front-end/hir/slang-remastered-class-hierarchy.h"
+#include "slang-remastered/front-end/hir/slang-remastered-value-refs.h"
 
 #include <string.h>
 
@@ -176,7 +177,7 @@ const Value* getElementTypeOfBufferType(const Value* bufferType)
 
 bool doesTypeHaveError(const Value* type)
 {
-    if (isValueOfClass(type, ValueClass::ErrorValue))
+    if (isErrorValue(type))
         return true;
 
     // A tuple type and a function type are built from other types, and can have a
@@ -352,13 +353,78 @@ const Value* getBaseOfPath(const Value* path)
     return path->operands[0];
 }
 
-bool isNominalType(const Value* value)
+bool isPathToContentOfClass(const Value* value, DeclContentClass contentClass)
 {
+    // Only a path reaches a content.
+    //
     if (!isValueOfClass(value, ValueClass::Path))
         return false;
-    return isSameOrContainedClass(
-        getContentOfPath(value)->contentClass,
-        DeclContentClass::NominalType);
+    return isSameOrContainedClass(getContentOfPath(value)->contentClass, contentClass);
+}
+
+bool isNominalType(const Value* value)
+{
+    return NominalTypeDeclContent::contains(value);
+}
+
+bool ProperType::contains(const Value* value)
+{
+    // The error value stands in for a value of any classifier.
+    //
+    if (isErrorValue(value))
+        return true;
+
+    // A type is a value of the level 1, so a value of another level is no proper type.
+    //
+    if (value->level != 1)
+        return false;
+
+    // A path does not store its classifier: the content class of the declaration that
+    // it reaches says whether the path is a type with values of its own. An associated
+    // type is reached through a witness, and the path through the witness reaches the
+    // content of the associated type. The conforming type of an interface has values,
+    // and the name `This` denotes it inside the interface.
+    //
+    if (isValueOfClass(value, ValueClass::Path))
+    {
+        switch (getContentOfPath(value)->contentClass)
+        {
+        case DeclContentClass::Struct:
+        case DeclContentClass::Enum:
+        case DeclContentClass::AssociatedType:
+        case DeclContentClass::GenericTypeParam:
+        case DeclContentClass::ConformingTypeParam:
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    // Any other type stores its classifier, when it has one. A `FuncTypeParam` is a
+    // part of the encoding of a function type, and has none.
+    //
+    const Value* classifier = getStoredClassifier(value);
+    if (!classifier)
+        return false;
+    return classifier->valueClass == ValueClass::KindOfProperTypes;
+}
+
+bool Interface::contains(const Value* value)
+{
+    // The error value stands in for a value of any classifier.
+    //
+    if (isErrorValue(value))
+        return true;
+    return InterfaceDeclContent::contains(value);
+}
+
+bool Kind::contains(const Value* value)
+{
+    // The error value stands in for a value of any level.
+    //
+    if (isErrorValue(value))
+        return true;
+    return value->level == 2;
 }
 
 bool isAbstractWitness(const Value* value)
@@ -401,9 +467,7 @@ const Value* getRootOfAbstractWitness(const Value* witness)
 
 bool isImpliedWitness(const Value* value)
 {
-    if (!isValueOfClass(value, ValueClass::Path))
-        return false;
-    if (getContentOfPath(value)->contentClass != DeclContentClass::ConformanceRequirement)
+    if (!ConformanceRequirementDeclContent::contains(value))
         return false;
 
     // The reference goes through a witness. A witness that is not abstract is a path
@@ -415,7 +479,7 @@ bool isImpliedWitness(const Value* value)
 const Value* getPathToStatedConformance(const Value* witness)
 {
     const Value* root = getRootOfWitness(witness);
-    SLANG_ASSERT(getContentOfPath(root)->contentClass == DeclContentClass::Conformance);
+    SLANG_ASSERT(ConformanceDeclContent::contains(root));
     return root;
 }
 
@@ -733,8 +797,7 @@ const Value* ValueTable::getConformanceProposition(
     const Value* interfaceReference,
     const Value* conformingType)
 {
-    SLANG_ASSERT(isValueOfClass(interfaceReference, ValueClass::Path));
-    SLANG_ASSERT(getContentOfPath(interfaceReference)->contentClass == DeclContentClass::Interface);
+    SLANG_ASSERT(InterfaceDeclContent::contains(interfaceReference));
     SLANG_ASSERT(isValueOfLevel(conformingType, 1));
     const Value* const operands[] = {m_kindOfPropositions, interfaceReference, conformingType};
     return getUniqueValue(
@@ -920,7 +983,7 @@ const Value* ValueTable::substituteInOperands(
     case ValueClass::StaticMemberRef:
         {
             const Value* base = substituteInOperands(getBaseOfPath(value), argumentsOfParams);
-            if (isValueOfClass(base, ValueClass::ErrorValue))
+            if (isErrorValue(base))
                 return base;
             return getStaticMemberRef(base, getBindingOfPath(value));
         }
@@ -940,7 +1003,7 @@ const Value* ValueTable::substituteInOperands(
         {
             const Value* witness = substituteInOperands(getBaseOfPath(value), argumentsOfParams);
             const DeclBinding* requirement = getBindingOfPath(value);
-            if (isValueOfClass(witness, ValueClass::ErrorValue))
+            if (isErrorValue(witness))
                 return witness;
             if (isAbstractWitness(witness))
             {
@@ -976,7 +1039,7 @@ const Value* ValueTable::substituteInOperands(
     case ValueClass::SpecializedValue:
         {
             const Value* generic = substituteInOperands(getBaseOfPath(value), argumentsOfParams);
-            if (isValueOfClass(generic, ValueClass::ErrorValue))
+            if (isErrorValue(generic))
                 return generic;
             List<const Value*> arguments;
             for (const Value* argument : getArgumentsOfSpecializedValue(value))
@@ -1026,7 +1089,7 @@ const Value* ValueTable::substituteInOperands(
             const Value* interfaceReference = substituteInOperands(
                 getInterfaceOfConformanceProposition(value),
                 argumentsOfParams);
-            if (isValueOfClass(interfaceReference, ValueClass::ErrorValue))
+            if (isErrorValue(interfaceReference))
                 return interfaceReference;
             const Value* conformingType = substituteInOperands(
                 getConformingTypeOfConformanceProposition(value),
@@ -1047,7 +1110,7 @@ const Value* ValueTable::substituteInOperands(
             const Value* type = substituteInOperands(getStoredClassifier(value), argumentsOfParams);
             const Value* callee =
                 substituteInOperands(getCalleeOfCallValue(value), argumentsOfParams);
-            if (doesTypeHaveError(type) || isValueOfClass(callee, ValueClass::ErrorValue))
+            if (doesTypeHaveError(type) || isErrorValue(callee))
                 return getErrorValue();
             List<const Value*> arguments;
             for (const Value* argument : getArgumentsOfCallValue(value))

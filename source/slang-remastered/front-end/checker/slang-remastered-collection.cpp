@@ -252,7 +252,8 @@ const DeclBinding* DeclarationCollector::collectModule(
     ScopeBuilder memberScope = beginScope(nullptr, content);
     for (const SyntaxTree* tree : trees)
     {
-        SLANG_ASSERT(tree && tree->root);
+        SLANG_ASSERT(tree);
+        SLANG_ASSERT(tree->root);
         m_tree = tree;
         collectDeclarationsInto(tree->root->declarations, memberScope);
     }
@@ -1003,8 +1004,12 @@ VariableClassification classifyVariable(const SyntaxTree& tree, const CSTDeclara
     // with a second one is ill-formed, whatever its category.
     //
     const CSTList<CSTModifier> modifiers = declaration->modifiers;
-    for (Index i = 0; i < modifiers.getCount() && !category.rateModifier; i++)
+    for (Index i = 0; i < modifiers.getCount(); i++)
+    {
         category.rateModifier = as<CSTRateModifier>(modifiers[i]);
+        if (category.rateModifier)
+            break;
+    }
 
     // The schema gives the content class for each keyword, both for each rate and for
     // the declarations without a rate modifier. A rate modifier with a name that is not
@@ -1027,9 +1032,15 @@ VariableClassification classifyVariable(const SyntaxTree& tree, const CSTDeclara
     if (const CSTVariableDeclaration* variable = as<CSTVariableDeclaration>(declaration))
     {
         const UnownedStringSlice keyword = getSpellingOrEmpty(tree, variable->variableKeyword);
-        const bool isLet = keyword == UnownedStringSlice("let");
-        SLANG_ASSERT(isLet || keyword == UnownedStringSlice("var"));
-        contentClass = isLet ? classesByKeyword->classOfLet : classesByKeyword->classOfVar;
+        if (keyword == UnownedStringSlice("let"))
+        {
+            contentClass = classesByKeyword->classOfLet;
+        }
+        else
+        {
+            SLANG_ASSERT(keyword == UnownedStringSlice("var"));
+            contentClass = classesByKeyword->classOfVar;
+        }
     }
     else
     {

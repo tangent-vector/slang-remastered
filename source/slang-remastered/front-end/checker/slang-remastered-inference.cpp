@@ -418,7 +418,12 @@ OutcomeOfInference Checker::inferGenericArguments(
         // parameter whose type has an error. Each has been reported, and neither says
         // what a declared parameter is.
         //
-        if (doesTermHaveError(argument) || doesTypeHaveError(declaredType))
+        if (doesTermHaveError(argument))
+        {
+            hasMetError = true;
+            continue;
+        }
+        if (doesTypeHaveError(declaredType))
         {
             hasMetError = true;
             continue;
@@ -446,6 +451,12 @@ OutcomeOfInference Checker::inferGenericArguments(
         {
         case PreparedTerm::Kind::Value:
         case PreparedTerm::Kind::Place:
+            // A term that denotes a type, an interface or a module is no value of the
+            // program. Its classifier is no type, so no parameter takes the term, and
+            // the classifier gives no declared parameter a type.
+            //
+            if (!doesTermDenoteValueOfProgram(*part.term))
+                return OutcomeOfInference::NotApplicable;
             if (!matchPartOfTypeWithPartOfDeclaredType(
                     inference,
                     part.term->type,
@@ -474,7 +485,7 @@ OutcomeOfInference Checker::inferGenericArguments(
                 break;
             }
 
-        // An overload set and a static value are no values of the program, so no
+        // An overload set and a generic declaration are no values of the program, so no
         // parameter takes one.
         //
         default:
@@ -533,6 +544,20 @@ bool Checker::matchTypeWithExtendedTypeOfGenericExtension(
 /// has the declared type `declaredType` and the passing mode `passingMode`. Neither
 /// `argument` nor `declaredType` has an error.
 ///
+/// Is `argument` a tuple, and `declaredType` a tuple type with as many elements as the
+/// tuple has?
+///
+static bool isTupleWhoseDeclaredTypeHasAsManyElements(
+    const PreparedTerm& argument,
+    const Value* declaredType)
+{
+    if (argument.kind != PreparedTerm::Kind::Tuple)
+        return false;
+    if (!isValueOfClass(declaredType, ValueClass::TupleType))
+        return false;
+    return getElementsOfTupleType(declaredType).getCount() == argument.elements.getCount();
+}
+
 void Checker::appendPartsOfArgument(
     const PreparedTerm& argument,
     const Value* declaredType,
@@ -543,24 +568,18 @@ void Checker::appendPartsOfArgument(
     // of its elements as its parts: each element is passed as a value of the element
     // type at its position.
     //
-    if (argument.kind == PreparedTerm::Kind::Tuple &&
-        isValueOfClass(declaredType, ValueClass::TupleType))
+    if (isTupleWhoseDeclaredTypeHasAsManyElements(argument, declaredType))
     {
         const ConstArrayView<const Value*> elementTypes = getElementsOfTupleType(declaredType);
-        if (elementTypes.getCount() == argument.elements.getCount())
+        for (Index i = 0; i < elementTypes.getCount(); i++)
         {
-            for (Index i = 0; i < elementTypes.getCount(); i++)
-            {
-                appendPartsOfArgument(
-                    argument.elements[i],
-                    elementTypes[i],
-                    PassingMode::In,
-                    outParts);
-            }
-            return;
+            appendPartsOfArgument(argument.elements[i], elementTypes[i], PassingMode::In, outParts);
         }
+        return;
     }
 
+    // Any other argument is one part.
+    //
     PartOfArgument part;
     part.term = &argument;
     part.declaredType = declaredType;

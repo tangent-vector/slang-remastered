@@ -100,11 +100,28 @@ bool doesItemShadow(const LookupItem& item, const LookupItem& otherItem)
     return true;
 }
 
+/// Does another item of `items` shadow `item`, which is one of them?
+///
+bool doesAnotherItemShadow(const List<LookupItem>& items, const LookupItem& item)
+{
+    for (const LookupItem& otherItem : items)
+    {
+        // An item does not shadow itself.
+        //
+        if (&otherItem == &item)
+            continue;
+        if (doesItemShadow(otherItem, item))
+            return true;
+    }
+    return false;
+}
+
 } // namespace
 
 LookupResult lookUpName(const Scope* startingScope, UnownedStringSlice name)
 {
-    SLANG_ASSERT(startingScope && name.getLength() != 0);
+    SLANG_ASSERT(startingScope);
+    SLANG_ASSERT(name.getLength() != 0);
 
     // We walk from the starting scope outward, and keep the path from the starting
     // scope to the scope that the walk is in. From each scope on the way we also look
@@ -134,13 +151,7 @@ LookupResult lookUpName(const Scope* startingScope, UnownedStringSlice name)
     bool isEveryItemOverloadable = true;
     for (const LookupItem& item : foundItems)
     {
-        bool isShadowed = false;
-        for (const LookupItem& otherItem : foundItems)
-        {
-            if (&otherItem != &item && doesItemShadow(otherItem, item))
-                isShadowed = true;
-        }
-        if (isShadowed)
+        if (doesAnotherItemShadow(foundItems, item))
             continue;
 
         result.items.add(item);

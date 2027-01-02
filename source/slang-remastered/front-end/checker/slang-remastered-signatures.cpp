@@ -62,10 +62,11 @@ const Scope* getScopeOfSignature(const DeclBinding* binding)
     // of a base of a nominal type are. That scope holds the generic parameters of the
     // interface when it has any.
     //
-    const bool isConformanceRequirement =
-        binding->content->contentClass == DeclContentClass::ConformanceRequirement;
-    if (isConformanceRequirement && isConformanceRequirementOfBaseOfInterface(binding))
-        return binding->scope->parent;
+    if (binding->content->contentClass == DeclContentClass::ConformanceRequirement)
+    {
+        if (isConformanceRequirementOfBaseOfInterface(binding))
+            return binding->scope->parent;
+    }
 
     return binding->scope;
 }
@@ -185,7 +186,7 @@ AnalysisResult Checker::computeSignature(AnalysisRun& run)
         {
             auto alias = as<CSTTypeAliasDeclaration>(binding->syntaxNode);
             SLANG_ASSERT(alias);
-            result.value = checkTypeTerm(context, alias->type);
+            result.value = checkAndGetValueOfProperTypeTerm(context, alias->type);
             return result;
         }
 
@@ -222,7 +223,8 @@ AnalysisResult Checker::computeSignature(AnalysisRun& run)
             const CSTFunctionSignature* signature = getSignatureOfDeclaration(binding->syntaxNode);
             result.value = m_values.getErrorValue();
             if (signature->resultType)
-                result.value = checkTypeTerm(context, signature->resultType->type);
+                result.value =
+                    checkAndGetValueOfProperTypeTerm(context, signature->resultType->type);
             return result;
         }
 
@@ -244,7 +246,7 @@ const Value* Checker::checkOptionalTypeTerm(const CheckContext& context, const C
 {
     if (!term)
         return m_values.getErrorValue();
-    return checkTypeTerm(context, term);
+    return checkAndGetValueOfProperTypeTerm(context, term);
 }
 
 bool doesPathStateGenericArguments(const Value* path)
@@ -273,7 +275,7 @@ const Value* Checker::getTypeOfGenericValueParam(
     SLANG_ASSERT(parameter);
     const Value* type =
         checkOptionalTypeTerm(context, getTypeTermOrNull(parameter->typeAscription));
-    if (isValueOfClass(type, ValueClass::ErrorValue))
+    if (isErrorValue(type))
         return type;
 
     // The language allows a value of an integer type or of an enum type as the generic
@@ -336,10 +338,13 @@ const Value* Checker::getTypeOfVariable(const CheckContext& context, const DeclB
         // part of the type of the variable. `getPassingModeOfParameter` reads it.
         //
         const CSTTerm* typeTerm = getTypeTermOrNull(typeAscription);
-        if (isParameter && typeTerm)
+        if (typeTerm)
         {
-            PassingMode passingMode;
-            typeTerm = takePassingModeOffTerm(*context.tree, typeTerm, passingMode);
+            if (isParameter)
+            {
+                PassingMode passingMode;
+                typeTerm = takePassingModeOffTerm(*context.tree, typeTerm, passingMode);
+            }
         }
         return checkOptionalTypeTerm(context, typeTerm);
     }
@@ -417,14 +422,14 @@ const Value* Checker::getFuncTypeOfCallable(const CheckContext& context, const D
         resultType = getTypeOfInstancesThatMemberWorksOn(context, binding);
     else if (signature->resultType)
     {
-        resultType = checkTypeTerm(context, signature->resultType->type);
+        resultType = checkAndGetValueOfProperTypeTerm(context, signature->resultType->type);
     }
 
     // A callable states the type of the errors that it throws in a `throws` clause.
     //
     const Value* errorType = nullptr;
     if (const CSTThrowsClause* throwsClause = findThrowsClause(signature->effects))
-        errorType = checkTypeTerm(context, throwsClause->errorType);
+        errorType = checkAndGetValueOfProperTypeTerm(context, throwsClause->errorType);
 
     return m_values.getFuncType(
         makeConstArrayView(params.getBuffer(), params.getCount()),

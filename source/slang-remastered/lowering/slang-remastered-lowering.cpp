@@ -3,6 +3,7 @@
 
 #include "slang-remastered/front-end/checker/slang-remastered-checker.h"
 #include "slang-remastered/front-end/hir/slang-remastered-core-types.h"
+#include "slang-remastered/front-end/hir/slang-remastered-value-refs.h"
 #include "slang-remastered/front-end/slang-remastered-diagnostics.h"
 #include "slang/ir/slang-ir-insts.h"
 
@@ -3243,7 +3244,7 @@ private:
         case ValueClass::DirectDeclRef:
         case ValueClass::StaticMemberRef:
         case ValueClass::SpecializedValue:
-            return getContentOfPath(type)->contentClass == DeclContentClass::Enum;
+            return EnumDeclContent::contains(type);
         default:
             return false;
         }
@@ -3318,7 +3319,7 @@ private:
                 const Value* value = node->value;
                 if (!isValueOfClass(value, ValueClass::Path))
                     return lowerConstant(value);
-                if (getContentOfPath(value)->contentClass == DeclContentClass::GenericValueParam)
+                if (GenericValueParamDeclContent::contains(value))
                     return lowerCompileTimeValue(code.genericEnvironment, value);
                 return lowerEnumCase(code, node);
             }

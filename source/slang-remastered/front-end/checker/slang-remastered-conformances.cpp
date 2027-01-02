@@ -162,13 +162,6 @@
 namespace SlangRemastered
 {
 
-bool isReferenceToInterface(const Value* value)
-{
-    if (!isValueOfClass(value, ValueClass::Path))
-        return false;
-    return getContentOfPath(value)->contentClass == DeclContentClass::Interface;
-}
-
 /// Is the requirement of `requirement` a function that the checker judges: a function
 /// without generic parameters?
 ///
@@ -420,7 +413,8 @@ AnalysisResult Checker::computeExtendedType(AnalysisRun& run)
     //
     AnalysisResult result;
     result.value = m_values.getErrorValue();
-    const Value* extendedType = checkTypeTerm(context, declaration->extendedType);
+    const Value* extendedType =
+        checkAndGetValueOfProperTypeTerm(context, declaration->extendedType);
     if (doesTypeHaveError(extendedType))
         return result;
 
@@ -559,14 +553,19 @@ AnalysisResult Checker::computeConformanceTarget(AnalysisRun& run)
     AnalysisResult result;
     result.value = m_values.getErrorValue();
     const CSTTerm* baseTerm = static_cast<const CSTTerm*>(binding->syntaxNode);
-    const Value* base = getStaticValueOfTermWhereInterfaceIsExpected(context, baseTerm);
-    if (isValueOfClass(base, ValueClass::ErrorValue))
+    // A base of an enum can name the tag type of the enum in place of an interface, so
+    // the language expects no one classifier of a base. A diagnostic has reported a
+    // base whose value is the error value.
+    //
+    const BodyNode* checkedBase = checkTermOfAnyClassifier(context, baseTerm);
+    const Value* base = getValueOfTerm(context, checkedBase, Rate::Link);
+    if (isErrorValue(base))
         return result;
 
     // A base states a conformance when it names an interface. A generic interface is
     // an interface only at its generic arguments.
     //
-    if (!isReferenceToInterface(base))
+    if (!as<InterfaceDeclContent>(base))
     {
         reportBaseThatNamesNoInterface(context, binding, base);
         return result;
@@ -579,7 +578,7 @@ AnalysisResult Checker::computeConformanceTarget(AnalysisRun& run)
     if (owner->contentClass == DeclContentClass::Extension)
     {
         const Value* extendedType = requireFact(&run, Analysis::ExtendedType, owner->binding).value;
-        if (isValueOfClass(extendedType, ValueClass::ErrorValue))
+        if (isErrorValue(extendedType))
             return result;
         result.value = m_values.getConformanceProposition(base, extendedType);
         return result;
@@ -643,7 +642,7 @@ void Checker::reportBaseThatNamesNoInterface(
     // anything else, such as a function, names neither of the two.
     //
     case DeclContentClass::Enum:
-        if (!isProperType(base))
+        if (!ProperType::contains(base))
         {
             diagnose(
                 context,
@@ -758,17 +757,15 @@ AnalysisResult Checker::computeSatisfaction(AnalysisRun& run)
     //
     if (!doesCheckerJudgeRequirement(requirement))
     {
-        const bool shouldReport =
-            isFirstRequirementThatCheckerDoesNotJudge(requirement) &&
-            !doesEarlierConformanceHaveRequirementThatCheckerDoesNotJudge(context, conformance);
-        if (shouldReport)
-        {
-            diagnoseNotSupportedYet(
-                context,
-                "a conformance to an interface with a member that is neither a function "
-                "without generic parameters nor an associated type without a `where` clause",
-                getRangeOfConformance(conformance));
-        }
+        if (!isFirstRequirementThatCheckerDoesNotJudge(requirement))
+            return result;
+        if (doesEarlierConformanceHaveRequirementThatCheckerDoesNotJudge(context, conformance))
+            return result;
+        diagnoseNotSupportedYet(
+            context,
+            "a conformance to an interface with a member that is neither a function "
+            "without generic parameters nor an associated type without a `where` clause",
+            getRangeOfConformance(conformance));
         return result;
     }
 
@@ -1000,7 +997,7 @@ const Value* Checker::getRequiredPropositionOfConformanceRequirement(
     SLANG_ASSERT(requirement->content->contentClass == DeclContentClass::ConformanceRequirement);
     const Value* propositionOfRequirement =
         requireFact(context.run, Analysis::Signature, requirement).value;
-    if (isValueOfClass(propositionOfRequirement, ValueClass::ErrorValue))
+    if (isErrorValue(propositionOfRequirement))
         return m_values.getErrorValue();
 
     // The substitution gives the error value when nothing satisfies, for the
@@ -1030,7 +1027,7 @@ bool Checker::doesConformanceLackWitnessForRequirement(
 {
     const Value* requiredProposition =
         getRequiredPropositionOfConformanceRequirement(context, conformance, requirement);
-    if (isValueOfClass(requiredProposition, ValueClass::ErrorValue))
+    if (isErrorValue(requiredProposition))
         return false;
     return findWitnessDisregardingUnreadWhereClauses(context, requiredProposition) == nullptr;
 }
@@ -1091,7 +1088,7 @@ const Value* Checker::computeSatisfactionOfConformanceRequirement(
 {
     const Value* requiredProposition =
         getRequiredPropositionOfConformanceRequirement(context, conformance, requirement);
-    if (isValueOfClass(requiredProposition, ValueClass::ErrorValue))
+    if (isErrorValue(requiredProposition))
         return m_values.getErrorValue();
 
     // We want a report below for a nominal type that lacks the witness. We therefore do
@@ -1383,7 +1380,7 @@ bool Checker::doesEarlierRequirementOfNameLackMember(
                 continue;
             const Value* satisfier =
                 requireSatisfaction(context, earlierConformance.witness, other);
-            if (isValueOfClass(satisfier, ValueClass::ErrorValue))
+            if (isErrorValue(satisfier))
                 return true;
         }
     }
@@ -1395,7 +1392,7 @@ bool Checker::doesEarlierRequirementOfNameLackMember(
         if (other->name != requirement->name)
             continue;
         const Value* satisfier = requireSatisfaction(context, conformance.witness, other);
-        if (isValueOfClass(satisfier, ValueClass::ErrorValue))
+        if (isErrorValue(satisfier))
             return true;
     }
     SLANG_UNREACHABLE("a requirement is not among the requirements of its interface");
@@ -1640,8 +1637,8 @@ const Value* Checker::getPropositionOfWitnessParam(
     const CSTTerm* term = getTypeTermOrNull(clause);
     if (!term)
         return m_values.getErrorValue();
-    const Value* interfaceOfConstraint = evaluateInterfaceOfConstraintOrBase(context, term);
-    if (isValueOfClass(interfaceOfConstraint, ValueClass::ErrorValue))
+    const Value* interfaceOfConstraint = checkAndGetValueOfInterfaceTerm(context, term);
+    if (isErrorValue(interfaceOfConstraint))
         return m_values.getErrorValue();
     const Value* constrainedType =
         getReferenceFromInside(context, getTypeParamOfWitnessParam(binding));
@@ -1877,8 +1874,8 @@ const Value* Checker::getPropositionOfWhereClause(
     SLANG_ASSERT(whereClause);
     auto proposition = as<CSTConformanceProposition>(whereClause->proposition);
     SLANG_ASSERT(proposition);
-    const Value* conformingType = checkTypeTerm(context, proposition->subject);
-    if (isValueOfClass(conformingType, ValueClass::ErrorValue))
+    const Value* conformingType = checkAndGetValueOfProperTypeTerm(context, proposition->subject);
+    if (isErrorValue(conformingType))
         return m_values.getErrorValue();
 
     // We read a clause about a generic type parameter or about an associated type,
@@ -1909,9 +1906,9 @@ const Value* Checker::getPropositionOfWhereClause(
     //
     m_conformingTypesOfWhereClausesInProgress.add({binding, conformingType});
     const Value* interfaceOfConstraint =
-        evaluateInterfaceOfConstraintOrBase(context, proposition->type);
+        checkAndGetValueOfInterfaceTerm(context, proposition->type);
     m_conformingTypesOfWhereClausesInProgress.removeLast();
-    if (isValueOfClass(interfaceOfConstraint, ValueClass::ErrorValue))
+    if (isErrorValue(interfaceOfConstraint))
         return m_values.getErrorValue();
     return m_values.getConformanceProposition(interfaceOfConstraint, conformingType);
 }
@@ -1921,8 +1918,8 @@ const Value* Checker::getPropositionOfConformanceRequirement(
     const DeclBinding* binding)
 {
     const CSTTerm* term = static_cast<const CSTTerm*>(binding->syntaxNode);
-    const Value* interfaceOfBase = evaluateInterfaceOfConstraintOrBase(context, term);
-    if (isValueOfClass(interfaceOfBase, ValueClass::ErrorValue))
+    const Value* interfaceOfBase = checkAndGetValueOfInterfaceTerm(context, term);
+    if (isErrorValue(interfaceOfBase))
         return m_values.getErrorValue();
 
     // A base of the interface states that the conforming type conforms to the
@@ -2022,42 +2019,6 @@ bool Checker::doesInterfaceReachInterfaceThroughBases(
     return false;
 }
 
-/// Get the reference to the interface that `term` names. `term` is the term of the
-/// interface of a constraint, or the term of a base of an interface or of an
-/// associated type.
-///
-/// Returns the error value, after a report, when the term names no interface.
-/// Returns the error value without a report when a diagnostic has already reported
-/// the term.
-///
-const Value* Checker::evaluateInterfaceOfConstraintOrBase(
-    const CheckContext& context,
-    const CSTTerm* term)
-{
-    const Value* value = getStaticValueOfTermWhereInterfaceIsExpected(context, term);
-    if (isValueOfClass(value, ValueClass::ErrorValue))
-        return m_values.getErrorValue();
-
-    // A constraint names an interface, and so does a base of an interface or of an
-    // associated type, as a base of a nominal type does. A generic interface is an
-    // interface only at its generic arguments.
-    //
-    const SourceRange rangeOfTerm = getRangeOfNode(*context.tree, term);
-    if (!isReferenceToInterface(value))
-    {
-        StringBuilder textOfValue;
-        appendValue(textOfValue, value);
-        diagnose(
-            context,
-            Diagnostics::InvalidTypeForConstraint{
-                .type = textOfValue.produceString(),
-                .typeExp = rangeOfTerm});
-        return m_values.getErrorValue();
-    }
-
-    return value;
-}
-
 /// Find the self witness parameter of the interface whose conforming type `type` is.
 /// Returns null when `type` is not the conforming type of an interface.
 ///
@@ -2125,7 +2086,7 @@ bool Checker::couldWhereClauseBeAboutType(
     }
 
     const Value* proposition = requireFact(context.run, Analysis::Signature, witnessParam).value;
-    if (isValueOfClass(proposition, ValueClass::ErrorValue))
+    if (isErrorValue(proposition))
         return true;
     return getConformingTypeOfConformanceProposition(proposition) == type;
 }
@@ -2240,6 +2201,16 @@ static bool tryAppendInterfacesThatDeclarationsShowForTerm(
     return true;
 }
 
+/// Does the search `search` look for a member with a name, or for a witness of a
+/// proposition about an interface?
+///
+static bool doesSearchLookForMemberOrInterface(const WitnessSearch& search)
+{
+    if (search.nameOfMember.getLength() != 0)
+        return true;
+    return search.interfaceOfProposition != nullptr;
+}
+
 /// Do the declarations alone show that the `where` clause of the witness parameter
 /// `witnessParam` cannot give the search `search` what it looks for?
 ///
@@ -2247,8 +2218,7 @@ static bool canSearchLeaveOutWhereClause(
     const DeclBinding* witnessParam,
     const WitnessSearch& search)
 {
-    const bool doesSearchLookForMember = search.nameOfMember.getLength() != 0;
-    if (!doesSearchLookForMember && !search.interfaceOfProposition)
+    if (!doesSearchLookForMemberOrInterface(search))
         return false;
 
     auto whereClause = as<CSTWhereClause>(witnessParam->syntaxNode);
@@ -2415,10 +2385,7 @@ const Value* Checker::findKnownPropositionOfWitness(
     // that substitution is in progress, so the checker keeps the answer of no extension
     // application that is in progress now.
     //
-    const bool isPropositionNotKnownYet =
-        isPropositionOfWitnessBeingComputed(witness) ||
-        m_witnessesWhosePropositionIsBeingSubstituted.contains(witness);
-    if (isPropositionNotKnownYet)
+    if (isPropositionOfWitnessNotKnownYet(witness))
     {
         keepNoAnswerOfExtensionApplicationInProgress();
         return nullptr;
@@ -2441,8 +2408,11 @@ void Checker::addWitnessUnlessPropositionIsProved(
     // proposition is being computed, or that it has an error.
     //
     const Value* proposition = findKnownPropositionOfWitness(context, witness);
-    if (proposition && gathered.propositions.contains(proposition))
-        return;
+    if (proposition)
+    {
+        if (gathered.propositions.contains(proposition))
+            return;
+    }
     gathered.witnesses.add(witness);
     gathered.propositions.add(proposition);
 }
@@ -2570,8 +2540,11 @@ void Checker::appendAbstractWitnessesOfType(
     // Its clauses come last, as those of a declaration inside the code would.
     //
     const Scope* statedScope = context.parameterScopeWhoseWhereClausesHold;
-    if (statedScope && !parameterScopesFromInnermost.contains(statedScope))
-        parameterScopesFromInnermost.insert(0, statedScope);
+    if (statedScope)
+    {
+        if (!parameterScopesFromInnermost.contains(statedScope))
+            parameterScopesFromInnermost.insert(0, statedScope);
+    }
 
     // We take the clauses of the outermost declaration first, so that the code of an
     // inner declaration sees every witness that the code around it sees before a
@@ -2934,7 +2907,7 @@ void Checker::appendWitnessesThatExtensionStatesForType(
     // diagnostic has reported it.
     //
     const Value* extendedType = requireFact(context.run, key).value;
-    if (isValueOfClass(extendedType, ValueClass::ErrorValue))
+    if (isErrorValue(extendedType))
     {
         outIsBlockedByError = true;
         return;
@@ -3097,8 +3070,9 @@ const Value* Checker::findReferenceToGenericExtensionThatAppliesToType(
     // otherwise. A new answer that depends on another computation in progress confirms
     // nothing.
     //
-    const bool doesAnswerConfirmSearchesThatPassedOver =
-        isAnswerThatExtensionDoesNotApply(answer) && canKeepAnswer;
+    bool doesAnswerConfirmSearchesThatPassedOver = false;
+    if (canKeepAnswer)
+        doesAnswerConfirmSearchesThatPassedOver = isAnswerThatExtensionDoesNotApply(answer);
     for (Index i = m_answersOfExtensionApplications.getCount() - 1; i >= 0; i--)
     {
         AnswerOfExtensionApplication& keptAnswer = m_answersOfExtensionApplications[i];
@@ -3387,7 +3361,7 @@ AnswerOfExtensionApplication Checker::decideExtensionApplicationInProgress(
     answer.application = application;
     const SpecializationOfGeneric specialization = specializeGenericAtArguments(
         context,
-        getReferenceFromInside(context, application.extension),
+        cast<GenericDeclContent>(getReferenceFromInside(context, application.extension)),
         declaredArguments);
     switch (specialization.kind)
     {
@@ -3464,6 +3438,13 @@ Index Checker::appendStatedAndImpliedWitnessesOfNominalType(
     const Index countOfStatedWitnesses = outWitnesses.getCount() - indexOfFirstWitness;
     addWitnessesOfBasesOfInterfaces(context, gathered, indexOfFirstWitness);
     return countOfStatedWitnesses;
+}
+
+bool Checker::isPropositionOfWitnessNotKnownYet(const Value* witness)
+{
+    if (isPropositionOfWitnessBeingComputed(witness))
+        return true;
+    return m_witnessesWhosePropositionIsBeingSubstituted.contains(witness);
 }
 
 /// Is the analysis that computes the proposition of the witness `witness` running?
@@ -3642,7 +3623,9 @@ static bool isImpliedWitnessOfRequirementThroughWitness(
 {
     if (!isImpliedWitness(value))
         return false;
-    return getBindingOfPath(value) == requirement && getBaseOfPath(value) == witness;
+    if (getBindingOfPath(value) != requirement)
+        return false;
+    return getBaseOfPath(value) == witness;
 }
 
 const Value* Checker::getRequirementThroughConformance(
@@ -3718,7 +3701,7 @@ const Value* Checker::findFirstWitnessOfNominalTypeInPlaceOf(
     const CheckContext& context,
     const Value* witness)
 {
-    if (isValueOfClass(witness, ValueClass::ErrorValue))
+    if (isErrorValue(witness))
         return witness;
     if (isAbstractWitness(witness))
         return witness;
@@ -3911,7 +3894,7 @@ const Value* Checker::findWitnessDisregardingUnreadWhereClauses(
     const Value* proposition)
 {
     SLANG_ASSERT(isValueOfClass(proposition, ValueClass::ConformanceProposition));
-    SLANG_ASSERT(isReferenceToInterface(getInterfaceOfConformanceProposition(proposition)));
+    SLANG_ASSERT(as<InterfaceDeclContent>(getInterfaceOfConformanceProposition(proposition)));
     const Value* conformingType = getConformingTypeOfConformanceProposition(proposition);
     SLANG_ASSERT(!doesTypeHaveError(conformingType));
 
@@ -3954,7 +3937,7 @@ const Value* Checker::findWitnessDisregardingUnreadWhereClauses(
         const Value* propositionOfWitness = getPropositionOfWitness(context, witness);
         if (propositionOfWitness == proposition)
             return witness;
-        if (isValueOfClass(propositionOfWitness, ValueClass::ErrorValue))
+        if (isErrorValue(propositionOfWitness))
             hasWitnessWithError = true;
     }
 
@@ -4001,7 +3984,7 @@ const Value* Checker::findWitnessDisregardingUnreadWhereClauses(
             continue;
         }
         const Value* propositionOfWitness = getPropositionOfWitness(context, witness);
-        if (isValueOfClass(propositionOfWitness, ValueClass::ErrorValue))
+        if (isErrorValue(propositionOfWitness))
             hasWitnessWithError = true;
         if (propositionOfWitness != proposition)
             continue;
@@ -4018,17 +4001,12 @@ const Value* Checker::findWitnessDisregardingUnreadWhereClauses(
         const Index indexOfWitnessThatImplies =
             witnessesOfNominalType.indexOf(getBaseOfPath(witness));
         SLANG_ASSERT(indexOfWitnessThatImplies != -1);
-        const bool couldEarlierWitnessProveProposition =
-            indexOfFirstWitnessBeingComputed != -1 &&
-            indexOfFirstWitnessBeingComputed < indexOfWitnessThatImplies;
-        if (couldEarlierWitnessProveProposition)
-        {
-            getPropositionOfWitness(
-                context,
-                witnessesOfNominalType[indexOfFirstWitnessBeingComputed]);
-            return m_values.getErrorValue();
-        }
-        return witness;
+        if (indexOfFirstWitnessBeingComputed == -1)
+            return witness;
+        if (indexOfFirstWitnessBeingComputed > indexOfWitnessThatImplies)
+            return witness;
+        getPropositionOfWitness(context, witnessesOfNominalType[indexOfFirstWitnessBeingComputed]);
+        return m_values.getErrorValue();
     }
 
     // A base or a constraint with an error could name the interface of the proposition,
@@ -4036,7 +4014,9 @@ const Value* Checker::findWitnessDisregardingUnreadWhereClauses(
     // applies to the conforming type could state the proposition, and a diagnostic has
     // reported why we cannot tell.
     //
-    if (hasWitnessWithError || isBlockedByErrorOfExtension)
+    if (hasWitnessWithError)
+        return m_values.getErrorValue();
+    if (isBlockedByErrorOfExtension)
         return m_values.getErrorValue();
 
     // No other witness is the witness of the proposition, so only the one whose
@@ -4127,7 +4107,7 @@ SpecializationOfGeneric Checker::specializeGenericAtOwnDeclaredParams(
     {
         const Value* constraint =
             requireFact(context.run, Analysis::Signature, parameters[i]).value;
-        if (isValueOfClass(constraint, ValueClass::ErrorValue))
+        if (isErrorValue(constraint))
         {
             specialization.kind = SpecializationOfGeneric::Kind::BlockedByError;
             return specialization;
@@ -4140,7 +4120,7 @@ SpecializationOfGeneric Checker::specializeGenericAtOwnDeclaredParams(
 
 SpecializationOfGeneric Checker::specializeGenericAtArguments(
     const CheckContext& context,
-    const Value* generic,
+    DeclRef<GenericDeclContent> generic,
     ConstArrayView<const Value*> declaredArguments)
 {
     // The parameter scope of a generic declaration holds its declared parameters, and
@@ -4201,7 +4181,7 @@ SpecializationOfGeneric Checker::specializeGenericAtArguments(
                 continue;
             const Value* constraint =
                 requireFact(context.run, Analysis::Signature, parameters[i]).value;
-            if (isValueOfClass(constraint, ValueClass::ErrorValue))
+            if (isErrorValue(constraint))
             {
                 specialization.kind = SpecializationOfGeneric::Kind::BlockedByError;
                 return specialization;
@@ -4224,7 +4204,7 @@ SpecializationOfGeneric Checker::specializeGenericAtArguments(
             // diagnostic has reported that, and we cannot tell whether the
             // constraint holds.
             //
-            if (isValueOfClass(proposition, ValueClass::ErrorValue))
+            if (isErrorValue(proposition))
             {
                 specialization.kind = SpecializationOfGeneric::Kind::BlockedByError;
                 return specialization;
@@ -4240,13 +4220,14 @@ SpecializationOfGeneric Checker::specializeGenericAtArguments(
             // the scope of `context` finds that witness only for code inside the
             // declaration.
             //
-            const bool doesConstraintMentionParam =
-                doesValueMentionAnyBinding(constraint, parameters);
-            if (proposition == constraint && doesConstraintMentionParam)
+            if (proposition == constraint)
             {
-                hasArgument[i] = true;
-                countOfWitnessesToFind--;
-                continue;
+                if (doesValueMentionAnyBinding(constraint, parameters))
+                {
+                    hasArgument[i] = true;
+                    countOfWitnessesToFind--;
+                    continue;
+                }
             }
 
             const Value* witness = findWitness(context, proposition);
@@ -4267,7 +4248,7 @@ SpecializationOfGeneric Checker::specializeGenericAtArguments(
                 specialization.unmetConstraint.proposition = proposition;
                 return specialization;
             }
-            if (isValueOfClass(witness, ValueClass::ErrorValue))
+            if (isErrorValue(witness))
             {
                 specialization.kind = SpecializationOfGeneric::Kind::BlockedByError;
                 return specialization;

@@ -3,6 +3,7 @@
 
 #include "slang-remastered/front-end/hir/slang-remastered-class-hierarchy.h"
 #include "slang-remastered/front-end/hir/slang-remastered-decls.h"
+#include "slang-remastered/front-end/hir/slang-remastered-value-refs.h"
 
 //
 // This file holds the table behind `getBodyNodeClassInfo`, which a text template
@@ -185,7 +186,7 @@ bool isConstantExpr(const BodyNode* node)
     const Value* value = node->value;
     if (!isValueOfClass(value, ValueClass::Path))
         return true;
-    return getContentOfPath(value)->contentClass == DeclContentClass::EnumCase;
+    return EnumCaseDeclContent::contains(value);
 }
 
 namespace
@@ -433,10 +434,24 @@ private:
     {
         // Every expression has a type, and only an expression is a place.
         //
-        if (isExpr(node) && !node->type)
-            return fail(node, "is an expression without a type");
-        if (!isExpr(node) && node->isPlace)
+        if (isExpr(node))
+        {
+            if (!node->type)
+                return fail(node, "is an expression without a type");
+
+            // An expression of a body computes a value of the program, or denotes a
+            // place that holds one, so its type is a proper type, or the error value.
+            // The checker also makes an expression for a term that denotes a type, an
+            // interface or a module, whose classifier is no proper type, and it keeps
+            // no such expression in a body.
+            //
+            if (!ProperType::contains(node->type))
+                return fail(node, "is an expression whose type is no proper type");
+        }
+        else if (node->isPlace)
+        {
             return fail(node, "is no expression and is a place");
+        }
 
         // A `Try` marks each call that can end with a thrown error, so the node that
         // holds a call of a function that throws is a `Try`.
@@ -466,7 +481,7 @@ private:
             return verifyChildren(node, {.minCount = 0, .maxCount = 0, .exprCount = 0});
 
         case BodyNodeClass::ErrorExpr:
-            if (!isValueOfClass(node->type, ValueClass::ErrorValue))
+            if (!isErrorValue(node->type))
                 return fail(node, "has a type that is not the error value");
             if (node->isPlace)
                 return fail(node, "is a place");

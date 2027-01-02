@@ -210,6 +210,19 @@ inline bool isValueOfClass(const Value* value, ValueClass valueClass)
     return isSameOrContainedClass(value->valueClass, valueClass);
 }
 
+/// Is `value` the error value?
+///
+/// The error value stands in for a value that a mistake in the source text keeps the
+/// front end from knowing. A diagnostic has reported that mistake when the error value
+/// is created, so code that meets the error value reports nothing more about it.
+///
+/// `value` must not be null.
+///
+inline bool isErrorValue(const Value* value)
+{
+    return value->valueClass == ValueClass::ErrorValue;
+}
+
 /// Get the classifier that `value` stores, or null when the class of `value` does not
 /// store its classifier.
 ///

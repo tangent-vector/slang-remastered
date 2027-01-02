@@ -49,14 +49,14 @@
 // A thrown error, which a `throw` or the call of a `try` gives rise to, leaves the
 // statements around it as a jump does, and goes to a `catch` clause of a `do`-`catch`
 // statement or to the caller. The body context therefore holds, for each `do`-`catch`
-// statement whose `do` statement holds the statement that the checker is at, the
-// thrown errors that the clauses of that statement take. `checkDoCatch` adds its
-// entry to that list only while it checks the `do` statement, because the clauses
-// take no thrown error of their own statements. A thrown error cannot leave a
-// deferred statement either, so the body context also holds how many of the entries
-// are for statements around the innermost `defer` statement, and
-// `checkDestinationOfThrownError`, which `slang-remastered-expressions.cpp` defines,
-// looks for a clause among the other entries alone.
+// statement whose `do` statement holds the statement that the checker is at, the thrown
+// errors that the clauses of that statement take. `checkDoCatch` adds its entry to that
+// list only while it checks the `do` statement, because the clauses take no thrown
+// error of their own statements. A thrown error cannot leave a deferred statement
+// either, so the body context also holds how many of the entries are for statements
+// around the innermost `defer` statement, and `checkDestinationOfThrownError`, which
+// `slang-remastered-term-preparation.cpp` defines, looks for a clause among the other
+// entries alone.
 //
 
 namespace SlangRemastered
@@ -116,13 +116,19 @@ bool doesKindOfJumpAllowTarget(const JumpTarget& target, bool isContinue)
 ///
 Index findTargetOfJump(const List<JumpTarget>& targets, UnownedStringSlice label, bool isContinue)
 {
-    const bool hasLabel = label.getLength() != 0;
     for (Index i = targets.getCount() - 1; i >= 0; i--)
     {
+        // A jump that states a label goes to the statement with that label, and a jump
+        // without a label goes to a statement of a kind that the jump allows.
+        //
         const JumpTarget& target = targets[i];
-        if (hasLabel && target.label == label)
-            return i;
-        if (!hasLabel && doesKindOfJumpAllowTarget(target, isContinue))
+        if (label.getLength() != 0)
+        {
+            if (target.label == label)
+                return i;
+            continue;
+        }
+        if (doesKindOfJumpAllowTarget(target, isContinue))
             return i;
     }
     return -1;
@@ -346,8 +352,11 @@ AnalysisResult Checker::computeBody(AnalysisRun& run)
     // an instance has no checked body: each use of `this` and of a field in it would
     // otherwise get a report for that one mistake.
     //
-    if (body.typeOfThis && doesTypeHaveError(body.typeOfThis))
-        return result;
+    if (body.typeOfThis)
+    {
+        if (doesTypeHaveError(body.typeOfThis))
+            return result;
+    }
 
     result.node = checkBlock(context, block);
     return result;
@@ -383,7 +392,7 @@ AnalysisResult Checker::computeInitializer(AnalysisRun& run)
     if (getTypeAscriptionOfVariable(binding->syntaxNode))
     {
         const Value* type = requireFact(&run, Analysis::Signature, binding).value;
-        result.node = checkTerm(context, prepared, type);
+        result.node = checkPreparedTerm(context, prepared, type);
     }
     else
     {
@@ -608,18 +617,21 @@ BodyNode* Checker::checkBinding(
     //
     const Value* type = nullptr;
     if (pattern->typeAscription)
-        type = checkTypeTerm(context, pattern->typeAscription->type);
+        type = checkAndGetValueOfProperTypeTerm(context, pattern->typeAscription->type);
     BodyNode* initialValue = nullptr;
     if (binding->initialValue)
     {
         const PreparedTerm prepared = prepareTerm(context, binding->initialValue->value);
         if (type)
-            initialValue = checkTerm(context, prepared, type);
+            initialValue = checkPreparedTerm(context, prepared, type);
         else
             initialValue = settleTermAsValue(context, prepared);
     }
-    if (!type && initialValue)
-        type = initialValue->type;
+    if (!type)
+    {
+        if (initialValue)
+            type = initialValue->type;
+    }
     if (!type)
     {
         diagnose(
@@ -704,6 +716,17 @@ const DeclBinding* Checker::createLocalVariable(
     return localBinding;
 }
 
+/// Does `settled`, a settled term, denote a place that allows writing?
+///
+static bool doesTermDenotePlaceThatAllowsWriting(const PreparedTerm& settled)
+{
+    // A term that denotes no place, as a value does, has nothing to write.
+    //
+    if (settled.kind != PreparedTerm::Kind::Place)
+        return false;
+    return (settled.accesses & Access::Write) != 0;
+}
+
 /// Check `assignment`. `syntaxNode` is the node that holds `assignment`: an assignment
 /// statement, or an action of a `for` statement.
 ///
@@ -733,9 +756,7 @@ BodyNode* Checker::checkAssignment(
         settleTermAsValue(context, value);
         return createErrorStmt(syntaxNode);
     }
-    const bool isWritablePlace =
-        target.kind == PreparedTerm::Kind::Place && (target.accesses & Access::Write) != 0;
-    if (!isWritablePlace)
+    if (!doesTermDenotePlaceThatAllowsWriting(target))
     {
         diagnose(
             context,
@@ -747,7 +768,7 @@ BodyNode* Checker::checkAssignment(
 
     List<const BodyNode*> children;
     children.add(target.expr);
-    children.add(checkTerm(context, value, target.type));
+    children.add(checkPreparedTerm(context, value, target.type));
     BodyNode* node = createNode(BodyNodeClass::Write, syntaxNode);
     setChildren(node, children);
     return node;
@@ -788,7 +809,8 @@ bool Checker::canStatementDropValueOf(const BodyNode* expr)
     // because the checker does not handle a call of a value of a function type yet.
     //
     const BodyNode* callee = call->children[0];
-    SLANG_ASSERT(callee->value && isValueOfClass(callee->value, ValueClass::Path));
+    SLANG_ASSERT(callee->value);
+    SLANG_ASSERT(isValueOfClass(callee->value, ValueClass::Path));
     return doesFunctionStateDiscardableResult(getBindingOfPath(callee->value));
 }
 
@@ -923,6 +945,25 @@ JumpTargetScope::~JumpTargetScope()
         m_body.jumpTargetsAround.removeLast();
 }
 
+/// Can the subject of a `switch` statement have the type `type`, or has a diagnostic
+/// reported the type already? `typeOfInt` is the type `Int` of the core module.
+///
+static bool canSubjectOfSwitchHaveType(const Value* type, const Value* typeOfInt)
+{
+    // A diagnostic has reported a type with an error, and we cannot tell which type was
+    // meant.
+    //
+    if (doesTypeHaveError(type))
+        return true;
+
+    // The language allows a subject of an integer type or of an enum, and `Int` is the
+    // only integer type that the checker knows so far.
+    //
+    if (type == typeOfInt)
+        return true;
+    return isEnumType(type);
+}
+
 /// Check the `switch` statement `statement`.
 ///
 BodyNode* Checker::checkSwitch(const CheckContext& context, const CSTSwitchStatement* statement)
@@ -937,9 +978,7 @@ BodyNode* Checker::checkSwitch(const CheckContext& context, const CSTSwitchState
     //
     BodyNode* subject = settleTermAsValue(context, prepareTerm(context, statement->subject));
     const Value* typeOfSubject = subject->type;
-    const bool canSwitchOnType =
-        typeOfSubject == getCoreType(CoreType::Int) || isEnumType(typeOfSubject);
-    if (!canSwitchOnType && !doesTypeHaveError(typeOfSubject))
+    if (!canSubjectOfSwitchHaveType(typeOfSubject, getCoreType(CoreType::Int)))
     {
         StringBuilder typeText;
         appendValue(typeText, typeOfSubject);
@@ -1053,7 +1092,7 @@ static bool isConstantOfDeclaration(const Value* value)
         return false;
     if (!isValueOfClass(value, ValueClass::Path))
         return true;
-    return getContentOfPath(value)->contentClass == DeclContentClass::EnumCase;
+    return EnumCaseDeclContent::contains(value);
 }
 
 /// Check the value of `label`, a `case` label of a `switch` statement whose subject
@@ -1090,47 +1129,26 @@ BodyNode* Checker::checkValueOfCaseLabel(
     // The value has the type of the subject. A value with an error has been reported,
     // and a subject whose type has an error leaves nothing to check the value against.
     //
-    BodyNode* valueNode =
-        checkTerm(context, prepareTerm(context, pattern->expression), typeOfSubject);
-    if (doesTypeHaveError(valueNode->type) || doesTypeHaveError(typeOfSubject))
-        return createErrorExpr(label->pattern);
+    BodyNode* valueNode = checkTerm(context, pattern->expression, typeOfSubject);
 
-    // The value must be known without running the program, so no part of its
-    // expression may read something that the program computes.
+    // A diagnostic has reported a subject whose type has an error, and a value of a
+    // label says nothing about such a subject.
     //
-    if (!isExprKnownAtLinkTime(context, valueNode))
-    {
-        diagnose(context, Diagnostics::ExpectedIntegerConstantNotConstant{.location = range});
+    if (doesTypeHaveError(typeOfSubject))
         return createErrorExpr(label->pattern);
-    }
 
-    // The value of the label is the compile-time value of that expression, which the
-    // evaluator of generic arguments computes.
+    // The value of the label must be known without running the program. A diagnostic
+    // has reported why the label has no such value when the value is the error value.
     //
-    const EvaluationOfExpr evaluation = evaluateExpr(context, valueNode);
-    switch (evaluation.kind)
-    {
-    case EvaluationOfExpr::Kind::Evaluated:
-        break;
-
-    case EvaluationOfExpr::Kind::DividesByZero:
-        diagnose(context, Diagnostics::DivideByZero{.location = range});
+    const Value* constant = getValueOfTerm(context, valueNode, Rate::Link);
+    if (isErrorValue(constant))
         return createErrorExpr(label->pattern);
-
-    case EvaluationOfExpr::Kind::NotSupported:
-        diagnoseNotSupportedYet(context, evaluation.unsupportedConstruct, range);
-        return createErrorExpr(label->pattern);
-
-    case EvaluationOfExpr::Kind::BlockedByError:
-        return createErrorExpr(label->pattern);
-    }
 
     // A compile-time value that mentions a generic value parameter differs from one
     // use of the generic declaration to the next, so it is no constant of the
     // declaration, and the check of the labels of the statement against each other
     // needs constants.
     //
-    const Value* constant = evaluation.value;
     if (!isConstantOfDeclaration(constant))
     {
         diagnoseNotSupportedYet(
@@ -1315,6 +1333,20 @@ BodyNode* Checker::checkForAction(const CheckContext& context, const CSTForActio
     return checkExpressionAsStatement(context, expressionAction->expression, action);
 }
 
+/// Are `first` and `second` two different types, neither of which has an error?
+///
+static bool areTypesKnownToDiffer(const Value* first, const Value* second)
+{
+    // A diagnostic has reported a type with an error, and we cannot tell which type was
+    // meant, so we cannot tell whether the two types differ.
+    //
+    if (doesTypeHaveError(first))
+        return false;
+    if (doesTypeHaveError(second))
+        return false;
+    return first != second;
+}
+
 /// Check the `for`-`in` statement `statement`.
 ///
 /// Returns the `ForIn` of the statement. For a statement that has no `ForIn`, the
@@ -1367,10 +1399,8 @@ BodyNode* Checker::checkForIn(const CheckContext& context, const CSTForInStateme
     bool doesStatedTypeFit = true;
     if (pattern->typeAscription)
     {
-        typeOfVariable = checkTypeTerm(context, pattern->typeAscription->type);
-        const bool canCompareTypes =
-            !doesTypeHaveError(typeOfVariable) && !doesTypeHaveError(elementType);
-        if (canCompareTypes && typeOfVariable != elementType)
+        typeOfVariable = checkAndGetValueOfProperTypeTerm(context, pattern->typeAscription->type);
+        if (areTypesKnownToDiffer(typeOfVariable, elementType))
         {
             StringBuilder expectedText;
             appendValue(expectedText, typeOfVariable);
@@ -1407,7 +1437,9 @@ BodyNode* Checker::checkForIn(const CheckContext& context, const CSTForInStateme
     // that array. A statement with a mistake has neither, and we have reported the
     // mistake.
     //
-    if (doesTypeHaveError(elementType) || !doesStatedTypeFit)
+    if (doesTypeHaveError(elementType))
+        return createErrorStmt(statement);
+    if (!doesStatedTypeFit)
         return createErrorStmt(statement);
     if (doesTypeHaveError(typeOfVariable))
         return createErrorStmt(statement);
@@ -1517,7 +1549,9 @@ BodyNode* Checker::checkDoCatch(const CheckContext& context, const CSTDoCatchSta
         //
         const Value* typeOfThrownErrors = checkParametersOfCatchClause(context, clauses[i]);
         typesOfThrownErrors.add(typeOfThrownErrors);
-        if (!typeOfThrownErrors || doesTypeHaveError(typeOfThrownErrors))
+        if (!typeOfThrownErrors)
+            thrownErrorsTaken.takesEveryType = true;
+        else if (doesTypeHaveError(typeOfThrownErrors))
             thrownErrorsTaken.takesEveryType = true;
         else
             thrownErrorsTaken.types.add(typeOfThrownErrors);
@@ -1654,18 +1688,22 @@ BodyNode* Checker::checkReturn(const CheckContext& context, const CSTReturnState
     //
     if (statement->value)
     {
-        setChild(node, checkTerm(context, prepareTerm(context, statement->value), resultType));
+        setChild(node, checkTerm(context, statement->value, resultType));
         return node;
     }
-    const bool returnsNothing =
-        resultType == m_values.getUnitType() || doesTypeHaveError(resultType);
-    if (!returnsNothing)
-    {
-        diagnose(
-            context,
-            Diagnostics::ReturnNeedsExpression{
-                .stmt = getRangeOfToken(*context.tree, statement->returnKeyword)});
-    }
+
+    // A `return` statement without a value is what a function that returns nothing
+    // states. A diagnostic has reported a result type with an error, and we cannot tell
+    // whether the function was meant to return a value.
+    //
+    if (resultType == m_values.getUnitType())
+        return node;
+    if (doesTypeHaveError(resultType))
+        return node;
+    diagnose(
+        context,
+        Diagnostics::ReturnNeedsExpression{
+            .stmt = getRangeOfToken(*context.tree, statement->returnKeyword)});
     return node;
 }
 

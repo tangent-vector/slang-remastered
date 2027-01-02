@@ -304,7 +304,23 @@ The one class of propositions at present is `ConformanceProposition`: the propos
 
 `appendValue` writes a value in a form for a person to read, which follows the source text where the source text has a form, as in `(S, inout S.T) -> ()`, and as in `S : I` for a conformance proposition.
 
-Nothing but the unit tests creates a value of the classes `KindOfInterfaces`, `KindOfContracts` and `StringValue` yet: the checker does not check a `where` clause or a string literal.
+Nothing but the unit tests creates a value of the classes `KindOfContracts` and `StringValue` yet: no rule of the checker expects a contract, and the checker does not check a string literal.
+
+### Typed References
+
+A `const Value*` can point to a value of any sort, so a function that takes one cannot say in its signature which sort it requires.
+A _typed reference_, which `slang-remastered-value-refs.h` declares, states the sort in its C++ type: a `ValueRef<C>` is a pointer to a value of the _semantic category_ `C`, or null.
+A category is a C++ type without instances that states the test for its values, and there are two sorts of category:
+
+- A _category by classifier_ holds the values that one classifier classifies, and the error value, which stands in for a value of any classifier.
+  `ProperType` holds the types that a variable can have, `Interface` holds the interfaces, and `Kind` holds the kinds.
+- A _category of paths_ holds the paths that reach a content of one content class, or of a class that it contains.
+  The schema of the content classes gives each class its category, as `StructDeclContent` for `Struct` and `GenericDeclContent` for `Generic`, and `DeclRef<D>` is another name for a `ValueRef<D>` of such a category.
+
+`as<C>(value)` gives a reference to the value when the value belongs to `C`, and a null reference when it does not, so one test gives code both the answer and a reference that carries it.
+`cast<C>(value)` gives a reference to a value that must belong to `C`.
+A `ValueRef<C>` converts to a `const Value*`, and to a `ValueRef` of each category that contains `C`.
+A membership test reads the value alone: the classifier of a path to a variable or to a function follows from facts that an analysis computes, so no category is about such a classifier.
 
 ### Core Types
 
@@ -326,7 +342,7 @@ The checker, lowering, and the shim of the remastered library each give the core
 A _body node_ is a checked expression, a checked statement, a case of a checked `switch` statement, or a clause of a checked `do`-`catch` statement.
 The description of body nodes uses the following terms:
 
-- An _expression_ is a body node that denotes a value or a place when the program runs, and it has a type.
+- An _expression_ is a body node that denotes a value or a place when the program runs, and it has a type, which is a proper type or the error value.
 - A _place_ is somewhere that holds a value, such as a variable or a field of a variable.
   An expression that denotes a place does not denote the value that the place holds: a `Read` node gets that value, and a `Write` node replaces it.
 - A _statement_ is a body node that the program runs for its effect.
@@ -337,6 +353,8 @@ The description of body nodes uses the following terms:
 A body node is a `BodyNode`, which `slang-remastered-bodies.h` declares, and the schema `slang-remastered-body-defs.lua` lists the node classes.
 Nothing changes a body node once the analysis that created it has stored its result.
 Every node names the node of the syntax tree that it came from.
+While it checks a term, the checker also makes a `ValueExpr` for a term that denotes a type, an interface or a module, as [the description of the checker](../checker/checker.md#type-terms) describes.
+It keeps no such node in a body, and the verifier rejects an expression whose type is no proper type.
 
 The node classes of expressions are the following:
 
@@ -613,6 +631,7 @@ Beside this document, the directory holds the following files:
 - `slang-remastered-decl-verifier.h` and `slang-remastered-decl-verifier.cpp` hold the verifier.
 - `slang-remastered-value-defs.lua` is the schema of the value classes.
 - `slang-remastered-values.h` and `slang-remastered-values.cpp` hold the struct `Value`, the `ValueTable`, the functions that read the parts of a value, and `appendValue`.
+- `slang-remastered-value-refs.h` holds the typed references to values and their semantic categories.
 - `slang-remastered-core-types.h` and `slang-remastered-core-types.cpp` hold the enumeration `CoreType` and the functions that find the core type of a declaration or of a type.
 - `slang-remastered-body-defs.lua` is the schema of the node classes of body nodes.
 - `slang-remastered-bodies.h` and `slang-remastered-bodies.cpp` hold the struct `BodyNode`, `appendBodyNode`, and `verifyBodyNode`.

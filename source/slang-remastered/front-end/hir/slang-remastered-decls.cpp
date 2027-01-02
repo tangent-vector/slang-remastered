@@ -628,6 +628,16 @@ bool isRequirementOfInterface(const DeclBinding* binding)
     return scope == owner->memberScope;
 }
 
+bool isContentClassOfVariable(DeclContentClass contentClass)
+{
+    // A variable that a statement declares has a class of its own, outside `Var`,
+    // because no analysis computes a fact about it.
+    //
+    if (contentClass == DeclContentClass::LocalBinding)
+        return true;
+    return isSameOrContainedClass(contentClass, DeclContentClass::Var);
+}
+
 bool isOverloadable(const DeclBinding* binding)
 {
     return getDeclContentClassInfo(getLeafContent(binding)->contentClass).isOverloadable;

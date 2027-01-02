@@ -349,8 +349,10 @@ void DeclarationValidator::validateNamesOfScope(const Scope* scope)
         const UnownedStringSlice name = bindings[runStart]->name;
         bool isEveryDeclarationOverloadable = true;
         Index runEnd = runStart;
-        while (runEnd < bindings.getCount() && bindings[runEnd]->name == name)
+        while (runEnd < bindings.getCount())
         {
+            if (bindings[runEnd]->name != name)
+                break;
             if (!isOverloadable(bindings[runEnd]))
                 isEveryDeclarationOverloadable = false;
             runEnd++;
@@ -483,8 +485,11 @@ void DeclarationValidator::validateForm(
             reportResultType(tree, node->signature, description);
             reportEffectClauses(tree, node->signature, description);
 
-            const bool hasName = node->name != kNoToken;
-            if (hasName && tree.tokenList->tokens[node->name].getKind() != LexemeKind::Identifier)
+            // The parser has reported an entry point that lacks its name.
+            //
+            if (node->name == kNoToken)
+                return;
+            if (tree.tokenList->tokens[node->name].getKind() != LexemeKind::Identifier)
             {
                 m_sink->diagnose(Diagnostics::EntryPointNameNotIdentifier{
                     .name = getRangeOfToken(tree, node->name)});
@@ -544,10 +549,10 @@ void DeclarationValidator::validateForm(
     case CSTNodeClass::VariableDeclaration:
         {
             auto node = static_cast<const CSTVariableDeclaration*>(declaration);
-            if (contentClass == DeclContentClass::Field && !node->typeAscription)
-            {
+            if (contentClass != DeclContentClass::Field)
+                return;
+            if (!node->typeAscription)
                 m_sink->diagnose(Diagnostics::FieldNeedsType{.name = getRangeToReport(binding)});
-            }
             return;
         }
 
@@ -680,7 +685,8 @@ void DeclarationValidator::reportVariableWithoutCategory(const DeclBinding* bind
     // this declaration, which has no category, has a rate modifier.
     //
     const CSTRateModifier* rateModifier = category.rateModifier;
-    SLANG_ASSERT(category.contentClass == DeclContentClass::ErrorVar && rateModifier);
+    SLANG_ASSERT(category.contentClass == DeclContentClass::ErrorVar);
+    SLANG_ASSERT(rateModifier);
 
     // The parser has reported a rate modifier that lacks its name, and we have nothing
     // to add about a rate that the source text does not name.
@@ -782,7 +788,9 @@ void DeclarationValidator::validateRatesOfParameter(
         // The parser has reported a rate modifier that lacks its name.
         //
         const CSTRateModifier* rateModifier = as<CSTRateModifier>(modifiers[i]);
-        if (!rateModifier || rateModifier->name == kNoToken)
+        if (!rateModifier)
+            continue;
+        if (rateModifier->name == kNoToken)
             continue;
 
         const RateInfo* rateInfo = findRateInfo(getSpellingOrEmpty(tree, rateModifier->name));

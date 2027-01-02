@@ -4924,12 +4924,12 @@ err(
 )
 
 err(
-    "generic-argument-not-known-at-link-time",
+    "value-not-known-at-rate",
     31442,
-    "generic argument not known at link time",
+    "value not known early enough",
     span {
         loc = "expr",
-        message = "the value of a generic argument must be known at link time, and the value of this expression is not known until the program runs",
+        message = "the value of this term must be known at ~rate, and it is known only later",
     }
 )
 
@@ -4951,6 +4951,13 @@ err(
         loc = "location",
         message = "'~name' names no elements of a vector of type '~type': a name of elements is one to four letters of 'xyzw', or of 'rgba', each of which names an element that the vector has",
     }
+)
+
+err(
+    "expected-an-interface",
+    31445,
+    "expected an interface",
+    span { loc = "expr", message = "expected an interface, got ~whatWeGot" }
 )
 
 --

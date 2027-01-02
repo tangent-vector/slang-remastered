@@ -394,7 +394,7 @@ private:
 
         // The error value stands for an extended type that the checker has reported.
         //
-        if (isValueOfClass(extendedType, ValueClass::ErrorValue))
+        if (isErrorValue(extendedType))
             return true;
         if (!isNominalType(extendedType))
             return fail(key, "is no nominal type");
@@ -413,7 +413,7 @@ private:
         // The error value stands for a proposition whose base or constraint the
         // checker has reported.
         //
-        if (isValueOfClass(proposition, ValueClass::ErrorValue))
+        if (isErrorValue(proposition))
             return true;
         if (!isValueOfClass(proposition, ValueClass::ConformanceProposition))
             return fail(key, "is no conformance proposition");
@@ -431,7 +431,7 @@ private:
         // The fact is the error value when the type provides nothing for the
         // requirement, or when the checker cannot judge whether it does.
         //
-        if (isValueOfClass(satisfier, ValueClass::ErrorValue))
+        if (isErrorValue(satisfier))
             return true;
 
         // What satisfies a conformance requirement is a witness.
