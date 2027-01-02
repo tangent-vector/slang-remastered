@@ -17,11 +17,11 @@ func declaredOnly(x : Int) -> Int;
 // A variable of a category that lowering does not handle is reported at each use, and
 // the code that uses it is lowered with a placeholder for the variable.
 
-@Strand var counter : Int;
+@Link let step : Int = 1;
 
-func bump()
+func bump() -> Int
 {
-    counter = counter + 1;
+    return step + 1;
 }
 
 // An enum whose case states its value is reported, and lowered as an enum whose cases

@@ -1,41 +1,57 @@
 let  %1	: Int	= Poison
 [nameHint("counter")]
-global_var %counter	: Ptr(Int)
+global_var %counter	: RateQualified(ActualGlobalRate, Ptr(Int))
 {
 block %2:
 	let  %3	: Int	= mul(3 : Int, 4 : Int)
 	return_val(%3)
 }
 [nameHint("total")]
-global_var %total	: Ptr(Float);
+global_var %total	: RateQualified(ActualGlobalRate, Ptr(Float));
+
+[nameHint("calls")]
+global_var %calls	: Ptr(Int)
+{
+block %4:
+	return_val(0 : Int)
+}
+[nameHint("shared")]
+global_var %shared	: RateQualified(GroupShared, Ptr(Array(Int, 4 : Int)));
 
 [nameHint("limit")]
 let  %limit	: Int	= globalConstant(10 : Int)
-let  %4	: Int	= mul(%limit, 2 : Int)
+let  %5	: Int	= mul(%limit, 2 : Int)
 [nameHint("scale")]
-let  %scale	: Int	= globalConstant(%4)
+let  %scale	: Int	= globalConstant(%5)
 [nameHint("next")]
 func %next	: Func(Int)
 {
-block %5:
-	let  %6	: Int	= load(%counter)
-	let  %7	: Int	= add(%6, 1 : Int)
-	store(%counter, %7)
-	let  %8	: Int	= load(%counter)
-	let  %9	: Int	= sub(%8, 1 : Int)
+block %6:
+	let  %7	: Int	= load(%counter)
+	let  %8	: Int	= add(%7, 1 : Int)
+	store(%counter, %8)
+	let  %9	: Int	= load(%counter)
+	let  %10	: Int	= sub(%9, 1 : Int)
 	[nameHint("result")]
 	let  %result	: Ptr(Int)	= var
-	store(%result, %9)
-	let  %10	: Int	= load(%counter)
-	let  %11	: Bool	= cmpGT(%10, %limit)
-	ifElse(%11, %12, %13, %13)
-
-block %12:
-	store(%result, %scale)
-	unconditionalBranch(%13)
+	store(%result, %10)
+	let  %11	: Int	= load(%counter)
+	let  %12	: Bool	= cmpGT(%11, %limit)
+	ifElse(%12, %13, %14, %14)
 
 block %13:
+	store(%result, %scale)
+	unconditionalBranch(%14)
+
+block %14:
 	store(%total, 0.5 : Float)
-	let  %14	: Int	= load(%result)
-	return_val(%14)
+	let  %15	: Int	= load(%calls)
+	let  %16	: Int	= add(%15, 1 : Int)
+	store(%calls, %16)
+	let  %17	: Int	= load(%calls)
+	let  %18	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= getElementPtr(%shared, %17)
+	let  %19	: Int	= load(%result)
+	store(%18, %19)
+	let  %20	: Int	= load(%result)
+	return_val(%20)
 }

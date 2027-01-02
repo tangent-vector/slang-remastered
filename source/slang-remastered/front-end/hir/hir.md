@@ -117,6 +117,7 @@ The HIR tells them apart by content class, so that no code has to read a modifie
 | `@Uniform`    |                       |                  |                          |
 
 A declaration whose keyword and rate meet in an empty cell, or whose rate modifier names no rate, has the content class `ErrorVar`.
+A _storage rate_ is one of the rates `@Strand`, `@Group` and `@Global`: it says which unit of execution the storage of a variable belongs to, which is a strand, a group of strands, or the whole program.
 The rate `@Uniform` belongs to no category: it is the rate that a parameter of an entry point can have.
 A parameter has the class `Param` whatever modifiers it carries.
 

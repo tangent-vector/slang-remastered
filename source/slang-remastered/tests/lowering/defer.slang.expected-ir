@@ -1,5 +1,5 @@
 [nameHint("log")]
-global_var %log	: Ptr(Int)
+global_var %log	: RateQualified(ActualGlobalRate, Ptr(Int))
 {
 block %1:
 	return_val(0 : Int)

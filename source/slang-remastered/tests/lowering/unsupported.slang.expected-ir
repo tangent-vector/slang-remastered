@@ -10,13 +10,12 @@ block %3:
 func %declaredOnly	: Func(Int, Int);
 
 [nameHint("bump")]
-func %bump	: Func(Void)
+func %bump	: Func(Int)
 {
 block %4:
 	let  %5	: Int	= load(%1)
 	let  %6	: Int	= add(%5, 1 : Int)
-	store(%1, %6)
-	return_val(void_constant)
+	return_val(%6)
 }
 [nameHint("highest")]
 func %highest	: Func(Enum(Int))
@@ -26,7 +25,7 @@ block %7:
 	return_val(%8)
 }
 [nameHint("total")]
-global_var %total	: Ptr(Int)
+global_var %total	: RateQualified(ActualGlobalRate, Ptr(Int))
 {
 block %9:
 	return_val(0 : Int)

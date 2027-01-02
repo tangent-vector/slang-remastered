@@ -505,8 +505,9 @@ private:
             getInstOfCallable(binding);
             return;
 
-        // An entry point and a global variable with generic parameters in scope would
-        // need generics of their own, which we do not build for them yet.
+        // An entry point and a variable with a storage rate that have generic
+        // parameters in scope would need generics of their own, which we do not build
+        // for them yet.
         //
         case DeclContentClass::EntryPoint:
             if (canNameGenericParams(binding))
@@ -514,10 +515,12 @@ private:
             getInstOfCallable(binding);
             return;
 
+        case DeclContentClass::StrandVar:
+        case DeclContentClass::GroupSharedVar:
         case DeclContentClass::GlobalVar:
             if (canNameGenericParams(binding))
                 break;
-            getGlobalVar(binding);
+            getIRGlobalVar(binding);
             return;
 
         case DeclContentClass::CompileTimeConstant:
@@ -718,11 +721,11 @@ private:
     // A conformance without generics departs from that order. A witness table names its
     // interface and its conforming type from the start, so `getInstOfConformance`
     // lowers both before it creates the table, and then looks whether lowering them has
-    // created the table. The function for a global variable lowers the type of the
-    // variable first, because that type cannot mention the variable, and the function
-    // for a compile-time constant lowers the type and the value of the constant before
-    // it creates the IR constant, because the checker reports a constant whose type or
-    // value needs the constant itself.
+    // created the table. The function for a variable with a storage rate lowers the
+    // type of the variable first, because that type cannot mention the variable, and
+    // the function for a compile-time constant lowers the type and the value of the
+    // constant before it creates the IR constant, because the checker reports a
+    // constant whose type or value needs the constant itself.
     //
 
     /// Start the IR generics that hold the instructions of the declaration of
@@ -2189,9 +2192,14 @@ private:
         }
     }
 
-    /// Get the IR global variable of the global variable of `binding`.
+    /// Get the IR global variable of the variable with a storage rate of `binding`.
     ///
-    IRInst* getGlobalVar(const DeclBinding* binding)
+    /// A *storage rate* says which unit of execution the storage of a variable belongs
+    /// to: a strand, a group of strands, or the whole program. The IR has one
+    /// instruction for a variable of any of the three, a global variable, and the rate
+    /// of the type of that instruction says which of the three it is.
+    ///
+    IRInst* getIRGlobalVar(const DeclBinding* binding)
     {
         if (IRInst** found = m_instsOfDeclarations.tryGetValue(binding))
             return *found;
@@ -2201,9 +2209,10 @@ private:
         Slang::IRGlobalVar* globalVar =
             m_builder.createGlobalVar(lowerType(m_emptyGenericEnvironment, typeOfVariable));
         addNameHint(globalVar, binding);
+        setStorageRateOfIRGlobalVar(globalVar, getLeafContent(binding)->contentClass);
         m_instsOfDeclarations.add(binding, globalVar);
 
-        // The initial value of a global variable is code of the variable itself: a
+        // The initial value of an IR global variable is code of the variable itself: a
         // block that computes the value and returns it.
         //
         const BodyNode* initialValue = getFact(Analysis::Initializer, binding).node;
@@ -2218,6 +2227,37 @@ private:
             code.builder.emitReturn(lowerExpr(code, initialValue));
         }
         return globalVar;
+    }
+
+    /// Give the type of the IR global variable `globalVar` the rate that the IR states
+    /// for a variable of the class `classOfVariable`, which is the class of a variable
+    /// with a storage rate.
+    ///
+    void setStorageRateOfIRGlobalVar(
+        Slang::IRGlobalVar* globalVar,
+        DeclContentClass classOfVariable)
+    {
+        Slang::IRRate* rate = nullptr;
+        switch (classOfVariable)
+        {
+        // An IR global variable whose type states no rate is storage of each strand, so
+        // the type of a per-strand variable stays as the IR builder made it.
+        //
+        case DeclContentClass::StrandVar:
+            return;
+
+        case DeclContentClass::GroupSharedVar:
+            rate = m_builder.getGroupSharedRate();
+            break;
+
+        case DeclContentClass::GlobalVar:
+            rate = m_builder.getActualGlobalRate();
+            break;
+
+        default:
+            SLANG_UNEXPECTED("a content class that is no class of a variable with a storage rate");
+        }
+        globalVar->setFullType(m_builder.getRateQualifiedType(rate, globalVar->getFullType()));
     }
 
     /// Get the IR global parameter of the program parameter of `binding`.
@@ -3539,8 +3579,8 @@ private:
     }
 
     /// Get the place of the declaration that the `ValueExpr` `node` refers to: a
-    /// parameter, a local variable, a global variable, a program parameter or a
-    /// compile-time constant.
+    /// parameter, a local variable, a variable with a storage rate, a program parameter
+    /// or a compile-time constant.
     ///
     LoweredPlace getPlaceOfValueExpr(CodeContext& code, const BodyNode* node)
     {
@@ -3555,13 +3595,15 @@ private:
         LoweredPlace place;
         switch (getLeafContent(binding)->contentClass)
         {
-        // `lowerDeclaration` lowers no global variable that can name a generic
-        // parameter, so such a variable has no instruction to use.
+        // `lowerDeclaration` lowers no variable with a storage rate that can name a
+        // generic parameter, so such a variable has no instruction to use.
         //
+        case DeclContentClass::StrandVar:
+        case DeclContentClass::GroupSharedVar:
         case DeclContentClass::GlobalVar:
             if (canNameGenericParams(binding))
                 break;
-            place.inst = getGlobalVar(binding);
+            place.inst = getIRGlobalVar(binding);
             place.isAddress = true;
             return place;
 
@@ -4264,7 +4306,7 @@ private:
 
     /// The builder that adds what belongs to the module, and not to the generics of one
     /// declaration: the key and the entry of a field, the key of a requirement of an
-    /// interface, a global variable, a global parameter, a constant that lies in no
+    /// interface, an IR global variable, a global parameter, a constant that lies in no
     /// generic declaration, and each type, each `specialize` instruction and each
     /// `lookupWitness` instruction. A `lookupWitness` instruction stands for an
     /// associated type through a witness, or for the witness of a conformance
@@ -4292,8 +4334,8 @@ private:
     /// - The key of a field, or of a requirement of an interface
     /// - The function of a callable that is no requirement of an interface
     /// - The witness table of a conformance
-    /// - The global variable of a global variable, the global parameter of a program
-    ///   parameter, or the constant of a compile-time constant
+    /// - The IR global variable of a variable with a storage rate, the global parameter
+    ///   of a program parameter, or the constant of a compile-time constant
     ///
     /// For a struct, an enum, an interface, a callable, a conformance or a compile-time
     /// constant that is generic, or that lies in a generic declaration, the instruction
