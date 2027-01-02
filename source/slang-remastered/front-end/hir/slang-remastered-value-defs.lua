@@ -69,11 +69,17 @@ local definitions = {
     -- mode as its payload. It is a part of the encoding of a `FuncType`, and no value in
     -- its own right, so it has no classifier.
     --
+    -- A `GenericClassifier` is the classifier of a path to a generic declaration that
+    -- states no generic arguments. It holds that path, which is the one value that it
+    -- classifies, and lies one level above it. Its own classifier is the universe of
+    -- its level, which nothing has to store.
+    --
 
     { class = "TypeOfModules", level = 1 },
     { class = "FuncType", level = 1, payload = "flags" },
     { class = "FuncTypeParam", level = 1, classifier = "none", payload = "passingMode" },
     { class = "TupleType", level = 1 },
+    { class = "GenericClassifier", level = "computed", classifier = "derived" },
 
     --
     -- Propositions

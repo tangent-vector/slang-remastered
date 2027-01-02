@@ -71,6 +71,40 @@ const BodyNodeClassInfo& getBodyNodeClassInfo(BodyNodeClass nodeClass);
 ///
 bool isSameOrContainedClass(BodyNodeClass nodeClass, BodyNodeClass outerClass);
 
+/// The accesses that a place allows: a set of the enumerators of `Access`.
+///
+using AccessSet = uint8_t;
+
+/// The scope of the enumerators that name one access to a place.
+///
+struct Access
+{
+    enum Enum : AccessSet
+    {
+        /// The value that the place holds can be read.
+        ///
+        Read = 1 << 0,
+
+        /// The value that the place holds can be replaced as a whole, as an assignment
+        /// and an `out` parameter replace it.
+        ///
+        Write = 1 << 1,
+
+        /// The value that the place holds can be changed where it is, as an `inout`
+        /// parameter and a `ref` parameter change their argument.
+        ///
+        /// Every place that allows `Write` allows `Modify` today. The two differ for a
+        /// property that has a `set` accessor and no `ref` accessor, which the checker
+        /// does not handle yet.
+        ///
+        Modify = 1 << 2,
+
+        /// Every access.
+        ///
+        Everything = Read | Write | Modify,
+    };
+};
+
 /// A body node: a checked expression, a checked statement, a case of a checked
 /// `switch` statement, or a clause of a checked `do`-`catch` statement.
 ///
@@ -104,6 +138,11 @@ struct BodyNode
     /// Does the expression denote a place? It is `false` for a statement.
     ///
     bool isPlace = false;
+
+    /// The accesses that the place allows, for an expression that denotes a place. The
+    /// set is empty for any other node.
+    ///
+    AccessSet accesses = 0;
 
     /// A value whose role depends on the class of the node: the value that a
     /// `ValueExpr` denotes, and the reference to the field of a `Member`. It is null

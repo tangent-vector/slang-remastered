@@ -1607,35 +1607,29 @@ SLANG_UNIT_TEST(expressionsReportMisuse, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x = Missing; }", "30015");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x = Int; }", "31435");
 
-    // A position whose expected type has an error expects a value all the same, so a
-    // type there is reported, and no expression of the body denotes a type: the initial
-    // value of a variable, the value of a `return`, and the value of an assignment.
+    // A type with an error, which a diagnostic has reported, does not say what converts
+    // to it, so a term that is checked against it gets no report of its own, whatever
+    // the term denotes: the initial value of a variable, an argument of a call, the
+    // value of a `return`, and the value of an assignment.
     //
-    SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
-        "func f() { let x: Nope = Int; }",
-        "30015 31435");
-
-    // A function takes no type as an argument, whether or not the type of its parameter
-    // has an error, so the call has no applicable function.
-    //
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() { let x: Nope = Int; }", "30015");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func g(a: Nope) {} func f() { g(Int); }",
-        "30015 39999");
+        "30015");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "func f() -> Nope { return Int; }", "30015");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { var x: Nope; } func f(s: inout S) { s.x = Int; }",
+        "30015");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Nope = Int;", "30015");
+
+    // A function takes no type as an argument, so the call has no applicable function.
+    //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func g(a: Int) {} func f() { g(Int); }",
         "39999");
-    SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
-        "func f() -> Nope { return Int; }",
-        "30015 31435");
-    SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
-        "struct S { var x: Nope; } func f(s: inout S) { s.x = Int; }",
-        "30015 31435");
-    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Global var g: Nope = Int;", "30015 31435");
 
     // A tuple with an element that denotes no value gets a report for each such
     // element, and as the target of an assignment it gets no further report.
@@ -3425,8 +3419,8 @@ SLANG_UNIT_TEST(callsPreferLessGeneralCandidates, NoRenderApi)
 //
 SLANG_UNIT_TEST(callsReportFailedInference, NoRenderApi)
 {
-    // A term that denotes a type or an interface is no value of the program, so no
-    // parameter takes it, and it gives a generic type parameter no type.
+    // A term that denotes a type or an interface is no proper value, so no parameter
+    // takes it, and it gives a generic type parameter no type.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,

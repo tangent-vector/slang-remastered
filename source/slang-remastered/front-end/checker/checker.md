@@ -292,9 +292,10 @@ The checker reads such a term as it reads every other term, in the two steps tha
 
 A _classifier_ classifies what a term denotes:
 
-- The classifier of a value of the program is its type.
+- The classifier of a _proper value_ is its type, which is a proper type.
 - The classifier of a type is a kind: the kind of proper types for a type that a variable can have, and the kind of interfaces for an interface.
 - The classifier of a module is the type of modules.
+- The classifier of a generic declaration that a term names without generic arguments is a classifier of its own, which classifies that declaration alone.
 
 The _expected classifier_ of a term is the classifier that the code around the term requires of what the term denotes.
 Where the code states the type of a variable, the expected classifier of the term is the kind of proper types.
@@ -304,7 +305,14 @@ The result of the check is a _checked term_: an expression of the HIR that recor
 A checked term that denotes a type is a `ValueExpr` that holds the type, as a checked literal is a `ValueExpr` that holds its constant.
 A tuple is the tuple type of its elements where the kind of proper types is expected, and each of its elements is then checked against that kind.
 No tuple is an interface, so the checker reports a tuple as a whole where the kind of interfaces is expected, and checks none of its elements.
-A generic declaration without generic arguments has no classifier yet, so a term that names one is no checked term, and the checker reports it wherever a classifier is expected.
+A term that names a generic declaration without generic arguments is a checked term as well: a `ValueExpr` that holds the path to the declaration.
+No position expects the classifier of a generic declaration, so the checker reports such a term wherever a classifier is expected, and the term serves only as what generic arguments follow, or as the container of a member.
+An _error term_ is a checked term whose classifier is the error value, and stands for a term with a mistake that a diagnostic has reported.
+
+A term whose classifier does not depend on what is expected of it checks against a classifier by the _subsumption rule_, which `coerceCheckedTerm` implements.
+The function finds the _implicit conversion_ from the classifier of the term to the expected classifier, which is a way in which the language lets a value of the one stand where a value of the other is expected, and applies it to the value of the term.
+A term that denotes a place is read first, because a conversion works on a value.
+The identity, from a classifier to itself, is the one implicit conversion that the front end has so far, so such a term checks against its own classifier alone.
 
 Some code has to know whether a term checks against a classifier before it can say what the code around the term means: which candidate of a call takes an argument, which declaration takes a generic argument, whether an index is an `Int` or a `UInt`, and whether a tuple before brackets is a tuple type.
 The checker asks by checking the term in a _universe_ of its own.
@@ -344,15 +352,17 @@ Three positions need the value of a term and call the functions of the two steps
 
 The checker reports a term that does not check against its expected classifier, and says what the term denotes:
 
-| Expected classifier                            | Term                                                  | Report                                                                 |
-| ---------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------- |
-| The kind of proper types                       | Anything but a type                                   | "expected a type", as in "expected a type, got an expression"          |
-| The kind of interfaces                         | Anything but an interface                             | "expected an interface", as in "expected an interface, got struct 'S'" |
-| A type, which classifies values of the program | A type, an interface, a module, a generic declaration | "expected a value", as in "expected a value, got struct 'S'"           |
-| A type, which classifies values of the program | A name of functions that is no callee of a call       | Not supported                                                          |
-| A type, which classifies values of the program | A value of another type                               | The expected type and the type of the value                            |
+| Expected classifier                    | Term                                                  | Report                                                                 |
+| -------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------- |
+| The kind of proper types               | Anything but a type                                   | "expected a type", as in "expected a type, got an expression"          |
+| The kind of interfaces                 | Anything but an interface                             | "expected an interface", as in "expected an interface, got struct 'S'" |
+| A type, which classifies proper values | A type, an interface, a module, a generic declaration | "expected a value", as in "expected a value, got struct 'S'"           |
+| A type, which classifies proper values | A name of functions that is no callee of a call       | Not supported                                                          |
+| A type, which classifies proper values | A value of another type                               | The expected type and the type of the value                            |
 
-A term whose expected classifier has an error, which a diagnostic has reported, is checked as a value of the program, so that the checker still reports a mistake in the term itself.
+A classifier with an error, which a diagnostic has reported, does not say what converts to it or from it.
+A term that is checked against such a classifier, or whose own classifier has an error, gets no report about the two classifiers, and its checked term is an error term.
+The checker still reports a mistake inside the term itself.
 
 A term can name a member of a generic type parameter or a requirement of an interface, which [Members through a witness](#members-through-a-witness) describes.
 
@@ -426,21 +436,19 @@ A declared parameter _accepts_ a generic argument that checks against the classi
 The checker reports the arguments that it does not take, an argument that its declared parameter does not accept, and the generic arguments of a term that names no generic declaration.
 When several rows of the following table apply to one term, the checker gives the report of the first of them:
 
-| Term                                                                                                                                                                                                           | Report                                                                                                      |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Generic arguments after a term that names no generic declaration                                                                                                                                               | That generic arguments need a generic declaration, with what the term names instead                         |
-| Arguments in a number that the declaration does not allow: more arguments than declared parameters, or, for a declaration that is no function, fewer when a parameter without an argument has no default value | The number of the declared parameters and the number of the arguments                                       |
-| Arguments for a declaration with a pack parameter                                                                                                                                                              | Not supported                                                                                               |
-| Arguments for a declaration that states a `where` clause whose proposition is no conformance                                                                                                                   | Not supported                                                                                               |
-| Fewer arguments than declared parameters for a declaration that is no function, when each parameter without an argument has a default value                                                                    | Not supported                                                                                               |
-| An argument that is no proper type, for a type parameter                                                                                                                                                       | That a type is expected, with what the argument is instead                                                  |
-| An argument that is no expression, for a value parameter                                                                                                                                                       | That a value is expected, with what the argument is instead                                                 |
-| An argument that is an expression of another type than its value parameter has                                                                                                                                 | The type of the parameter and the type of the argument                                                      |
-| An argument for a value parameter whose value is known only later than at link time                                                                                                                            | That the value of the term must be known at link time                                                       |
-| An argument for a value parameter that divides by a constant that is zero                                                                                                                                      | That the argument divides by zero                                                                           |
-| An argument for a value parameter that is known at link time and that the checker does not evaluate yet                                                                                                        | Not supported                                                                                               |
-| A type argument for which a constraint that a type parameter states after its name does not hold                                                                                                               | The type argument, its generic parameter, and the interface of the constraint                               |
-| Generic arguments for which the constraint of a `where` clause does not hold                                                                                                                                   | The type that does not conform, the interface of the constraint, and the declaration that states the clause |
+| Term                                                                                                                                                                                                           | Report                                                                        |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Arguments in a number that the declaration does not allow: more arguments than declared parameters, or, for a declaration that is no function, fewer when a parameter without an argument has no default value | The number of the declared parameters and the number of the arguments         |
+| Arguments for a declaration with a pack parameter                                                                                                                                                              | Not supported                                                                 |
+| Arguments for a declaration that states a `where` clause whose proposition is no conformance                                                                                                                   | Not supported                                                                 |
+| Fewer arguments than declared parameters for a declaration that is no function, when each parameter without an argument has a default value                                                                    | Not supported                                                                 |
+| An argument that is no proper type, for a type parameter                                                                                                                                                       | That a type is expected, with what the argument is instead                    |
+| An argument that is no expression, for a value parameter                                                                                                                                                       | That a value is expected, with what the argument is instead                   |
+| An argument that is an expression of another type than its value parameter has                                                                                                                                 | The type of the parameter and the type of the argument                        |
+| An argument for a value parameter whose value is known only later than at link time                                                                                                                            | That the value of the term must be known at link time                         |
+| An argument for a value parameter that divides by a constant that is zero                                                                                                                                      | That the argument divides by zero                                             |
+| An argument for a value parameter that is known at link time and that the checker does not evaluate yet                                                                                                        | Not supported                                                                 |
+| A type argument for which a constraint that a type parameter states after its name does not hold                                                                                                               | The type argument, its generic parameter, and the interface of the constraint |
 
 A pack parameter can have any number of arguments, so a declaration that has one allows every number of arguments that leaves an argument for each of its other parameters without a default value.
 
@@ -906,31 +914,29 @@ What a term means can depend on where it stands: the literal `1` is an `Int` whe
 The checker therefore checks a term in two steps, and the description of the steps uses the following terms:
 
 - The _expected classifier_ of a term is the classifier that the code around the term requires of what the term denotes, as [Type terms](#type-terms) defines it.
-- The _expected type_ of a term is its expected classifier when the code around the term needs a value of the program of one type.
+- The _expected type_ of a term is its expected classifier when the code around the term needs a proper value of one type.
 - The _default type_ of a term is the type that the term has when no type is expected of it.
 - To _prepare_ a term is to work out everything about it that does not depend on its expected classifier.
   The result is a _prepared term_, whose kind says what is left to decide.
 - To _check_ a prepared term against a classifier is to decide what is left with that classifier as the expected one, and to report a term that cannot have the classifier.
   The result is a checked term.
 - To _settle_ a prepared term is to decide what is left where no classifier is expected, so that each part of the term has its default type.
+  The result is a checked term as well.
   `findDefaultType` finds the default type of a term by settling the term in a [universe](#type-terms): a term whose settling reports a diagnostic has no default type, and the checker discards the universe.
 
 A prepared term has one of the following kinds:
 
-| Kind         | What the term is                                                                                                                                                    | What checking or settling it does                                                                                                                                                                                                                          |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Value        | An expression whose classifier is already known, which is therefore a checked term: one that computes a value, or one that denotes a type, an interface or a module | Nothing, when its classifier is the expected one, and a report otherwise                                                                                                                                                                                   |
-| Place        | An expression that denotes a place, with the accesses that the place allows                                                                                         | Wraps it in a `Read` where a value is needed, and nothing otherwise                                                                                                                                                                                        |
-| Generic      | A generic declaration without generic arguments, which has no classifier yet                                                                                        | Reports it, wherever a classifier is expected                                                                                                                                                                                                              |
-| Overload set | The functions that a name finds, among which only a call can choose                                                                                                 | Reports it: with what the name denotes where a type or an interface is expected, and as not supported where a value is expected, because the checker does not handle a function as a value                                                                 |
-| Literal      | A numeric literal whose suffix does not state its type                                                                                                              | Gives it its expected type when it can have that type, or its default type                                                                                                                                                                                 |
-| Tuple        | A tuple of prepared terms                                                                                                                                           | Makes the tuple of the values of its elements: each element is checked against the corresponding element type of an expected tuple type with as many elements, and settled otherwise. Where a type is expected, the term is the tuple type of its elements |
-| Pending call | A call whose arguments leave several [candidates](#calls) to choose among                                                                                           | Chooses the callee, as [the section on calls](#calls) describes                                                                                                                                                                                            |
-| Error        | A term with a mistake that a diagnostic has reported                                                                                                                | Nothing                                                                                                                                                                                                                                                    |
+| Kind         | What the term is                                                                                                                                                                                                                                                                    | What checking or settling it does                                                                                                                                                                                                                          |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Checked      | A term whose classifier does not depend on what is expected of it, which preparing has therefore settled as a checked term: a proper value, a place with the accesses that it allows, a term that denotes a type, an interface, a module or a generic declaration, or an error term | Settling gives the checked term itself. Checking coerces it to the expected classifier: the checker finds the implicit conversion from its classifier to the expected one, reads a place, and applies the conversion, or reports that there is none        |
+| Overload set | The functions that a name finds, among which only a call can choose                                                                                                                                                                                                                 | Reports it: with what the name denotes where a type or an interface is expected, and as not supported where a value is expected, because the checker does not handle a function as a value                                                                 |
+| Literal      | A numeric literal whose suffix does not state its type                                                                                                                                                                                                                              | Gives it its expected type when it can have that type, or its default type                                                                                                                                                                                 |
+| Tuple        | A tuple of prepared terms                                                                                                                                                                                                                                                           | Makes the tuple of the values of its elements: each element is checked against the corresponding element type of an expected tuple type with as many elements, and settled otherwise. Where a type is expected, the term is the tuple type of its elements |
+| Pending call | A call whose arguments leave several [candidates](#calls) to choose among                                                                                                                                                                                                           | Chooses the callee, as [the section on calls](#calls) describes                                                                                                                                                                                            |
 
 An integer literal without a suffix can have the type `Int`, the type `UInt` or the type `Float`, and `Int` is its default type.
 The checker tests the value of such a literal against the range of `Int` before it knows the expected type, so it reports a literal that does not fit `Int` as not supported even where a `Float` is expected, or a `UInt` that could hold it.
-An integer literal with the suffix `u` or `U` states its type: it is a constant of the type `UInt`, and a prepared term of the kind Value, whatever type is expected of it.
+An integer literal with the suffix `u` or `U` states its type: it is a constant of the type `UInt`, and a prepared term of the kind Checked, whatever type is expected of it.
 A floating-point literal has the type `Float`, with the suffix `f` or `F` and without a suffix.
 The other suffixes of the language for an integer literal, `l`, `ll`, `ul` and `ull`, state a type of 64 bits, which the core module does not declare yet.
 The checker reports a literal with one of them, and a literal with any other suffix, as not supported.
@@ -1047,7 +1053,7 @@ The checker does not report seven mistakes in declarations yet:
 ### Conditionals
 
 The condition of a conditional is a `Bool`, and its two values have one type, which is the type of the conditional.
-A term has a _fixed type_ when no expected type can change its type: a prepared term of the kind Value or Place has one, and a literal, an overload set, a tuple and a pending call have none.
+A term has a _fixed type_ when no expected type can change its type: a prepared term of the kind Checked has one, and a literal, an overload set, a tuple and a pending call have none.
 The first value decides the type of the conditional, and the second value is checked against that type, unless only the second value has a fixed type: the second value then decides, and the first is checked against its type.
 A value without a fixed type that decides, as the first of two literals does, decides with its default type.
 The type that is expected of a conditional does not help to decide yet, so `let x: Float = c ? 1 : 2` is reported as a mismatch of types.
@@ -1084,7 +1090,7 @@ An argument can be passed to a parameter in the following cases:
 - A parameter of the mode `out` takes an argument that is a place of the type of the parameter and allows writing.
 - A parameter of the mode `inout` or `ref` takes an argument that is a place of the type of the parameter and allows modifying.
 - An argument with an error rules no candidate out.
-  A parameter whose type has an error takes every argument that its mode allows: a value of the program for the mode `in` or `borrow`, and a place that allows what the mode needs for the mode `out`, `inout` or `ref`.
+  A parameter whose type has an error takes every argument that its mode allows: any argument for the mode `in` or `borrow`, and a place that allows what the mode needs for the mode `out`, `inout` or `ref`.
 
 The number of applicable candidates decides what the call is:
 
@@ -1124,7 +1130,7 @@ How the `Call` passes the instance depends on the callee, as the passing of an a
 | Any other function called on an instance | The value of the instance: a `Read` of the place when the instance is a place                  |
 
 The checker reports a call of a function that states `[mutating]` whose instance is no place that allows modifying: a value that is in no place, as the result of a call is, a `let` variable, a parameter of the mode `in`, or `this` in a function that does not state the attribute.
-The callee term gives the instance before the call has chosen its callee, so a term of the kind `OverloadSet` or `PendingCall` holds the instance as an `InstanceOfCall`: the expression of the place or of the value, with the accesses that a place allows.
+The callee term gives the instance before the call has chosen its callee, so a term of the kind `OverloadSet` or `PendingCall` holds the instance as an `InstanceOfCall`: the checked term of the place or of the value.
 
 A call of a function that throws is the operand of a `try` term, and its expression is a `Try` that holds the `Call`.
 [Error handling](#error-handling) says what the checker requires of such a call.
@@ -1304,7 +1310,7 @@ The checker does not check that a function returns on every path, or that a vari
 
 A callable whose declaration states `throws` and a type is a _function that throws_: a call of it can end with a _thrown error_ of that type in place of a result, as [the description of body nodes](../hir/hir.md#thrown-errors) says.
 That type is the _error type_ of the callable.
-A thrown error is a value of the program, and has nothing to do with a term or a type _with an error_, which is one that a diagnostic has reported.
+A thrown error is a value that the program computes when it runs, and has nothing to do with a term or a type _with an error_, which is one that a diagnostic has reported.
 
 Two terms give rise to a thrown error:
 

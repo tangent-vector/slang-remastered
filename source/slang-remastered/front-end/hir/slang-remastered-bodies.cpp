@@ -436,11 +436,11 @@ private:
             if (!node->classifier)
                 return fail(node, "is an expression without a type");
 
-            // An expression of a body computes a value of the program, or denotes a
-            // place that holds one, so its type is a proper type, or the error value.
-            // The checker also makes an expression for a term that denotes a type, an
-            // interface or a module, whose classifier is no proper type, and it keeps
-            // no such expression in a body.
+            // An expression of a body computes a value when the program runs, or
+            // denotes a place that holds one, so its type is a proper type, or the
+            // error value. The checker also makes an expression for a term that denotes
+            // a type, an interface or a module, whose classifier is no proper type, and
+            // it keeps no such expression in a body.
             //
             if (!ProperType::contains(node->classifier))
                 return fail(node, "is an expression whose type is no proper type");

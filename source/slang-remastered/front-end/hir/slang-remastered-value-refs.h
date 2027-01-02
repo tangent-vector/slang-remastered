@@ -209,7 +209,8 @@ struct Interface
 };
 
 /// The *kinds*: the values of the level 2, which classify types, interfaces and
-/// propositions, and the error value.
+/// propositions, and the error value. The classifier of a generic declaration that
+/// declares a type or an interface is a kind as well.
 ///
 struct Kind
 {

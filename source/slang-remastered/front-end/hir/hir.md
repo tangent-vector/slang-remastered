@@ -198,6 +198,7 @@ The schema `slang-remastered-value-defs.lua` lists the value classes:
 | `FuncType`                                           | The result type; the _error type_, which is the type of the thrown errors, when the payload says that there is one; a `FuncTypeParam` for each parameter             | A flag: whether the function throws | 1                       | The type of a function                                                                    |
 | `FuncTypeParam`                                      | The type of a parameter                                                                                                                                              | The passing mode                    | 1                       | One parameter of a `FuncType`                                                             |
 | `TupleType`                                          | The element types                                                                                                                                                    | None                                | 1                       | The type of a tuple; without elements, the result type of a function that returns nothing |
+| `GenericClassifier`                                  | The path to a generic declaration                                                                                                                                    | None                                | One above the path's    | The classifier of a path to a generic declaration that states no generic arguments        |
 | `ConformanceProposition`                             | The path to an interface; the type that conforms to it                                                                                                               | None                                | 1                       | The proposition that a type conforms to an interface                                      |
 | `DirectDeclRef`                                      | None                                                                                                                                                                 | A binding                           | By the declaration      | A reference to a declaration by itself                                                    |
 | `StaticMemberRef`                                    | The path to a container                                                                                                                                              | The binding of a member             | By the declaration      | A reference to a member of a module, a type or an extension                               |
@@ -210,7 +211,7 @@ The schema `slang-remastered-value-defs.lua` lists the value classes:
 Where the classifier of a value comes from depends on its value class:
 
 - Most classes _store_ their classifier, as the first operand of the value.
-- The classifier of a universe is the next universe, and the classifier of a path follows from facts about the declaration that it reaches, such as its type.
+- The classifier of a universe is the next universe, the classifier of a `GenericClassifier` is the universe of its level, and the classifier of a path follows from facts about the declaration that it reaches, such as its type.
   Neither is stored, because both can be _derived_ from the value, and a path would otherwise hold a value that can hold the path in turn.
 - A `FuncTypeParam` and the error value have no classifier.
   A `FuncTypeParam` is a part of the encoding of a function type and no value in its own right.
@@ -241,6 +242,7 @@ A path has four forms:
   An extension has no name, so the reference to one without generic parameters is written as `<Extension>`, and a requirement `m` that is reached through such a witness as `<Extension>.m`.
 
 A path to a generic declaration without a `SpecializedValue` refers to the generic declaration itself, which is no type and no function.
+Its classifier is the `GenericClassifier` of the path, which classifies that path alone.
 `getContentOfPath` gives the content that a path reaches: the content that the generic content wraps for a `SpecializedValue`, and the content of the declaration for any other path, which is the generic content when the declaration is generic.
 A member of a generic declaration is named through a `SpecializedValue`, as the field `Box<Int>.v` is, and `getStaticMemberRef` accepts no other base for such a member.
 A path therefore holds the generic arguments of each generic declaration that it goes through.
@@ -352,6 +354,7 @@ The description of body nodes uses the following terms:
   Its classifier is the _type_ of the expression: the type of that value, or of the value that the place holds, which is a proper type or the error value.
 - A _place_ is somewhere that holds a value, such as a variable or a field of a variable.
   An expression that denotes a place does not denote the value that the place holds: a `Read` node gets that value, and a `Write` node replaces it.
+  Such an expression holds the _accesses_ that the place allows: whether the value that the place holds can be read, replaced as a whole, and changed where it is.
 - A _statement_ is a body node that the program runs for its effect.
 - The _node class_ of a body node says what the node is, and which parts it has.
   Node classes are concrete or abstract, as content classes are, and the abstract classes are `Expr`, `Stmt`, and `Loop`, which `Stmt` contains.
@@ -465,7 +468,7 @@ The variable of a `CatchClause` is a local variable too, and a lookup from the s
 ### Thrown Errors
 
 A _thrown error_ is a value with which a piece of code ends in place of running to its end.
-It is a value of the program, and has nothing to do with the error value, an `ErrorExpr`, an `ErrorStmt` or a type _with an error_, which stand for a mistake that the checker has reported.
+It is a value that the program computes when it runs, and has nothing to do with the error value, an `ErrorExpr`, an `ErrorStmt` or a type _with an error_, which stand for a mistake that the checker has reported.
 The nodes of two classes give rise to a thrown error:
 
 - A `Throw` gives rise to the value of its expression.

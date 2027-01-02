@@ -312,6 +312,12 @@ ConstArrayView<const Value*> getElementsOfTupleType(const Value* tupleType)
     return getOperandsAfterClassifier(tupleType);
 }
 
+const Value* getGenericOfGenericClassifier(const Value* genericClassifier)
+{
+    SLANG_ASSERT(genericClassifier->valueClass == ValueClass::GenericClassifier);
+    return genericClassifier->operands[0];
+}
+
 const Value* getInterfaceOfConformanceProposition(const Value* proposition)
 {
     SLANG_ASSERT(proposition->valueClass == ValueClass::ConformanceProposition);
@@ -645,6 +651,12 @@ static ValueLevel getLevelOfValue(
     case ValueClass::SuccessorUniverse:
         return ValueLevel(operands[0]->level + 1);
 
+    // A classifier lies one level above what it classifies, which is the path to a
+    // generic declaration for a `GenericClassifier`.
+    //
+    case ValueClass::GenericClassifier:
+        return ValueLevel(operands[0]->level + 1);
+
     // A path is a type when the declaration that it reaches declares a type, and an
     // ordinary value otherwise. The leaf content decides, so a path to a generic
     // struct has the level of a type as well. The level alone therefore does not
@@ -791,6 +803,15 @@ const Value* ValueTable::getTupleType(ConstArrayView<const Value*> elementTypes)
     return getUniqueValue(
         ValueClass::TupleType,
         makeConstArrayView(operands.getBuffer(), operands.getCount()),
+        ValuePayload());
+}
+
+const Value* ValueTable::getGenericClassifier(const Value* generic)
+{
+    SLANG_ASSERT(GenericDeclContent::contains(generic));
+    return getUniqueValue(
+        ValueClass::GenericClassifier,
+        makeConstArrayView(&generic, 1),
         ValuePayload());
 }
 
@@ -1079,6 +1100,18 @@ const Value* ValueTable::substituteInOperands(
                 elementTypes.add(substituteInOperands(elementType, argumentsOfParams));
             return getTupleType(
                 makeConstArrayView(elementTypes.getBuffer(), elementTypes.getCount()));
+        }
+
+    // The classifier of a generic declaration follows the path to the declaration. A
+    // path with an error reaches no declaration, so its classifier is the error value.
+    //
+    case ValueClass::GenericClassifier:
+        {
+            const Value* generic =
+                substituteInOperands(getGenericOfGenericClassifier(value), argumentsOfParams);
+            if (isErrorValue(generic))
+                return generic;
+            return getGenericClassifier(generic);
         }
 
     // A proposition about a type with an error, or about an interface at generic
@@ -1463,6 +1496,15 @@ void appendValue(StringBuilder& builder, const Value* value)
             builder << ")";
             return;
         }
+
+    // The classifier of a generic declaration has no form in the source text either, so
+    // it is written as the name of its class around the path that it classifies.
+    //
+    case ValueClass::GenericClassifier:
+        builder << "GenericClassifier(";
+        appendValue(builder, getGenericOfGenericClassifier(value));
+        builder << ")";
+        return;
 
     // A proposition is written as a bases clause states it: the type, and then the
     // interface.

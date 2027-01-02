@@ -449,17 +449,16 @@ OutcomeOfInference Checker::inferGenericArguments(
         const PartOfArgument& part = parts[i];
         switch (part.term->kind)
         {
-        case PreparedTerm::Kind::Value:
-        case PreparedTerm::Kind::Place:
-            // A term that denotes no value of the program has no proper type as its
-            // classifier, so no parameter takes the term, and the classifier gives no
-            // declared parameter a type.
+        case PreparedTerm::Kind::Checked:
+            // A term that is no proper value has no proper type as its classifier, so
+            // no parameter takes the term, and the classifier gives no declared
+            // parameter a type.
             //
-            if (!doesTermDenoteValueOfProgram(*part.term))
+            if (!isProperValue(part.term->expr))
                 return OutcomeOfInference::NotApplicable;
             if (!matchPartOfTypeWithPartOfDeclaredType(
                     inference,
-                    part.term->classifier,
+                    part.term->expr->classifier,
                     part.declaredType))
             {
                 return OutcomeOfInference::NotApplicable;
@@ -485,8 +484,7 @@ OutcomeOfInference Checker::inferGenericArguments(
                 break;
             }
 
-        // An overload set and a generic declaration are no values of the program, so no
-        // parameter takes one.
+        // A name of functions is no proper value, so no parameter takes one.
         //
         default:
             return OutcomeOfInference::NotApplicable;

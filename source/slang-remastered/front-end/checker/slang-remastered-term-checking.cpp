@@ -16,7 +16,10 @@
 //   Every position that expects one classifier of a term goes through one of the two:
 //   the type of a variable, a base of a struct, of an extension or of an interface, a
 //   generic argument, an argument of a call, the condition of a statement. The result
-//   is a checked term whose classifier is the expected one, or an `ErrorExpr`.
+//   is a checked term whose classifier is the expected one, or an error term.
+// - `settleTerm` gives the checked term of a prepared term of which no classifier is
+//   expected, and `coerceCheckedTerm` is the subsumption rule, by which a checked term
+//   stands where a classifier is expected.
 // - `checkTermOfAnyClassifier` checks a term in the one position that expects no one
 //   classifier: a base of an enum, which names an interface or a tag type.
 // - `evaluateExpr` is the one function that evaluates a checked term, for a position
@@ -81,9 +84,9 @@
 // The type `T[N]`, of the arrays of `N` elements of the type `T`, is the struct `Array`
 // of the core module at the generic arguments `T` and `N`.
 // `getArrayTypeOfSubscriptTerm` builds that reference from a subscript term whose base
-// denotes no value of the program. The element type and the element count are generic
-// arguments of that struct, and the rule for the generic arguments of every generic
-// declaration checks them, so that rule reports a base that is no type.
+// is no proper value. The element type and the element count are generic arguments of
+// that struct, and the rule for the generic arguments of every generic declaration
+// checks them, so that rule reports a base that is no type.
 //
 // A generic type parameter has the requirements of the interface of each of its
 // constraints as its members: the constraint that it states after its name, and each
@@ -475,6 +478,18 @@ void appendDescriptionOfValue(StringBuilder& builder, const Value* value)
 
 // ## Checking a Term Against a Classifier
 //
+// The checker reads a prepared term in one of two ways. Where a classifier is expected
+// of the term, `checkPreparedTerm` checks the term against it. Where none is expected,
+// `settleTerm` settles the term by its defaults. Either gives a checked term, and
+// either dispatches on the kind of the prepared term, with a rule for each kind.
+//
+// A term that preparing has settled has its classifier already, and the rule for it is
+// the subsumption rule: `coerceCheckedTerm` finds the implicit conversion from that
+// classifier to the expected one, and applies it. A term of any other kind waits for a
+// classifier, and its rule says what an expected classifier decides about it. Where the
+// expected classifier decides nothing, the rule settles the term and coerces the
+// result.
+//
 
 BodyNode* Checker::checkTerm(
     const CheckContext& context,
@@ -486,86 +501,53 @@ BodyNode* Checker::checkTerm(
 
 BodyNode* Checker::checkTermOfAnyClassifier(const CheckContext& context, const CSTTerm* term)
 {
-    // Only a call chooses among the functions that a name finds, so a name of functions
-    // that is no callee is no checked term. The position expects no one classifier, so
-    // no report can name the one that the term lacks, and we report the term as one
-    // that is no type.
-    //
     const PreparedTerm prepared = prepareTerm(context, term);
-    if (prepared.kind == PreparedTerm::Kind::OverloadSet)
+    switch (prepared.kind)
     {
-        reportTermThatDoesNotCheckAgainst(context, prepared, m_values.getKindOfProperTypes());
-        return createErrorExpr(term);
-    }
-
-    // The position expects a type or an interface, and no value of the program, so a
-    // tuple there is the tuple type of its elements.
+    // The position expects a type or an interface, and no proper value, so a tuple
+    // there is the tuple type of its elements. Only a call chooses among the functions
+    // that a name finds, so a name of functions there is no checked term: the position
+    // expects no one classifier, so no report can name the one that the term lacks, and
+    // we report the term as one that is no type. The check against the kind of proper
+    // types does both.
     //
-    if (prepared.kind == PreparedTerm::Kind::Tuple)
-        return getCheckedTermOfSettledTerm(settleTupleAsTupleType(context, prepared));
-
-    // A generic declaration without generic arguments has no classifier, so it is no
-    // checked term either, and we report it as we report a name of functions.
-    //
-    const PreparedTerm settled = settleTerm(context, prepared);
-    if (settled.kind == PreparedTerm::Kind::Generic)
-    {
-        reportTermThatDoesNotCheckAgainst(context, settled, m_values.getKindOfProperTypes());
-        return createErrorExpr(term);
-    }
-    return getCheckedTermOfSettledTerm(settled);
-}
-
-bool doesTermDenoteValueOfProgram(const PreparedTerm& settled)
-{
-    switch (settled.kind)
-    {
-    // A place holds a value of the program.
-    //
-    case PreparedTerm::Kind::Place:
-        return true;
-
-    // A generic declaration is no value that the program computes.
-    //
-    case PreparedTerm::Kind::Generic:
-        return false;
-
-    // A proper type classifies values of the program. A kind classifies a type or an
-    // interface, and the type of modules classifies a module.
-    //
-    case PreparedTerm::Kind::Value:
-        return ProperType::contains(settled.classifier);
+    case PreparedTerm::Kind::Tuple:
+    case PreparedTerm::Kind::OverloadSet:
+        return checkPreparedTerm(context, prepared, m_values.getKindOfProperTypes());
 
     default:
         break;
     }
-    SLANG_UNREACHABLE("a term with an error, or one that is not settled");
+
+    // Any other term is what it is where nothing is expected of it, and a place that is
+    // used as a value is read.
+    //
+    return readIfPlace(settleTerm(context, prepared));
 }
 
-PreparedTerm Checker::settleTerm(const CheckContext& context, const PreparedTerm& prepared)
+BodyNode* Checker::settleTerm(const CheckContext& context, const PreparedTerm& prepared)
 {
     switch (prepared.kind)
     {
-    // A term of one of these kinds waits for no classifier.
+    // Preparing the term has settled it.
     //
-    case PreparedTerm::Kind::Error:
-    case PreparedTerm::Kind::Generic:
-    case PreparedTerm::Kind::Value:
-    case PreparedTerm::Kind::Place:
-        return prepared;
+    case PreparedTerm::Kind::Checked:
+        return prepared.expr;
 
     // A literal is the constant of its default type.
     //
     case PreparedTerm::Kind::Literal:
-        return makeValueTerm(prepared.syntax, createExprOfLiteral(prepared, prepared.classifier));
+        return createExprOfLiteral(prepared, prepared.defaultType);
 
-    case PreparedTerm::Kind::PendingCall:
-        return settlePendingCall(context, prepared, nullptr);
-
-    // A tuple of which nothing is expected is a value whose elements are values.
+    // A tuple of which nothing is expected is a value whose elements are proper values.
     //
     case PreparedTerm::Kind::Tuple:
-        return makeValueTerm(prepared.syntax, settleTupleAsValue(context, prepared));
+        return settleTupleAsValue(context, prepared);
+
+    // The default types of its arguments choose the callee of a pending call.
+    //
+    case PreparedTerm::Kind::PendingCall:
+        return settlePendingCall(context, prepared);
 
     // Only a call chooses among the functions of a name, and a function as a value
     // needs a node class that the HIR does not have yet.
@@ -575,9 +557,162 @@ PreparedTerm Checker::settleTerm(const CheckContext& context, const PreparedTerm
             context,
             "a function that is used as a value",
             getRangeOfNode(*context.tree, prepared.syntax));
-        return makeErrorTerm(prepared.syntax);
+        return createErrorExpr(prepared.syntax);
     }
     SLANG_UNREACHABLE("a prepared term has no kind");
+}
+
+BodyNode* Checker::readIfPlace(BodyNode* checkedTerm)
+{
+    // A term that denotes no place gives its value itself.
+    //
+    if (!checkedTerm->isPlace)
+        return checkedTerm;
+
+    // A place that is used as a value is read, and every place that the checker makes
+    // allows reading.
+    //
+    SLANG_ASSERT((checkedTerm->accesses & Access::Read) != 0);
+    return createReadOfPlace(checkedTerm->syntaxNode, checkedTerm);
+}
+
+BodyNode* Checker::settleTermAsProperValue(
+    const CheckContext& context,
+    const PreparedTerm& prepared)
+{
+    // A proper value is a term whose classifier is a proper type. A term with any other
+    // classifier denotes a type, an interface, a module or a generic declaration, and
+    // the report says which. An error term, which a diagnostic has reported, passes as
+    // a proper value, because the error value stands in for a proper type.
+    //
+    BodyNode* settled = settleTerm(context, prepared);
+    if (!isProperValue(settled))
+    {
+        StringBuilder whatWeGot;
+        appendDescriptionOfCheckedTerm(context, whatWeGot, settled);
+        diagnose(
+            context,
+            Diagnostics::ExpectedAValue{
+                .whatWeGot = whatWeGot.produceString(),
+                .location = getRangeOfNode(*context.tree, prepared.syntax)});
+        return createErrorExpr(prepared.syntax);
+    }
+    return readIfPlace(settled);
+}
+
+BodyNode* Checker::checkTermAsBool(const CheckContext& context, const PreparedTerm& prepared)
+{
+    return checkPreparedTerm(context, prepared, getCoreType(CoreType::Bool));
+}
+
+// ### The Subsumption Rule
+//
+
+ImplicitConversion findImplicitConversion(const Value* classifier, const Value* expectedClassifier)
+{
+    ImplicitConversion conversion;
+
+    // A value of a classifier stands where that classifier is expected, as it is.
+    //
+    if (classifier == expectedClassifier)
+    {
+        conversion.kind = ImplicitConversion::Kind::Identity;
+        return conversion;
+    }
+
+    // A classifier with an error is the result of a mistake that a diagnostic has
+    // reported. That it differs from the other classifier says nothing more, so we
+    // cannot tell whether the code means a conversion.
+    //
+    if (doesValueHaveError(classifier))
+    {
+        conversion.kind = ImplicitConversion::Kind::BlockedByError;
+        return conversion;
+    }
+    if (doesValueHaveError(expectedClassifier))
+    {
+        conversion.kind = ImplicitConversion::Kind::BlockedByError;
+        return conversion;
+    }
+
+    // The front end converts a value of one classifier to no other classifier yet.
+    //
+    conversion.kind = ImplicitConversion::Kind::None;
+    return conversion;
+}
+
+BodyNode* Checker::applyImplicitConversion(const ImplicitConversion& conversion, BodyNode* value)
+{
+    SLANG_ASSERT(!value->isPlace);
+    switch (conversion.kind)
+    {
+    // The converted value is the value itself.
+    //
+    case ImplicitConversion::Kind::Identity:
+        return value;
+
+    case ImplicitConversion::Kind::None:
+    case ImplicitConversion::Kind::BlockedByError:
+        break;
+    }
+    SLANG_UNREACHABLE("a conversion that does not exist, or that has no kind");
+}
+
+BodyNode* Checker::coerceCheckedTerm(
+    const CheckContext& context,
+    BodyNode* checkedTerm,
+    const Value* expectedClassifier)
+{
+    const ImplicitConversion conversion =
+        findImplicitConversion(checkedTerm->classifier, expectedClassifier);
+    switch (conversion.kind)
+    {
+    // No value of the classifier of the term stands where the expected classifier is
+    // expected, which is the mistake that we report.
+    //
+    case ImplicitConversion::Kind::None:
+        reportTermWithoutImplicitConversion(context, checkedTerm, expectedClassifier);
+        return createErrorExpr(checkedTerm->syntaxNode);
+
+    // A diagnostic has reported the error that keeps us from telling whether the term
+    // converts. An error term is such a term.
+    //
+    case ImplicitConversion::Kind::BlockedByError:
+        return createErrorExpr(checkedTerm->syntaxNode);
+
+    default:
+        break;
+    }
+
+    // A conversion works on a value, and a place that is used as a value is read.
+    //
+    return applyImplicitConversion(conversion, readIfPlace(checkedTerm));
+}
+
+// ### The Rules of the Kinds That Wait for a Classifier
+//
+
+/// Check `literal`, a term of the kind `Literal`, against `expectedClassifier`.
+///
+/// Returns the checked term of the literal, as `checkPreparedTerm` does.
+///
+BodyNode* Checker::checkLiteral(
+    const CheckContext& context,
+    const PreparedTerm& literal,
+    const Value* expectedClassifier)
+{
+    SLANG_ASSERT(literal.kind == PreparedTerm::Kind::Literal);
+
+    // A literal is the constant of the expected type when it can have that type.
+    //
+    if (canLiteralHaveType(literal, expectedClassifier))
+        return createExprOfLiteral(literal, expectedClassifier);
+
+    // Any other classifier decides nothing about the literal, which is then the
+    // constant of its default type, and the subsumption rule says whether that constant
+    // stands where the classifier is expected.
+    //
+    return coerceCheckedTerm(context, settleTerm(context, literal), expectedClassifier);
 }
 
 ValueRef<TupleType> findTupleTypeThatGivesTupleItsElementTypes(
@@ -599,7 +734,15 @@ ValueRef<TupleType> findTupleTypeThatGivesTupleItsElementTypes(
     return tupleType;
 }
 
-PreparedTerm Checker::settleTupleAsTupleType(const CheckContext& context, const PreparedTerm& tuple)
+/// Check `tuple`, a term of the kind `Tuple`, as the tuple type of its elements: a
+/// proper type is expected of each element, and the term denotes the tuple type of
+/// those types.
+///
+/// Returns the checked term, whose classifier is the kind of proper types. Returns an
+/// error term when an element denotes no proper type, which the check of that element
+/// has reported.
+///
+BodyNode* Checker::checkTupleAsTupleType(const CheckContext& context, const PreparedTerm& tuple)
 {
     // We check each element before we look at the result of any, so that each element
     // that is no type gets a report of its own.
@@ -619,134 +762,105 @@ PreparedTerm Checker::settleTupleAsTupleType(const CheckContext& context, const 
     // A tuple with an element that is no type denotes no type.
     //
     if (anyElementHasError)
-        return makeErrorTerm(tuple.syntax);
-    return makeTermThatDenotesValue(
+        return createErrorExpr(tuple.syntax);
+    return createValueExpr(
         context,
         tuple.syntax,
         m_values.getTupleType(
             makeConstArrayView(elementTypes.getBuffer(), elementTypes.getCount())));
 }
 
-PreparedTerm Checker::settleTermToward(
+/// Check `tuple`, a term of the kind `Tuple`, against `expectedClassifier`.
+///
+/// Returns the checked term of the tuple, as `checkPreparedTerm` does.
+///
+BodyNode* Checker::checkTuple(
     const CheckContext& context,
-    const PreparedTerm& prepared,
+    const PreparedTerm& tuple,
     const Value* expectedClassifier)
 {
-    switch (prepared.kind)
+    SLANG_ASSERT(tuple.kind == PreparedTerm::Kind::Tuple);
+
+    // Where a tuple type with as many elements as the tuple is expected, each element
+    // of the tuple is checked against the corresponding element type of the expected
+    // tuple type.
+    //
+    if (const ValueRef<TupleType> tupleType =
+            findTupleTypeThatGivesTupleItsElementTypes(expectedClassifier, tuple))
     {
-    // A literal is the constant of the expected type when it can have that type.
-    //
-    case PreparedTerm::Kind::Literal:
-        if (!canLiteralHaveType(prepared, expectedClassifier))
-            break;
-        return makeValueTerm(prepared.syntax, createExprOfLiteral(prepared, expectedClassifier));
-
-    // The expected type chooses among the candidates of a pending call.
-    //
-    case PreparedTerm::Kind::PendingCall:
-        return settlePendingCall(context, prepared, expectedClassifier);
-
-    case PreparedTerm::Kind::Tuple:
-        // Where a tuple type with as many elements as the tuple is expected, each
-        // element of the tuple is checked against the corresponding element type of the
-        // expected tuple type.
-        //
-        if (const ValueRef<TupleType> tupleType =
-                findTupleTypeThatGivesTupleItsElementTypes(expectedClassifier, prepared))
-        {
-            return makeValueTerm(
-                prepared.syntax,
-                checkTupleAgainstTupleType(context, prepared, tupleType));
-        }
-
-        // No tuple is an interface, whatever its elements are. We report the tuple as a
-        // whole where the kind of interfaces is expected, and settle none of its
-        // elements: as the elements of a tuple type, each element that is an interface
-        // would get a report of its own for this one mistake.
-        //
-        if (expectedClassifier == m_values.getKindOfInterfaces())
-        {
-            reportTermThatDoesNotCheckAgainst(context, prepared, expectedClassifier);
-            return makeErrorTerm(prepared.syntax);
-        }
-
-        // The kind of proper types is expected where a type stands, and no value of the
-        // program does, so the tuple is the tuple type of its elements there.
-        //
-        if (expectedClassifier == m_values.getKindOfProperTypes())
-            return settleTupleAsTupleType(context, prepared);
-
-        // Any other classifier is a type that the tuple cannot have, and the tuple that
-        // we settle by its defaults shows its own type in the report.
-        //
-        break;
-
-    default:
-        break;
+        return checkTupleAgainstTupleType(context, tuple, tupleType);
     }
-    return settleTerm(context, prepared);
-}
 
-BodyNode* Checker::getCheckedTermOfSettledTerm(const PreparedTerm& settled)
-{
-    switch (settled.kind)
-    {
-    // A diagnostic has reported a term with an error.
+    // The kind of proper types is expected where a type stands, and no proper value
+    // does, so the tuple is the tuple type of its elements there.
     //
-    case PreparedTerm::Kind::Error:
-        return createErrorExpr(settled.syntax);
+    if (expectedClassifier == m_values.getKindOfProperTypes())
+        return checkTupleAsTupleType(context, tuple);
 
-    case PreparedTerm::Kind::Value:
-        return settled.expr;
-
-    // A place that is used as a value is read, and every place that the checker makes
-    // allows reading.
+    // No tuple is an interface, whatever its elements are. We report the tuple as a
+    // whole where the kind of interfaces is expected, and check none of its elements:
+    // as the elements of a tuple type, each element that is an interface would get a
+    // report of its own for this one mistake.
     //
-    case PreparedTerm::Kind::Place:
-        SLANG_ASSERT((settled.accesses & Access::Read) != 0);
-        return createReadOfPlace(settled.syntax, settled.expr);
-
-    default:
-        break;
-    }
-    SLANG_UNREACHABLE(
-        "a generic declaration without generic arguments, or a term that is not settled");
-}
-
-BodyNode* Checker::settleTermAsValue(const CheckContext& context, const PreparedTerm& prepared)
-{
-    const PreparedTerm settled = settleTerm(context, prepared);
-
-    // A diagnostic has reported a term with an error.
-    //
-    if (settled.kind == PreparedTerm::Kind::Error)
-        return createErrorExpr(prepared.syntax);
-
-    // A type, an interface, a module or a generic declaration is no value of the
-    // program.
-    //
-    if (!doesTermDenoteValueOfProgram(settled))
+    if (expectedClassifier == m_values.getKindOfInterfaces())
     {
         StringBuilder whatWeGot;
-        appendDescriptionOfTerm(context, whatWeGot, settled);
-        diagnose(
+        appendDescriptionOfTerm(context, whatWeGot, tuple);
+        reportTermWhereKindIsExpected(
             context,
-            Diagnostics::ExpectedAValue{
-                .whatWeGot = whatWeGot.produceString(),
-                .location = getRangeOfNode(*context.tree, prepared.syntax)});
-        return createErrorExpr(prepared.syntax);
+            whatWeGot.produceString(),
+            expectedClassifier,
+            getRangeOfNode(*context.tree, tuple.syntax));
+        return createErrorExpr(tuple.syntax);
     }
-    return getCheckedTermOfSettledTerm(settled);
+
+    // Any other classifier decides nothing about the elements of the tuple, which is
+    // then a tuple of proper values, and the subsumption rule says whether that tuple
+    // stands where the classifier is expected.
+    //
+    return coerceCheckedTerm(context, settleTerm(context, tuple), expectedClassifier);
 }
 
-BodyNode* Checker::checkTermAsBool(const CheckContext& context, const PreparedTerm& prepared)
+/// Check `overloadSet`, a term of the kind `OverloadSet`, against `expectedClassifier`.
+///
+/// Only a call chooses among the functions that a name finds, so a name of functions
+/// that is no callee checks against no classifier. The function reports the term,
+/// unless a diagnostic has reported the expected classifier, and returns an error term.
+///
+BodyNode* Checker::checkOverloadSet(
+    const CheckContext& context,
+    const PreparedTerm& overloadSet,
+    const Value* expectedClassifier)
 {
-    return checkPreparedTerm(context, prepared, getCoreType(CoreType::Bool));
-}
+    SLANG_ASSERT(overloadSet.kind == PreparedTerm::Kind::OverloadSet);
 
-bool doesClassifierCheckAgainst(const Value* classifier, const Value* expectedClassifier)
-{
-    return classifier == expectedClassifier;
+    // A diagnostic has reported an expected classifier with an error, which does not
+    // say what the position expects of the name.
+    //
+    if (doesValueHaveError(expectedClassifier))
+        return createErrorExpr(overloadSet.syntax);
+
+    // A kind is expected where a type or an interface stands, and the report says that
+    // the term names functions instead.
+    //
+    const SourceRange range = getRangeOfNode(*context.tree, overloadSet.syntax);
+    if (Kind::contains(expectedClassifier))
+    {
+        StringBuilder whatWeGot;
+        appendDescriptionOfTerm(context, whatWeGot, overloadSet);
+        reportTermWhereKindIsExpected(
+            context,
+            whatWeGot.produceString(),
+            expectedClassifier,
+            range);
+        return createErrorExpr(overloadSet.syntax);
+    }
+
+    // Any other expected classifier is a type, of which a function would be a value,
+    // and a function as a value needs a node class that the HIR does not have yet.
+    //
+    diagnoseNotSupportedYet(context, "a function that is used as a value", range);
+    return createErrorExpr(overloadSet.syntax);
 }
 
 BodyNode* Checker::tryCheckPreparedTerm(
@@ -770,56 +884,50 @@ BodyNode* Checker::checkPreparedTerm(
     const PreparedTerm& prepared,
     const Value* expectedClassifier)
 {
-    // A diagnostic has reported a term with an error.
-    //
-    if (prepared.kind == PreparedTerm::Kind::Error)
-        return createErrorExpr(prepared.syntax);
-
-    // A diagnostic has reported an expected classifier with an error as well. Only a
-    // type that the source text states can have an error: the kinds that the checker
-    // expects are values of its own. A value of the program is therefore expected, and
-    // the classifier does not say of which type. We check that the term denotes a value
-    // of the program, by its defaults, so that a mistake inside the term is still
-    // reported, and so that no expression of a body denotes a type.
-    //
-    if (doesValueHaveError(expectedClassifier))
-        return settleTermAsValue(context, prepared);
-
-    // Only a call chooses among the functions that a name finds, so a name of functions
-    // that is no callee checks against no classifier.
-    //
-    if (prepared.kind == PreparedTerm::Kind::OverloadSet)
+    switch (prepared.kind)
     {
-        reportTermThatDoesNotCheckAgainst(context, prepared, expectedClassifier);
-        return createErrorExpr(prepared.syntax);
+    // A term that preparing has settled has its classifier, and the subsumption rule
+    // says whether the term stands where the expected classifier is expected.
+    //
+    case PreparedTerm::Kind::Checked:
+        return coerceCheckedTerm(context, prepared.expr, expectedClassifier);
+
+    case PreparedTerm::Kind::Literal:
+        return checkLiteral(context, prepared, expectedClassifier);
+
+    case PreparedTerm::Kind::Tuple:
+        return checkTuple(context, prepared, expectedClassifier);
+
+    case PreparedTerm::Kind::PendingCall:
+        return checkPendingCall(context, prepared, expectedClassifier);
+
+    case PreparedTerm::Kind::OverloadSet:
+        return checkOverloadSet(context, prepared, expectedClassifier);
+    }
+    SLANG_UNREACHABLE("a prepared term has no kind");
+}
+
+// ### Reports About a Term
+//
+
+void Checker::appendDescriptionOfCheckedTerm(
+    const CheckContext& context,
+    StringBuilder& builder,
+    const BodyNode* checkedTerm)
+{
+    // A report calls any proper value "an expression".
+    //
+    if (isProperValue(checkedTerm))
+    {
+        builder << "an expression";
+        return;
     }
 
-    // The settling has reported a term that it gives an error.
+    // Any other checked term denotes a type, an interface, a module or a generic
+    // declaration, and the report names it. Such a term is a `ValueExpr`, so getting
+    // what it denotes reports nothing.
     //
-    const PreparedTerm settled = settleTermToward(context, prepared, expectedClassifier);
-    if (settled.kind == PreparedTerm::Kind::Error)
-        return createErrorExpr(prepared.syntax);
-
-    // A generic declaration without generic arguments has no classifier, so it checks
-    // against none.
-    //
-    if (settled.kind == PreparedTerm::Kind::Generic)
-    {
-        reportTermThatDoesNotCheckAgainst(context, settled, expectedClassifier);
-        return createErrorExpr(prepared.syntax);
-    }
-
-    if (doesClassifierCheckAgainst(settled.classifier, expectedClassifier))
-        return getCheckedTermOfSettledTerm(settled);
-
-    // A classifier with an error is the result of a mistake that has been reported, so
-    // that it differs from the expected classifier says nothing more.
-    //
-    if (doesValueHaveError(settled.classifier))
-        return createErrorExpr(prepared.syntax);
-
-    reportTermThatDoesNotCheckAgainst(context, settled, expectedClassifier);
-    return createErrorExpr(prepared.syntax);
+    appendDescriptionOfValue(builder, getValueOfTerm(context, checkedTerm, Rate::Link));
 }
 
 void Checker::appendDescriptionOfTerm(
@@ -827,98 +935,94 @@ void Checker::appendDescriptionOfTerm(
     StringBuilder& builder,
     const PreparedTerm& term)
 {
+    switch (term.kind)
+    {
+    case PreparedTerm::Kind::Checked:
+        appendDescriptionOfCheckedTerm(context, builder, term.expr);
+        return;
+
     // A report names functions by the name that the term finds them by.
     //
-    if (term.kind == PreparedTerm::Kind::OverloadSet)
-    {
+    case PreparedTerm::Kind::OverloadSet:
         builder << "function '" << term.name << "'";
         return;
-    }
 
     // A tuple that is not settled is neither a tuple of values nor a tuple type yet,
     // and a report calls it "a tuple".
     //
-    if (term.kind == PreparedTerm::Kind::Tuple)
-    {
+    case PreparedTerm::Kind::Tuple:
         builder << "a tuple";
         return;
-    }
 
-    // A report calls any value of the program "an expression".
+    // A literal and a call are proper values, whatever type is expected of them.
     //
-    if (doesTermDenoteValueOfProgram(term))
-    {
+    case PreparedTerm::Kind::Literal:
+    case PreparedTerm::Kind::PendingCall:
         builder << "an expression";
         return;
     }
-
-    // Any other settled term denotes a type, an interface, a module or a generic
-    // declaration, and the report names it. The checked term of such a term is a
-    // `ValueExpr`, or the term names a generic declaration, so getting what it denotes
-    // reports nothing.
-    //
-    appendDescriptionOfValue(builder, getValueOfSettledTerm(context, term));
+    SLANG_UNREACHABLE("a prepared term has no kind");
 }
 
-void Checker::reportTermThatDoesNotCheckAgainst(
+void Checker::reportTermWhereKindIsExpected(
     const CheckContext& context,
-    const PreparedTerm& term,
+    const String& whatWeGot,
+    const Value* expectedKind,
+    SourceRange range)
+{
+    // The kind of interfaces and the kind of proper types are the two kinds that the
+    // checker expects of a term.
+    //
+    if (expectedKind == m_values.getKindOfInterfaces())
+    {
+        diagnose(context, Diagnostics::ExpectedAnInterface{.whatWeGot = whatWeGot, .expr = range});
+        return;
+    }
+    SLANG_ASSERT(expectedKind == m_values.getKindOfProperTypes());
+    diagnose(context, Diagnostics::ExpectedAType{.whatWeGot = whatWeGot, .expr = range});
+}
+
+void Checker::reportTermWithoutImplicitConversion(
+    const CheckContext& context,
+    const BodyNode* checkedTerm,
     const Value* expectedClassifier)
 {
-    const SourceRange range = getRangeOfNode(*context.tree, term.syntax);
+    const SourceRange range = getRangeOfNode(*context.tree, checkedTerm->syntaxNode);
 
     // A kind is expected of a term that stands where a type or an interface does, and
-    // the report says what the term denotes instead. The kind of interfaces and the
-    // kind of proper types are the two kinds that the checker expects of a term.
+    // the report says what the term denotes instead.
     //
     if (Kind::contains(expectedClassifier))
     {
         StringBuilder whatWeGot;
-        appendDescriptionOfTerm(context, whatWeGot, term);
-        if (expectedClassifier == m_values.getKindOfInterfaces())
-        {
-            diagnose(
-                context,
-                Diagnostics::ExpectedAnInterface{
-                    .whatWeGot = whatWeGot.produceString(),
-                    .expr = range});
-            return;
-        }
-        SLANG_ASSERT(expectedClassifier == m_values.getKindOfProperTypes());
-        diagnose(
+        appendDescriptionOfCheckedTerm(context, whatWeGot, checkedTerm);
+        reportTermWhereKindIsExpected(
             context,
-            Diagnostics::ExpectedAType{.whatWeGot = whatWeGot.produceString(), .expr = range});
+            whatWeGot.produceString(),
+            expectedClassifier,
+            range);
         return;
     }
 
-    // Any other expected classifier is a type, which classifies values of the program.
-    // A function is such a value, and a function as a value needs a node class that the
-    // HIR does not have yet.
+    // Any other expected classifier is a type, which classifies proper values. A term
+    // that is no proper value is reported as what it denotes.
     //
-    if (term.kind == PreparedTerm::Kind::OverloadSet)
-    {
-        diagnoseNotSupportedYet(context, "a function that is used as a value", range);
-        return;
-    }
-
-    // A term that denotes no value of the program is reported as what it denotes.
-    //
-    if (!doesTermDenoteValueOfProgram(term))
+    if (!isProperValue(checkedTerm))
     {
         StringBuilder whatWeGot;
-        appendDescriptionOfTerm(context, whatWeGot, term);
+        appendDescriptionOfCheckedTerm(context, whatWeGot, checkedTerm);
         diagnose(
             context,
             Diagnostics::ExpectedAValue{.whatWeGot = whatWeGot.produceString(), .location = range});
         return;
     }
 
-    // A value of the program of another type is reported with the two types.
+    // A proper value of another type is reported with the two types.
     //
     StringBuilder expectedText;
     appendValue(expectedText, expectedClassifier);
     StringBuilder actualText;
-    appendValue(actualText, term.classifier);
+    appendValue(actualText, checkedTerm->classifier);
     diagnose(
         context,
         Diagnostics::TypeMismatch{
@@ -993,20 +1097,6 @@ const Value* Checker::getValueOfTerm(
     SLANG_UNREACHABLE("the evaluation calls for no report, or has no kind");
 }
 
-const Value* Checker::getValueOfSettledTerm(
-    const CheckContext& context,
-    const PreparedTerm& settled)
-{
-    SLANG_ASSERT(!doesTermDenoteValueOfProgram(settled));
-
-    // The path to a generic declaration is what a term that names the declaration
-    // denotes, although no checked term stands for it.
-    //
-    if (settled.kind == PreparedTerm::Kind::Generic)
-        return settled.generic;
-    return getValueOfTerm(context, getCheckedTermOfSettledTerm(settled), Rate::Link);
-}
-
 ValueRef<ProperType> Checker::checkAndGetValueOfProperTypeTerm(
     const CheckContext& context,
     const CSTTerm* term)
@@ -1043,9 +1133,10 @@ const Value* Checker::getClassifierOfValue(const CheckContext& context, const Va
     if (const Value* storedClassifier = getStoredClassifier(value))
         return storedClassifier;
 
-    // A universe is the one value other than a path whose classifier we derive:
-    // `Universe(n)` is a value of the level `n + 1`, and the universe of that level
-    // classifies it. A `FuncTypeParam` stores no classifier either, and has none.
+    // A universe and the classifier of a generic declaration are the values other than
+    // paths whose classifier we derive: the universe of the level of such a value
+    // classifies it, as `Universe(n + 1)` classifies `Universe(n)`, which is a value of
+    // the level `n + 1`. A `FuncTypeParam` stores no classifier either, and has none.
     //
     if (!Path::contains(value))
     {
@@ -1064,12 +1155,17 @@ const Value* Checker::getClassifierOfValue(const CheckContext& context, const Va
     if (ModuleDeclContent::contains(value))
         return m_values.getTypeOfModules();
 
+    // A path to a generic declaration that states no generic arguments has a classifier
+    // of its own, which classifies that path alone.
+    //
+    if (GenericDeclContent::contains(value))
+        return m_values.getGenericClassifier(value);
+
     // The path to any other declaration that a term can denote, such as a function, a
     // variable or an enum case, has the type of the declaration as its classifier,
-    // which the analysis `Signature` computes. A generic declaration has no classifier
-    // that a value stands for, and the classifier of a witness is its proposition.
+    // which the analysis `Signature` computes. The classifier of a witness is its
+    // proposition, which `getPropositionOfWitness` gives.
     //
-    SLANG_ASSERT(!GenericDeclContent::contains(value));
     SLANG_ASSERT(!isWitness(value));
     return getTypeOfReference(context, value);
 }

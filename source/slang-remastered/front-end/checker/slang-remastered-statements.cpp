@@ -396,7 +396,7 @@ AnalysisResult Checker::computeInitializer(AnalysisRun& run)
     }
     else
     {
-        result.node = settleTermAsValue(context, prepared);
+        result.node = settleTermAsProperValue(context, prepared);
     }
     return result;
 }
@@ -625,7 +625,7 @@ BodyNode* Checker::checkBinding(
         if (type)
             initialValue = checkPreparedTerm(context, prepared, type);
         else
-            initialValue = settleTermAsValue(context, prepared);
+            initialValue = settleTermAsProperValue(context, prepared);
     }
     if (!type)
     {
@@ -716,15 +716,15 @@ const DeclBinding* Checker::createLocalVariable(
     return localBinding;
 }
 
-/// Does `settled`, a settled term, denote a place that allows writing?
+/// Does `checkedTerm` denote a place that allows writing?
 ///
-static bool doesTermDenotePlaceThatAllowsWriting(const PreparedTerm& settled)
+static bool doesTermDenotePlaceThatAllowsWriting(const BodyNode* checkedTerm)
 {
     // A program cannot write to a term that denotes no place, such as a value.
     //
-    if (settled.kind != PreparedTerm::Kind::Place)
+    if (!checkedTerm->isPlace)
         return false;
-    return (settled.accesses & Access::Write) != 0;
+    return (checkedTerm->accesses & Access::Write) != 0;
 }
 
 /// Check `assignment`. `syntaxNode` is the node that holds `assignment`: an assignment
@@ -746,16 +746,16 @@ BodyNode* Checker::checkAssignment(
     SLANG_ASSERT(!assignment->hasFlag(CSTNodeFlag::IsMissing));
 
     // The target is a place that allows writing, and the value has the type of what the
-    // place holds. A diagnostic has reported a target that has an error, as a tuple
-    // with an element that denotes no value has, so such a target gets no report about
-    // what it denotes. The value is checked even then, so that an error in it is
+    // place holds. A diagnostic has reported a target whose type has an error, as an
+    // error term has, so such a target gets no report about what it denotes. The value
+    // is checked against that type even then, so that a mistake inside the value is
     // reported.
     //
-    const PreparedTerm target = settleTerm(context, prepareTerm(context, assignment->target));
+    BodyNode* target = settleTerm(context, prepareTerm(context, assignment->target));
     const PreparedTerm value = prepareTerm(context, assignment->value);
-    if (doesTermHaveError(target))
+    if (doesValueHaveError(target->classifier))
     {
-        settleTermAsValue(context, value);
+        checkPreparedTerm(context, value, target->classifier);
         return createErrorStmt(syntaxNode);
     }
     if (!doesTermDenotePlaceThatAllowsWriting(target))
@@ -764,13 +764,13 @@ BodyNode* Checker::checkAssignment(
             context,
             Diagnostics::AssignNonLvalue{
                 .expr = getRangeOfNode(*context.tree, assignment->target)});
-        settleTermAsValue(context, value);
+        settleTermAsProperValue(context, value);
         return createErrorStmt(syntaxNode);
     }
 
     List<const BodyNode*> children;
-    children.add(target.expr);
-    children.add(checkPreparedTerm(context, value, target.classifier));
+    children.add(target);
+    children.add(checkPreparedTerm(context, value, target->classifier));
     BodyNode* node = createNode(BodyNodeClass::Write, syntaxNode);
     setChildren(node, children);
     return node;
@@ -838,7 +838,7 @@ BodyNode* Checker::checkExpressionAsStatement(
     // A statement runs an expression for what the expression does, and we report an
     // expression whose value the statement would lose without the code saying so.
     //
-    BodyNode* expr = settleTermAsValue(context, prepareTerm(context, term));
+    BodyNode* expr = settleTermAsProperValue(context, prepareTerm(context, term));
     if (!canStatementDropValueOf(expr))
     {
         diagnose(
@@ -993,7 +993,7 @@ BodyNode* Checker::checkSwitch(const CheckContext& context, const CSTSwitchState
     // whose type the language does not allow, the cases are checked as the cases of a
     // subject whose type has an error.
     //
-    BodyNode* subject = settleTermAsValue(context, prepareTerm(context, statement->subject));
+    BodyNode* subject = settleTermAsProperValue(context, prepareTerm(context, statement->subject));
     const Value* typeOfSubject =
         checkTypeOfSubjectOfSwitch(context, statement, subject->classifier);
     children.add(subject);
@@ -1379,7 +1379,7 @@ BodyNode* Checker::checkForIn(const CheckContext& context, const CSTForInStateme
     if (inClause->hasFlag(CSTNodeFlag::IsMissing))
         sequence = createErrorExpr(inClause);
     else
-        sequence = settleTermAsValue(context, prepareTerm(context, inClause->sequence));
+        sequence = settleTermAsProperValue(context, prepareTerm(context, inClause->sequence));
     const Value* elementType = getElementTypeOfSequence(context, sequence);
 
     // The pattern declares the variable that holds the element of each run. A
@@ -1521,7 +1521,7 @@ BodyNode* Checker::checkThrow(
     // The thrown error is the value of the operand, whatever its type is: that type
     // decides where the thrown error goes.
     //
-    BodyNode* thrownError = settleTermAsValue(context, prepareTerm(context, term->operand));
+    BodyNode* thrownError = settleTermAsProperValue(context, prepareTerm(context, term->operand));
     const SourceRange range = getRangeOfToken(*context.tree, term->throwKeyword);
     const bool hasDestination = checkDestinationOfThrownError(
         context,

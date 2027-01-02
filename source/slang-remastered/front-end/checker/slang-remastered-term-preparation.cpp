@@ -22,23 +22,25 @@
 //
 // - `prepareTerm` looks at the term alone. The result is a *prepared term*. Most terms
 //   have their classifier whatever is expected of them, and the prepared term then
-//   holds the checked term. Three forms wait for the classifier that is expected of the
-//   term: a literal, a tuple, and a pending call. Two forms wait for something that
-//   stands around the term, whatever is expected of it: a generic declaration waits for
-//   generic arguments, and an overload set waits for a call.
+//   wraps the checked term. Three forms wait for the classifier that is expected of the
+//   term: a literal, a tuple, and a pending call. An overload set waits for a call,
+//   whatever is expected of it.
 // - `checkPreparedTerm`, in `slang-remastered-term-checking.cpp`, finishes a prepared
 //   term against the *classifier* that is expected of it: the type that is expected of
-//   a value of the program, or the kind that is expected of a type or of an interface.
+//   a proper value, or the kind that is expected of a type or of an interface.
 //   `settleTerm`, in the same file, finishes a prepared term of which no classifier is
-//   expected.
+//   expected. Either gives a checked term.
 //
-// A *checked term* is an expression of the HIR that records its classifier. A term that
-// denotes a type, an interface or a module is a checked term as every other one is: a
-// `ValueExpr` that holds the value which the term denotes, and that has the kind of
-// that value, or the type of modules, as its classifier. A term that denotes a place
-// records the accesses that the place allows, and a use of the place as a value is a
-// read of it, which `checkPreparedTerm` and `settleTermAsValue` make explicit as a
-// `Read` node.
+// A *checked term* is an expression of the HIR that records its classifier. A *proper
+// value* is a checked term whose classifier is a proper type. A term that denotes a
+// type, an interface, a module or a generic declaration is a checked term as every
+// other one is: a `ValueExpr` that holds the value which the term denotes, and that has
+// the classifier of that value, which is a kind, the type of modules, or the classifier
+// of the generic declaration. An *error term* is a checked term whose classifier is the
+// error value, and stands for a term with a mistake that a diagnostic has reported. A
+// term that denotes a place records the accesses that the place allows, and a use of
+// the place as a value is a read of it, which `coerceCheckedTerm` and
+// `settleTermAsProperValue` make explicit as a `Read` node.
 //
 // The file holds the rule that prepares each form of term, and the code that resolves a
 // call. It also holds the parts of the second step that belong to one form of term: the
@@ -531,19 +533,12 @@ bool isGroupOfLogicalOperator(InfixOperatorGroup operatorGroup)
 
 /// Does `prepared` have a *fixed type*: a type that no expected type can change?
 ///
-/// A term of the kind `Value` or `Place` has one. A term of any other kind takes its
-/// type from the type that is expected of it, as a literal does, or has no type.
+/// A term that preparing has settled has one. A term of any other kind takes its type
+/// from the type that is expected of it, as a literal does, or has no type.
 ///
 bool doesTermHaveFixedType(const PreparedTerm& prepared)
 {
-    switch (prepared.kind)
-    {
-    case PreparedTerm::Kind::Value:
-    case PreparedTerm::Kind::Place:
-        return true;
-    default:
-        return false;
-    }
+    return prepared.kind == PreparedTerm::Kind::Checked;
 }
 
 /// Is each declaration of `bindings` overloadable?
@@ -634,18 +629,12 @@ bool isEveryFunctionCalledOnInstance(ConstArrayView<const DeclBinding*> function
 }
 
 /// Make the instance that `base`, the settled base of a member term, gives a call whose
-/// callee the member term names. `base` must be a value or a place.
+/// callee the member term names. `base` must be a proper value.
 ///
-InstanceOfCall makeInstanceOfCallFromBase(const PreparedTerm& base)
+InstanceOfCall makeInstanceOfCallFromBase(BodyNode* base)
 {
     InstanceOfCall instance;
-    instance.expr = base.expr;
-    if (base.kind == PreparedTerm::Kind::Place)
-    {
-        instance.accessesOfPlace = base.accesses;
-        return instance;
-    }
-    SLANG_ASSERT(base.kind == PreparedTerm::Kind::Value);
+    instance.expr = base;
     return instance;
 }
 
@@ -670,7 +659,7 @@ bool doesInstanceOfCallAllowAccess(const InstanceOfCall& instance, Access::Enum 
     //
     if (!instance.expr->isPlace)
         return false;
-    return (instance.accessesOfPlace & neededAccess) != 0;
+    return (instance.expr->accesses & neededAccess) != 0;
 }
 
 /// Get the access that a place must allow for an argument that is passed to a
@@ -735,6 +724,7 @@ BodyNode* Checker::createThisExpr(const CheckContext& context, const CSTTerm* te
     BodyNode* instance = createNode(BodyNodeClass::ThisExpr, term);
     instance->classifier = context.body->typeOfThis;
     instance->isPlace = true;
+    instance->accesses = context.body->accessesOfThis;
     return instance;
 }
 
@@ -763,7 +753,6 @@ InstanceOfCall Checker::getInstanceOfBodyForCall(const CheckContext& context, co
     if (!doesBodyHaveInstance(context))
         return instance;
     instance.expr = createThisExpr(context, term);
-    instance.accessesOfPlace = context.body->accessesOfThis;
     return instance;
 }
 
@@ -826,22 +815,30 @@ bool Checker::isDeclarationOfCoreModule(const DeclBinding* binding)
     return module == coreModule;
 }
 
-PreparedTerm Checker::makeErrorTerm(const CSTTerm* term)
+PreparedTerm Checker::makeCheckedTerm(const CSTTerm* term, BodyNode* expr)
 {
     PreparedTerm prepared;
-    prepared.kind = PreparedTerm::Kind::Error;
+    prepared.kind = PreparedTerm::Kind::Checked;
     prepared.syntax = term;
+    prepared.expr = expr;
     return prepared;
 }
 
-PreparedTerm Checker::makeValueTerm(const CSTTerm* term, BodyNode* expr)
+PreparedTerm Checker::makeErrorTerm(const CSTTerm* term)
 {
-    PreparedTerm prepared;
-    prepared.kind = PreparedTerm::Kind::Value;
-    prepared.syntax = term;
-    prepared.expr = expr;
-    prepared.classifier = expr->classifier;
-    return prepared;
+    return makeCheckedTerm(term, createErrorExpr(term));
+}
+
+BodyNode* Checker::createValueExpr(
+    const CheckContext& context,
+    const CSTNode* syntaxNode,
+    const Value* value)
+{
+    SLANG_ASSERT(!isErrorValue(value));
+    BodyNode* expr = createNode(BodyNodeClass::ValueExpr, syntaxNode);
+    expr->value = value;
+    expr->classifier = getClassifierOfValue(context, value);
+    return expr;
 }
 
 PreparedTerm Checker::makeTermThatDenotesValue(
@@ -849,63 +846,29 @@ PreparedTerm Checker::makeTermThatDenotesValue(
     const CSTTerm* term,
     const Value* value)
 {
-    SLANG_ASSERT(!isErrorValue(value));
-
-    // No value stands for the classifier of a generic declaration yet, so a term that
-    // names one is no checked term. It waits for its generic arguments.
-    //
-    if (const DeclRef<GenericDeclContent> generic = as<GenericDeclContent>(value))
-    {
-        PreparedTerm prepared;
-        prepared.kind = PreparedTerm::Kind::Generic;
-        prepared.syntax = term;
-        prepared.generic = generic;
-        return prepared;
-    }
-
-    // Any other value is what a `ValueExpr` holds, and the checked term has the
-    // classifier of the value.
-    //
-    BodyNode* expr = createNode(BodyNodeClass::ValueExpr, term);
-    expr->value = value;
-    expr->classifier = getClassifierOfValue(context, value);
-    return makeValueTerm(term, expr);
+    return makeCheckedTerm(term, createValueExpr(context, term, value));
 }
 
-const Value* Checker::getContainerOfMembersOfBase(
-    const CheckContext& context,
-    const PreparedTerm& base)
+const Value* Checker::getContainerOfMembersOfBase(const CheckContext& context, const BodyNode* base)
 {
-    // A value of the program has the members of its type.
+    // A proper value has the members of its type.
     //
-    if (doesTermDenoteValueOfProgram(base))
-        return base.classifier;
+    if (isProperValue(base))
+        return base->classifier;
 
     // Any other base denotes the container itself.
     //
-    return getValueOfSettledTerm(context, base);
+    return getValueOfTerm(context, base, Rate::Link);
 }
 
-bool Checker::doesTermDenoteValueOfCoreType(const PreparedTerm& term, CoreType coreType)
+bool Checker::isProperValueOfCoreType(const BodyNode* checkedTerm, CoreType coreType)
 {
-    // A term that denotes no value of the program has no proper type as its classifier,
-    // and so none of a core type.
+    // A term that is no proper value has no proper type as its classifier, and so none
+    // of a core type.
     //
-    if (!doesTermDenoteValueOfProgram(term))
+    if (!isProperValue(checkedTerm))
         return false;
-    return isTypeOfCoreType(term.classifier, coreType);
-}
-
-PreparedTerm Checker::makePlaceTerm(const CSTTerm* term, BodyNode* expr, AccessSet accesses)
-{
-    SLANG_ASSERT(expr->isPlace);
-    PreparedTerm prepared;
-    prepared.kind = PreparedTerm::Kind::Place;
-    prepared.syntax = term;
-    prepared.expr = expr;
-    prepared.classifier = expr->classifier;
-    prepared.accesses = accesses;
-    return prepared;
+    return isTypeOfCoreType(checkedTerm->classifier, coreType);
 }
 
 PreparedTerm Checker::makeOverloadSetTerm(
@@ -1003,7 +966,7 @@ PreparedTerm Checker::prepareTerm(const CheckContext& context, const CSTTerm* te
     case CSTNodeClass::PostfixOperatorTerm:
         return prepareOperatorApplication(context, term, nullptr);
 
-    // A function type term denotes a function type, which is no value of the program. A
+    // A function type term denotes a function type, which is no proper value. A
     // diagnostic has reported a function type with an error.
     //
     case CSTNodeClass::FunctionTypeTerm:
@@ -1275,12 +1238,24 @@ PreparedTerm Checker::prepareRequirementNamedInsideInterface(
     return makeTermThatDenotesValue(context, term, requirement);
 }
 
+/// Find the generic declaration that `checkedTerm` denotes without generic arguments:
+/// the path that the classifier of the term classifies, when that classifier is the
+/// classifier of a generic declaration. Returns a null reference for any other term.
+///
+static DeclRef<GenericDeclContent> findGenericThatTermDenotes(const BodyNode* checkedTerm)
+{
+    const ValueRef<GenericClassifier> classifier = as<GenericClassifier>(checkedTerm->classifier);
+    if (!classifier)
+        return DeclRef<GenericDeclContent>();
+    return cast<GenericDeclContent>(getGenericOfGenericClassifier(classifier));
+}
+
 /// Prepare `term`, which states the generic arguments of `clause`. `prepared` is the
 /// prepared term of `term` without its generic arguments.
 ///
 /// Returns the prepared term of what `prepared` names at the generic arguments, or an
-/// error term when there is no such term. The function reports a term without an error
-/// that is of neither the kind `Generic` nor the kind `OverloadSet`, and
+/// error term when there is no such term. The function reports a term, other than an
+/// error term, that names neither a generic declaration nor functions, and
 /// `specializeGenericAtPreparedArguments` and `specializeOverloadSet` say when each of
 /// them reports.
 ///
@@ -1293,42 +1268,42 @@ PreparedTerm Checker::applyGenericArguments(
     const SourceRange range = getRangeOfNode(*context.tree, term);
     switch (prepared.kind)
     {
-    case PreparedTerm::Kind::Error:
-        return prepared;
+    case PreparedTerm::Kind::OverloadSet:
+        return specializeOverloadSet(context, term, prepared, clause);
 
-    // The term names what the generic declaration wraps, at the arguments. A diagnostic
-    // has reported why the declaration has no reference at them when the reference is
-    // the error value.
-    //
-    case PreparedTerm::Kind::Generic:
+    case PreparedTerm::Kind::Checked:
         {
+            // A diagnostic has reported an error term.
+            //
+            if (isErrorTerm(prepared))
+                return prepared;
+
+            // A checked term that denotes a generic declaration names what the
+            // declaration wraps, at the arguments. A diagnostic has reported why the
+            // declaration has no reference at them when the reference is the error
+            // value.
+            //
+            const DeclRef<GenericDeclContent> generic = findGenericThatTermDenotes(prepared.expr);
+            if (!generic)
+                break;
             List<PreparedGenericArgument> arguments;
             prepareGenericArguments(context, clause, arguments);
             const Value* reference =
-                specializeGenericAtPreparedArguments(context, prepared.generic, arguments, range);
+                specializeGenericAtPreparedArguments(context, generic, arguments, range);
             if (isErrorValue(reference))
                 return makeErrorTerm(term);
             return makeTermThatDenotesValue(context, term, reference);
         }
-
-    case PreparedTerm::Kind::OverloadSet:
-        return specializeOverloadSet(context, term, prepared, clause);
 
     default:
         break;
     }
 
     // Only a generic declaration takes generic arguments, and a term of any other kind
-    // names none: it denotes a value of the program, a type, an interface or a module,
-    // or it is a form that is no name. A term of the kind `Value` is settled, and the
-    // report says what it denotes. A term of any other kind is a place, or a form that
-    // is not settled, and the report calls each of them an expression.
+    // names none. The report says what the term denotes instead.
     //
     StringBuilder found;
-    if (prepared.kind == PreparedTerm::Kind::Value)
-        appendDescriptionOfTerm(context, found, prepared);
-    else
-        found << "an expression";
+    appendDescriptionOfTerm(context, found, prepared);
     diagnose(context, Diagnostics::ExpectedAGeneric{.found = found.produceString(), .expr = range});
     return makeErrorTerm(term);
 }
@@ -1648,9 +1623,9 @@ PreparedTerm Checker::prepareReferenceToBinding(
         return makeTermThatDenotesValue(context, term, getReferenceFromInside(context, binding));
     }
 
-    // A property is a value of the program, and we do not build the expression for
-    // it yet. Nor do we build one for an entry point that code names. A generic pack
-    // parameter stands for several types, and no classifier stands for a pack yet.
+    // A property is a proper value, and we do not build the expression for it yet. Nor
+    // do we build one for an entry point that code names. A generic pack parameter
+    // stands for several types, and no classifier stands for a pack yet.
     //
     switch (leafClass)
     {
@@ -1730,7 +1705,8 @@ PreparedTerm Checker::prepareVariable(
             expr->value = m_values.getDirectDeclRef(binding);
             expr->classifier = local->type;
             expr->isPlace = true;
-            return makePlaceTerm(term, expr, local->accesses);
+            expr->accesses = local->accesses;
+            return makeCheckedTerm(term, expr);
         }
 
     // A field is a part of an instance, and a name alone reaches the field of the
@@ -1748,12 +1724,7 @@ PreparedTerm Checker::prepareVariable(
                 return makeErrorTerm(term);
             }
 
-            return prepareFieldOfInstance(
-                context,
-                term,
-                binding,
-                createThisExpr(context, term),
-                context.body->accessesOfThis);
+            return prepareFieldOfInstance(context, term, binding, createThisExpr(context, term));
         }
 
     default:
@@ -1769,10 +1740,11 @@ PreparedTerm Checker::prepareVariable(
     expr->value = reference;
     expr->classifier = getTypeOfReference(context, reference);
     expr->isPlace = true;
+    expr->accesses = getAccessesOfVariable(binding);
 
     // Every variable but a compile-time constant needs nothing more.
     //
-    const PreparedTerm place = makePlaceTerm(term, expr, getAccessesOfVariable(binding));
+    const PreparedTerm place = makeCheckedTerm(term, expr);
     if (leafClass != DeclContentClass::CompileTimeConstant)
         return place;
 
@@ -1813,15 +1785,13 @@ static bool isInstanceThatConstructorFillsIn(const CheckContext& context, const 
 }
 
 /// Prepare `term` as the field of `field` of the instance that `instance` denotes or
-/// computes. `accessesOfInstance` are the accesses that the instance allows when it is
-/// a place.
+/// computes.
 ///
 PreparedTerm Checker::prepareFieldOfInstance(
     const CheckContext& context,
     const CSTTerm* term,
     const DeclBinding* field,
-    BodyNode* instance,
-    AccessSet accessesOfInstance)
+    BodyNode* instance)
 {
     // A field of an instance is a part of the instance: a place when the instance is a
     // place, and a value otherwise.
@@ -1832,16 +1802,16 @@ PreparedTerm Checker::prepareFieldOfInstance(
     expr->isPlace = instance->isPlace;
     setChild(expr, instance);
     if (!instance->isPlace)
-        return makeValueTerm(term, expr);
+        return makeCheckedTerm(term, expr);
 
     // The field allows what its instance allows. A field that the keyword `let`
     // declares allows reading alone, except in the instance that a constructor fills
     // in, where a write is what gives the field its value.
     //
-    AccessSet accesses = accessesOfInstance;
+    expr->accesses = instance->accesses;
     if (!isInstanceThatConstructorFillsIn(context, instance))
-        accesses &= getAccessesOfVariable(field);
-    return makePlaceTerm(term, expr, accesses);
+        expr->accesses &= getAccessesOfVariable(field);
+    return makeCheckedTerm(term, expr);
 }
 
 /// Prepare the keyword term `term`.
@@ -1852,9 +1822,9 @@ PreparedTerm Checker::prepareKeywordTerm(const CheckContext& context, const CSTK
     const UnownedStringSlice keyword = getSpellingOrEmpty(*context.tree, term->keyword);
 
     if (keyword == UnownedStringSlice("true"))
-        return makeValueTerm(term, createBoolConstant(term, true));
+        return makeCheckedTerm(term, createBoolConstant(term, true));
     if (keyword == UnownedStringSlice("false"))
-        return makeValueTerm(term, createBoolConstant(term, false));
+        return makeCheckedTerm(term, createBoolConstant(term, false));
 
     if (keyword == UnownedStringSlice("this"))
     {
@@ -1866,7 +1836,7 @@ PreparedTerm Checker::prepareKeywordTerm(const CheckContext& context, const CSTK
             diagnose(context, Diagnostics::NoInstanceInScope{.name = keyword, .location = range});
             return makeErrorTerm(term);
         }
-        return makePlaceTerm(term, createThisExpr(context, term), context.body->accessesOfThis);
+        return makeCheckedTerm(term, createThisExpr(context, term));
     }
 
     // `none` and `nullptr` are values of types that need a generic of the core module.
@@ -1932,10 +1902,10 @@ PreparedTerm Checker::prepareLiteralTerm(const CheckContext& context, const CSTL
                 BodyNode* constant = createNode(BodyNodeClass::ValueExpr, term);
                 constant->classifier = getCoreType(CoreType::UInt);
                 constant->value = m_values.getIntValue(constant->classifier, int64_t(value));
-                return makeValueTerm(term, constant);
+                return makeCheckedTerm(term, constant);
             }
-            prepared.classifier = getCoreType(CoreType::Int);
-            prepared.value = m_values.getIntValue(prepared.classifier, int64_t(value));
+            prepared.defaultType = getCoreType(CoreType::Int);
+            prepared.value = m_values.getIntValue(prepared.defaultType, int64_t(value));
             return prepared;
         }
 
@@ -1987,8 +1957,8 @@ PreparedTerm Checker::prepareLiteralTerm(const CheckContext& context, const CSTL
                         .convertedValue = "0",
                         .location = range});
             }
-            prepared.classifier = getCoreType(CoreType::Float);
-            prepared.value = m_values.getFloatValue(prepared.classifier, value);
+            prepared.defaultType = getCoreType(CoreType::Float);
+            prepared.value = m_values.getFloatValue(prepared.defaultType, value);
             return prepared;
         }
 
@@ -2026,7 +1996,7 @@ BodyNode* Checker::settleTupleAsValue(const CheckContext& context, const Prepare
     List<const Value*> elementTypes;
     for (const PreparedTerm& preparedElement : tuple.elements)
     {
-        BodyNode* element = settleTermAsValue(context, preparedElement);
+        BodyNode* element = settleTermAsProperValue(context, preparedElement);
         elements.add(element);
         elementTypes.add(element->classifier);
     }
@@ -2085,21 +2055,24 @@ PreparedTerm Checker::prepareMemberWithoutGenericArguments(
     const CheckContext& context,
     const CSTMemberTerm* term)
 {
-    const PreparedTerm base = settleTerm(context, prepareTerm(context, term->base));
-    if (base.kind == PreparedTerm::Kind::Error)
+    // Nothing is expected of the base of a member term, so we settle it. A diagnostic
+    // has reported a base that is an error term.
+    //
+    BodyNode* base = settleTerm(context, prepareTerm(context, term->base));
+    if (isErrorTerm(base))
         return makeErrorTerm(term);
 
     const SourceRange range = getRangeOfNode(*context.tree, term);
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
 
     // The members of a module or of a type are the declarations of its member scope. A
-    // base that denotes a value of the program has the members of its type, which the
-    // term reaches on that value. Any other base denotes the container itself: a
-    // module, a type, an interface or a generic declaration. The term reaches a member
-    // through it, without an instance. A type with an error has been reported, and we
-    // report nothing about its members.
+    // base that is a proper value has the members of its type, which the term reaches
+    // on that value. Any other base denotes the container itself: a module, a type, an
+    // interface or a generic declaration. The term reaches a member through it, without
+    // an instance. A type with an error has been reported, and we report nothing about
+    // its members.
     //
-    const bool baseDenotesValueOfProgram = doesTermDenoteValueOfProgram(base);
+    const bool baseIsProperValue = isProperValue(base);
     const Value* containerOfMembers = getContainerOfMembersOfBase(context, base);
     if (doesValueHaveError(containerOfMembers))
         return makeErrorTerm(term);
@@ -2107,7 +2080,7 @@ PreparedTerm Checker::prepareMemberWithoutGenericArguments(
     // The struct `Vector` of the core module declares no member for the elements of a
     // vector: the compiler knows the names of the elements.
     //
-    if (doesTermDenoteValueOfCoreType(base, CoreType::Vector))
+    if (isProperValueOfCoreType(base, CoreType::Vector))
         return prepareElementsOfVectorByName(context, term, base);
 
     // A diagnostic has reported a name that finds no member.
@@ -2156,7 +2129,7 @@ PreparedTerm Checker::prepareMemberWithoutGenericArguments(
     //
     const DeclBinding* member = members[0];
     const DeclContentClass memberClass = getLeafContent(member)->contentClass;
-    if (!baseDenotesValueOfProgram)
+    if (!baseIsProperValue)
     {
         if (memberClass == DeclContentClass::Field)
         {
@@ -2176,7 +2149,7 @@ PreparedTerm Checker::prepareMemberWithoutGenericArguments(
     // the value of the base.
     //
     if (memberClass == DeclContentClass::Field)
-        return prepareFieldOfInstance(context, term, member, base.expr, base.accesses);
+        return prepareFieldOfInstance(context, term, member, base);
     if (!isEveryBindingFunction(members))
     {
         diagnoseNotSupportedYet(
@@ -2265,13 +2238,13 @@ PreparedTerm Checker::prepareConditionalTerm(
     const Value* type = nullptr;
     if (doesOnlySecondTermHaveFixedType(whenTrue, whenFalse))
     {
-        valueWhenFalse = settleTermAsValue(context, whenFalse);
+        valueWhenFalse = settleTermAsProperValue(context, whenFalse);
         type = valueWhenFalse->classifier;
         valueWhenTrue = checkPreparedTerm(context, whenTrue, type);
     }
     else
     {
-        valueWhenTrue = settleTermAsValue(context, whenTrue);
+        valueWhenTrue = settleTermAsProperValue(context, whenTrue);
         type = valueWhenTrue->classifier;
         valueWhenFalse = checkPreparedTerm(context, whenFalse, type);
     }
@@ -2285,7 +2258,7 @@ PreparedTerm Checker::prepareConditionalTerm(
         return makeErrorTerm(term);
     if (doesValueHaveError(valueWhenFalse->classifier))
         return makeErrorTerm(term);
-    return makeValueTerm(
+    return makeCheckedTerm(
         term,
         createConditional(term, type, condition, valueWhenTrue, valueWhenFalse));
 }
@@ -2312,11 +2285,11 @@ PreparedTerm Checker::prepareLogicalOperatorTerm(
     //
     if (operatorGroup == InfixOperatorGroup::LogicalOr)
     {
-        return makeValueTerm(
+        return makeCheckedTerm(
             term,
             createConditional(term, typeOfBool, first, createBoolConstant(term, true), second));
     }
-    return makeValueTerm(
+    return makeCheckedTerm(
         term,
         createConditional(term, typeOfBool, first, second, createBoolConstant(term, false)));
 }
@@ -2358,7 +2331,7 @@ PreparedTerm Checker::prepareSubscriptTerm(
     const CheckContext& context,
     const CSTSubscriptTerm* term)
 {
-    return prepareSubscriptTermWithBase(context, term, prepareBaseOfSubscript(context, term->base));
+    return prepareSubscriptTermWithBase(context, term, settleBaseOfSubscript(context, term->base));
 }
 
 /// Prepare and settle `base`, the base of a subscript term.
@@ -2366,9 +2339,11 @@ PreparedTerm Checker::prepareSubscriptTerm(
 /// A subscript term is an array type when its base is a type, so the function has to
 /// tell whether the base is one. A tuple each of whose elements can be a proper type is
 /// a tuple type here, as it is where a type is expected, and any other tuple is a
-/// value.
+/// tuple of proper values.
 ///
-PreparedTerm Checker::prepareBaseOfSubscript(const CheckContext& context, const CSTTerm* base)
+/// Returns the checked term of the base.
+///
+BodyNode* Checker::settleBaseOfSubscript(const CheckContext& context, const CSTTerm* base)
 {
     // Only a tuple waits to be told whether it is a type.
     //
@@ -2380,21 +2355,16 @@ PreparedTerm Checker::prepareBaseOfSubscript(const CheckContext& context, const 
     // tuple does not say whether it is a tuple type.
     //
     if (doesTermHaveError(prepared))
-        return makeErrorTerm(base);
+        return createErrorExpr(base);
 
-    // We settle the tuple as a tuple type in a universe, and discard the report of each
-    // element that is no proper type. A tuple that settles without a report is a tuple
-    // type.
+    // A tuple that checks against the kind of proper types is a tuple type. We check it
+    // in a universe of its own, and discard the report of each element that is no
+    // proper type.
     //
+    if (BodyNode* tupleType =
+            tryCheckPreparedTerm(context, prepared, m_values.getKindOfProperTypes()))
     {
-        Universe universe(context);
-        const PreparedTerm tupleType =
-            settleTermToward(context, prepared, m_values.getKindOfProperTypes());
-        if (!universe.hasReported())
-        {
-            universe.commit();
-            return tupleType;
-        }
+        return tupleType;
     }
 
     // A tuple with an element that is no proper type is a tuple of values. We decide
@@ -2407,19 +2377,19 @@ PreparedTerm Checker::prepareBaseOfSubscript(const CheckContext& context, const 
 }
 
 /// Prepare the subscript term `term`, as `prepareSubscriptTerm` does, where `base` is
-/// the settled base of the term.
+/// the checked term of the settled base of the term.
 ///
 PreparedTerm Checker::prepareSubscriptTermWithBase(
     const CheckContext& context,
     const CSTSubscriptTerm* term,
-    const PreparedTerm& base)
+    BodyNode* base)
 {
     // A diagnostic has reported a base with an error. Such a base does not say whether
     // the term is an array type or an element of an array, so we judge nothing about
     // the terms between the brackets. We prepare each of them all the same, so that a
     // mistake that preparing one finds is reported.
     //
-    if (base.kind == PreparedTerm::Kind::Error)
+    if (isErrorTerm(base))
     {
         const auto& argumentNodes = term->arguments->arguments;
         for (Index i = 0; i < argumentNodes.getCount(); i++)
@@ -2431,13 +2401,14 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
         return makeErrorTerm(term);
     }
 
-    // A subscript term whose base denotes no value of the program is an array type,
-    // whose element type the base states. A diagnostic has reported why the term
-    // denotes no array type when the type is the error value.
+    // A subscript term whose base is no proper value is an array type, whose element
+    // type the base states. A diagnostic has reported why the term denotes no array
+    // type when the type is the error value.
     //
-    if (!doesTermDenoteValueOfProgram(base))
+    if (!isProperValue(base))
     {
-        const Value* arrayType = getArrayTypeOfSubscriptTerm(context, term, base);
+        const Value* arrayType =
+            getArrayTypeOfSubscriptTerm(context, term, makeCheckedTerm(term->base, base));
         if (isErrorValue(arrayType))
             return makeErrorTerm(term);
         return makeTermThatDenotesValue(context, term, arrayType);
@@ -2446,7 +2417,7 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
     // Any other base is a value or a place. A diagnostic has reported a type with an
     // error, and we report nothing about a subscript term whose base has such a type.
     //
-    if (doesValueHaveError(base.classifier))
+    if (doesValueHaveError(base->classifier))
         return makeErrorTerm(term);
 
     // The language lets a type declare subscripts, which the term then calls. We do
@@ -2455,7 +2426,7 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
     // each of which the term states one index.
     //
     const SourceRange range = getRangeOfNode(*context.tree, term);
-    if (!doesTypeHaveBuiltInSubscript(base.classifier))
+    if (!doesTypeHaveBuiltInSubscript(base->classifier))
     {
         diagnoseNotSupportedYet(
             context,
@@ -2475,7 +2446,7 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
         // speaks of an array. Several indices after a vector or a buffer get the report
         // of a form that we do not handle.
         //
-        if (isArrayType(base.classifier))
+        if (isArrayType(base->classifier))
             diagnose(context, Diagnostics::MultiDimensionalArrayNotSupported{.expr = range});
         else
             diagnoseNotSupportedYet(
@@ -2493,17 +2464,17 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
     // write the buffer, whether or not the buffer is a place, and a value otherwise.
     //
     List<const BodyNode*> children;
-    if (isBufferType(base.classifier))
+    if (isBufferType(base->classifier))
     {
         BodyNode* expr = createNode(BodyNodeClass::BufferElement, term);
-        expr->classifier = getElementTypeOfBufferType(base.classifier);
-        expr->isPlace = isTypeOfCoreType(base.classifier, CoreType::RWStructuredBuffer);
-        children.add(settleTermAsValue(context, base));
+        expr->classifier = getElementTypeOfBufferType(base->classifier);
+        expr->isPlace = isTypeOfCoreType(base->classifier, CoreType::RWStructuredBuffer);
+        children.add(readIfPlace(base));
         children.add(index);
         setChildren(expr, children);
-        if (!expr->isPlace)
-            return makeValueTerm(term, expr);
-        return makePlaceTerm(term, expr, Access::Everything);
+        if (expr->isPlace)
+            expr->accesses = AccessSet(Access::Everything);
+        return makeCheckedTerm(term, expr);
     }
 
     // An element of an array or of a vector is a part of it: a place when the array or
@@ -2511,17 +2482,17 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
     // array type, so `getElementTypeOfArrayType` gives the element type of either.
     //
     BodyNode* expr = createNode(BodyNodeClass::Element, term);
-    expr->classifier = getElementTypeOfArrayType(base.classifier);
-    expr->isPlace = base.kind == PreparedTerm::Kind::Place;
-    children.add(base.expr);
+    expr->classifier = getElementTypeOfArrayType(base->classifier);
+    expr->isPlace = base->isPlace;
+    children.add(base);
     children.add(index);
     setChildren(expr, children);
-    if (!expr->isPlace)
-        return makeValueTerm(term, expr);
 
-    // The element allows what its array or its vector allows.
+    // The element allows what its array or its vector allows, which is no access for an
+    // array or a vector that is no place.
     //
-    return makePlaceTerm(term, expr, base.accesses);
+    expr->accesses = base->accesses;
+    return makeCheckedTerm(term, expr);
 }
 
 /// Check `index`, the index of a subscript term, as a value of the type `Int` or of the
@@ -2648,16 +2619,16 @@ static bool tryGetPositionsOfElementLetters(
 PreparedTerm Checker::prepareElementsOfVectorByName(
     const CheckContext& context,
     const CSTMemberTerm* term,
-    const PreparedTerm& vector)
+    BodyNode* vector)
 {
     const SourceRange range = getRangeOfNode(*context.tree, term);
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
-    const Value* elementType = getElementTypeOfVectorType(vector.classifier);
+    const Value* elementType = getElementTypeOfVectorType(vector->classifier);
 
     // We can tell whether a vector has the element at a position only when its element
     // count is a constant.
     //
-    const Value* elementCount = getElementCountOfVectorType(vector.classifier);
+    const Value* elementCount = getElementCountOfVectorType(vector->classifier);
     if (!isValueOfClass(elementCount, ValueClass::IntValue))
     {
         diagnoseNotSupportedYet(
@@ -2671,7 +2642,7 @@ PreparedTerm Checker::prepareElementsOfVectorByName(
     if (!tryGetPositionsOfElementLetters(name, getIntegerOfIntValue(elementCount), positions))
     {
         StringBuilder typeText;
-        appendValue(typeText, vector.classifier);
+        appendValue(typeText, vector->classifier);
         diagnose(
             context,
             Diagnostics::NoElementsOfVectorWithName{
@@ -2695,13 +2666,12 @@ PreparedTerm Checker::prepareElementsOfVectorByName(
 
         BodyNode* expr = createNode(BodyNodeClass::Element, term);
         expr->classifier = elementType;
-        expr->isPlace = vector.kind == PreparedTerm::Kind::Place;
-        children.add(vector.expr);
+        expr->isPlace = vector->isPlace;
+        expr->accesses = vector->accesses;
+        children.add(vector);
         children.add(index);
         setChildren(expr, children);
-        if (!expr->isPlace)
-            return makeValueTerm(term, expr);
-        return makePlaceTerm(term, expr, vector.accesses);
+        return makeCheckedTerm(term, expr);
     }
 
     // Several letters name a vector of the named elements, in the order of the letters.
@@ -2709,7 +2679,7 @@ PreparedTerm Checker::prepareElementsOfVectorByName(
     //
     BodyNode* expr = createNode(BodyNodeClass::Swizzle, term);
     expr->classifier = getVectorTypeAt(context, elementType, positions.getCount());
-    children.add(settleTermAsValue(context, vector));
+    children.add(readIfPlace(vector));
     for (const Index position : positions)
     {
         BodyNode* constant = createNode(BodyNodeClass::ValueExpr, term);
@@ -2718,7 +2688,7 @@ PreparedTerm Checker::prepareElementsOfVectorByName(
         children.add(constant);
     }
     setChildren(expr, children);
-    return makeValueTerm(term, expr);
+    return makeCheckedTerm(term, expr);
 }
 
 /// Prepare the call `term`. `tryTerm` is the `try` term whose operand the call is, or
@@ -2764,20 +2734,21 @@ PreparedTerm Checker::prepareCallTerm(
 
     // A call whose callee denotes a type creates a value of the type.
     //
-    case PreparedTerm::Kind::Value:
+    case PreparedTerm::Kind::Checked:
         {
-            // We call no value of the program yet, whatever its type is. The report at
-            // the end of the function is the one for every callee that we do not call.
+            // We call no proper value yet, whatever its type is. The report at the end
+            // of the function is the one for every callee that we do not call.
             //
-            if (doesTermDenoteValueOfProgram(callee))
+            if (isProperValue(callee.expr))
                 break;
 
-            // Any other callee of the kind `Value` denotes a type, an interface or a
-            // module. Of those, only an array type, a vector type and a nominal type
-            // are called: the tests below answer no for a module, for an interface and
-            // for a type that is no path, such as a tuple type.
+            // Any other checked callee denotes a type, an interface, a module or a
+            // generic declaration. Of those, only an array type, a vector type and a
+            // nominal type are called: the tests below answer no for a module, for an
+            // interface, for a generic declaration, and for a type that is no path,
+            // such as a tuple type.
             //
-            const Value* type = getValueOfSettledTerm(context, callee);
+            const Value* type = getValueOfTerm(context, callee.expr, Rate::Link);
 
             // A call of an array type creates an array from the values of its
             // elements. The struct `Array` declares no constructor for that, because
@@ -2868,13 +2839,11 @@ PreparedTerm Checker::prepareCalleeOfCall(
     if (subscript->arguments->arguments.getCount() != 0)
         return prepareTerm(context, callee);
 
-    // With a base that has an error, or that denotes a value of the program, the term
-    // means what it means anywhere else, so we prepare it as a subscript term.
+    // With a base that is a proper value, the term means what it means anywhere else,
+    // so we prepare it as a subscript term. An error term is such a base.
     //
-    const PreparedTerm base = prepareBaseOfSubscript(context, subscript->base);
-    if (base.kind == PreparedTerm::Kind::Error)
-        return prepareSubscriptTermWithBase(context, subscript, base);
-    if (doesTermDenoteValueOfProgram(base))
+    BodyNode* base = settleBaseOfSubscript(context, subscript->base);
+    if (isProperValue(base))
         return prepareSubscriptTermWithBase(context, subscript, base);
 
     // The base states the element type, and the number of the arguments is the element
@@ -2888,7 +2857,7 @@ PreparedTerm Checker::prepareCalleeOfCall(
         m_values.getIntValue(getCoreType(CoreType::Int), int64_t(argumentCount));
     const Value* arrayType = getArrayTypeAtPreparedArguments(
         context,
-        base,
+        makeCheckedTerm(subscript->base, base),
         makeTermThatDenotesValue(context, callee, elementCount),
         getRangeOfNode(*context.tree, callee));
     if (isErrorValue(arrayType))
@@ -2971,7 +2940,7 @@ PreparedTerm Checker::makeValueTermOfCreationAndReportTry(
     const CSTTryTerm* tryTerm)
 {
     if (!tryTerm)
-        return makeValueTerm(term, expr);
+        return makeCheckedTerm(term, expr);
 
     // The creation of an array or of a vector throws nothing, so a `try` term before it
     // is a mistake that takes nothing from the call, as it is before a call of a
@@ -2984,7 +2953,7 @@ PreparedTerm Checker::makeValueTermOfCreationAndReportTry(
         Diagnostics::TryInvokeCalleeShouldThrow{
             .callee = nameOfType.produceString(),
             .expr = getRangeOfNode(*context.tree, tryTerm)});
-    return makeValueTerm(tryTerm, expr);
+    return makeCheckedTerm(tryTerm, expr);
 }
 
 /// Get the type of `argument`, an argument of a call of a vector type with the element
@@ -3228,14 +3197,13 @@ bool Checker::isPostfixOperatorTermAfterType(const CSTTerm* term, const Prepared
         return false;
 
     // A checked term denotes a proper type when the kind of proper types is its
-    // classifier. A prepared term of a kind other than `Value` has an error, is a
-    // place, or waits for something. Of the forms that wait, a tuple can be a tuple
-    // type, and we do not take it for one here: the caller then reports the operator as
-    // a name that no function has.
+    // classifier. A prepared term of any other kind waits for something. Of the forms
+    // that wait, a tuple can be a tuple type, and we do not take it for one here: the
+    // caller then reports the operator as a name that no function has.
     //
-    if (operand.kind != PreparedTerm::Kind::Value)
+    if (operand.kind != PreparedTerm::Kind::Checked)
         return false;
-    return operand.classifier == m_values.getKindOfProperTypes();
+    return operand.expr->classifier == m_values.getKindOfProperTypes();
 }
 
 /// Prepare `term` as an application of the operator at `operatorToken` to
@@ -3363,11 +3331,10 @@ void Checker::appendDefaultTypeOrDescriptionOfTerm(
 
     switch (term.kind)
     {
-    // A term that denotes no value of the program has no proper type as its classifier,
-    // and we say what it denotes.
+    // A checked term that is no proper value has no proper type as its classifier, and
+    // we say what it denotes.
     //
-    case PreparedTerm::Kind::Generic:
-    case PreparedTerm::Kind::Value:
+    case PreparedTerm::Kind::Checked:
         builder << "<";
         appendDescriptionOfTerm(context, builder, term);
         builder << ">";
@@ -3460,34 +3427,28 @@ const Value* Checker::findDefaultType(const CheckContext& context, const Prepare
     // its defaults do not settle: such a term has no default type.
     //
     Universe universe(context);
-    const PreparedTerm settled = settleTerm(context, prepared);
+    const BodyNode* settled = settleTerm(context, prepared);
     if (universe.hasReported())
         return nullptr;
     universe.commit();
 
-    // A diagnostic has reported a term with an error, whose settling reports nothing.
+    // A term that is no proper value has no proper type as its classifier, and no
+    // default type. An error term, which a diagnostic has reported, has the error value
+    // as its type.
     //
-    if (settled.kind == PreparedTerm::Kind::Error)
-        return m_values.getErrorValue();
-
-    // A term that denotes no value of the program has no proper type as its classifier,
-    // and no default type.
-    //
-    if (!doesTermDenoteValueOfProgram(settled))
+    if (!isProperValue(settled))
         return nullptr;
-    return settled.classifier;
+    return settled->classifier;
 }
 
 bool Checker::doesTermHaveError(const PreparedTerm& prepared) const
 {
     switch (prepared.kind)
     {
-    case PreparedTerm::Kind::Error:
-        return true;
-
-    case PreparedTerm::Kind::Value:
-    case PreparedTerm::Kind::Place:
-        return doesValueHaveError(prepared.classifier);
+    // A checked term has the errors of its classifier, and an error term is one.
+    //
+    case PreparedTerm::Kind::Checked:
+        return doesValueHaveError(prepared.expr->classifier);
 
     // A tuple has the errors of its elements.
     //
@@ -3512,7 +3473,7 @@ bool Checker::doesTermHaveError(const PreparedTerm& prepared) const
 bool Checker::canLiteralHaveType(const PreparedTerm& literal, const Value* type)
 {
     SLANG_ASSERT(literal.kind == PreparedTerm::Kind::Literal);
-    if (literal.classifier == type)
+    if (literal.defaultType == type)
         return true;
     if (!isValueOfClass(literal.value, ValueClass::IntValue))
         return false;
@@ -3526,17 +3487,18 @@ bool Checker::canPassAsValue(
     const PreparedTerm& argument,
     const Value* paramType)
 {
-    // An argument that stands for no term of the source text has no syntax, and no
-    // expression from which a check could build a checked term. It is a place that
-    // holds a value of a stated type, and the read of a place checks against the type
-    // of the parameter when the type of the place does.
+    // An argument that stands for no term of the source text has no syntax at which a
+    // check could report. It is a place that holds a value of a stated type, and the
+    // read of a place is passed when the type of the place converts to the type of the
+    // parameter.
     //
     if (!argument.syntax)
     {
-        SLANG_ASSERT(argument.kind == PreparedTerm::Kind::Place);
-        SLANG_ASSERT(!doesValueHaveError(argument.classifier));
+        SLANG_ASSERT(doesTermDenotePlace(argument));
+        SLANG_ASSERT(!doesValueHaveError(argument.expr->classifier));
         SLANG_ASSERT(!doesValueHaveError(paramType));
-        return doesClassifierCheckAgainst(argument.classifier, paramType);
+        return doesImplicitConversionExist(
+            findImplicitConversion(argument.expr->classifier, paramType));
     }
 
     // Any other argument is passed when its check against the type of the parameter
@@ -3567,9 +3529,9 @@ bool Checker::canPass(
     // argument that is no place, or that does not allow what the mode needs, cannot be
     // passed whatever the type is.
     //
-    if (argument.kind != PreparedTerm::Kind::Place)
+    if (!doesTermDenotePlace(argument))
         return false;
-    if ((argument.accesses & getAccessThatPassingModeNeeds(passingMode)) == 0)
+    if ((argument.expr->accesses & getAccessThatPassingModeNeeds(passingMode)) == 0)
         return false;
 
     // A diagnostic has reported a type with an error, which rules no place out.
@@ -3579,7 +3541,7 @@ bool Checker::canPass(
 
     // The place must hold a value of the type of the parameter.
     //
-    return argument.classifier == paramType;
+    return argument.expr->classifier == paramType;
 }
 
 /// Resolve the call `term`: choose its callee among `candidates`, the candidates of the
@@ -3967,27 +3929,31 @@ JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
         return judgmentWithoutTypes;
     }
 
-    // We describe an argument of the type of each parameter as a prepared term, so
-    // that the question is whether `candidate` is applicable to those terms. Each
-    // term is a place that allows every access, which a parameter of any passing mode
-    // takes: the comparison is one of types, and the passing modes take no part in
-    // it. The terms stand for no term of the source text, and have neither syntax nor
-    // an expression: `judgeCandidate` reads their kind, their type and their accesses
-    // alone, and `canPassAsValue` passes such a term by its type.
+    // We describe an argument of the type of each parameter as a term, so that the
+    // question is whether `candidate` is applicable to those terms. Each term refers to
+    // a parameter of `other`, as the code of `other` names it, at the type that the
+    // parameter has for the callee term. It is a place that allows every access, which
+    // a parameter of any passing mode takes: the comparison is one of types, and the
+    // passing modes take no part in it. The terms stand for no term of the source text,
+    // and have no syntax, so `canPassAsValue` passes such a term by its type, without a
+    // check that could report at it.
     //
     const DeclBinding* function = getBindingOfPath(other.reference);
     const Value* funcType = getTypeOfReference(context, otherAsCalleeTermNamesIt.reference);
     const ConstArrayView<const Value*> params = getDeclaredParamsOfFuncType(funcType, function);
+    const auto& bindingsOfParams = getLeafContent(function)->parameterScope->bindings;
     SLANG_ASSERT(params.getCount() >= parameterCount);
+    SLANG_ASSERT(bindingsOfParams.getCount() >= parameterCount);
 
     List<PreparedTerm> argumentsOfParameterTypes;
     for (Index i = 0; i < parameterCount; i++)
     {
-        PreparedTerm argument;
-        argument.kind = PreparedTerm::Kind::Place;
-        argument.classifier = getTypeOfFuncTypeParam(params[i]);
-        argument.accesses = AccessSet(Access::Everything);
-        argumentsOfParameterTypes.add(argument);
+        BodyNode* parameter = createNode(BodyNodeClass::ValueExpr, nullptr);
+        parameter->value = m_values.getDirectDeclRef(bindingsOfParams[i]);
+        parameter->classifier = getTypeOfFuncTypeParam(params[i]);
+        parameter->isPlace = true;
+        parameter->accesses = AccessSet(Access::Everything);
+        argumentsOfParameterTypes.add(makeCheckedTerm(nullptr, parameter));
     }
 
     // Only a constraint of `candidate` can keep us from telling whether `candidate`
@@ -4296,12 +4262,7 @@ BodyNode* Checker::passInstanceOfCall(
     //
     const PassingMode passingMode = getPassingModeOfInstanceOfFunction(function);
     if (!doesPassingModeTakePlace(passingMode))
-    {
-        if (!instance.expr->isPlace)
-            return instance.expr;
-        SLANG_ASSERT((instance.accessesOfPlace & Access::Read) != 0);
-        return createReadOfPlace(instance.expr->syntaxNode, instance.expr);
-    }
+        return readIfPlace(instance.expr);
 
     // A function that changes its instance takes the place of the instance, which must
     // allow the change, as the argument of an `inout` parameter must. A value that is
@@ -4346,7 +4307,7 @@ PreparedTerm Checker::checkTryOfCall(
     if (!tryTerm)
     {
         if (!typeOfThrownErrors)
-            return makeValueTerm(term, call);
+            return makeCheckedTerm(term, call);
         const SourceRange range = getRangeOfNode(*context.tree, term);
         diagnose(context, Diagnostics::MustUseTryClauseToCallAThrowFunc{.invoke = range});
         return makeErrorTerm(term);
@@ -4363,7 +4324,7 @@ PreparedTerm Checker::checkTryOfCall(
             Diagnostics::TryInvokeCalleeShouldThrow{
                 .callee = String(getNameOfFunctionForReport(function)),
                 .expr = rangeOfTry});
-        return makeValueTerm(tryTerm, call);
+        return makeCheckedTerm(tryTerm, call);
     }
     const bool hasDestination = checkDestinationOfThrownError(
         context,
@@ -4376,7 +4337,7 @@ PreparedTerm Checker::checkTryOfCall(
     BodyNode* tryExpr = createNode(BodyNodeClass::Try, tryTerm);
     tryExpr->classifier = call->classifier;
     setChild(tryExpr, call);
-    return makeValueTerm(tryTerm, tryExpr);
+    return makeCheckedTerm(tryTerm, tryExpr);
 }
 
 bool Checker::checkDestinationOfThrownError(
@@ -4470,7 +4431,7 @@ BodyNode* Checker::passArgument(
     // The parameter takes the place itself. `canPass` has shown that the argument is a
     // place that allows what the callee does to it, unless the argument has an error.
     //
-    if (argument.kind != PreparedTerm::Kind::Place)
+    if (!doesTermDenotePlace(argument))
     {
         SLANG_ASSERT(doesTermHaveError(argument));
         return createErrorExpr(argument.syntax);
@@ -4478,64 +4439,37 @@ BodyNode* Checker::passArgument(
     return argument.expr;
 }
 
-/// Choose the callee of the pending call `pending`, of which a value of the type
-/// `expectedType` is expected, or of which no type is expected when `expectedType` is
-/// null.
+/// Build the call of `pending`, a term of the kind `PendingCall`, with the callee
+/// `callee`, which is the callee of one of the candidates that the call has left.
 ///
-PreparedTerm Checker::settlePendingCall(
+/// Returns the checked term of the call.
+///
+BodyNode* Checker::buildCallOfPendingCall(
     const CheckContext& context,
     const PreparedTerm& pending,
-    const Value* expectedType)
+    const Value* callee)
 {
-    SLANG_ASSERT(pending.kind == PreparedTerm::Kind::PendingCall);
-
-    // The expected type keeps the candidates that return it, and one such candidate is
-    // the callee. The pending call holds each candidate as its callee.
+    // A built call is a term that is settled, and settling it gives its checked term.
     //
-    List<const Value*> candidatesOfExpectedType;
-    if (expectedType)
-    {
-        for (const Value* candidate : pending.calleesOfCandidates)
-        {
-            const Value* funcType = getTypeOfReference(context, candidate);
-            if (getResultTypeOfFuncType(funcType) == expectedType)
-                candidatesOfExpectedType.add(candidate);
-        }
-        if (candidatesOfExpectedType.getCount() == 1)
-        {
-            return buildCall(
-                context,
-                pending.syntax,
-                candidatesOfExpectedType[0],
-                pending.arguments,
-                pending.instance,
-                pending.tryTerm);
-        }
-    }
-
-    // Otherwise the defaults decide: the call takes the one candidate whose parameters
-    // have the default types of the arguments. That candidate is chosen among the
-    // candidates that return the expected type when there are several, and among all
-    // the candidates when there is none, so that the caller reports the type that the
-    // call has.
-    //
-    const List<const Value*>& candidates = candidatesOfExpectedType.getCount() != 0
-                                               ? candidatesOfExpectedType
-                                               : pending.calleesOfCandidates;
-    const Value* callee = pending.candidateOfDefaultTypes;
-    if (candidatesOfExpectedType.getCount() != 0)
-        callee = findCandidateOfDefaultTypes(context, candidates, pending.arguments);
-    if (callee)
-    {
-        return buildCall(
+    return settleTerm(
+        context,
+        buildCall(
             context,
             pending.syntax,
             callee,
             pending.arguments,
             pending.instance,
-            pending.tryTerm);
-    }
+            pending.tryTerm));
+}
 
+/// Report that `pending`, a term of the kind `PendingCall`, is ambiguous among
+/// `candidates`, the callees of the candidates that nothing chooses among.
+///
+void Checker::reportAmbiguousPendingCall(
+    const CheckContext& context,
+    const PreparedTerm& pending,
+    const List<const Value*>& candidates)
+{
     StringBuilder argumentTypes;
     appendTypesOfArguments(context, argumentTypes, pending.arguments);
     Diagnostics::AmbiguousOverloadForNameWithArgs diagnostic{
@@ -4551,7 +4485,62 @@ PreparedTerm Checker::settlePendingCall(
             .candidate = getRangeToReport(getBindingOfPath(candidate))});
     }
     diagnose(context, diagnostic);
-    return makeErrorTerm(pending.syntax);
+}
+
+BodyNode* Checker::settlePendingCall(const CheckContext& context, const PreparedTerm& pending)
+{
+    SLANG_ASSERT(pending.kind == PreparedTerm::Kind::PendingCall);
+
+    // The defaults decide: the call takes the one candidate whose parameters have the
+    // default types of the arguments.
+    //
+    if (pending.candidateOfDefaultTypes)
+        return buildCallOfPendingCall(context, pending, pending.candidateOfDefaultTypes);
+
+    reportAmbiguousPendingCall(context, pending, pending.calleesOfCandidates);
+    return createErrorExpr(pending.syntax);
+}
+
+BodyNode* Checker::checkPendingCall(
+    const CheckContext& context,
+    const PreparedTerm& pending,
+    const Value* expectedClassifier)
+{
+    SLANG_ASSERT(pending.kind == PreparedTerm::Kind::PendingCall);
+
+    // The expected classifier keeps the candidates whose result stands where it is
+    // expected. The pending call holds each candidate as its callee.
+    //
+    List<const Value*> candidatesOfExpectedType;
+    for (const Value* candidate : pending.calleesOfCandidates)
+    {
+        const Value* resultType = getResultTypeOfFuncType(getTypeOfReference(context, candidate));
+        if (doesImplicitConversionExist(findImplicitConversion(resultType, expectedClassifier)))
+            candidatesOfExpectedType.add(candidate);
+    }
+
+    // Where the expected classifier keeps no candidate, it decides nothing about the
+    // call. The call is then what its defaults make it, and the subsumption rule
+    // reports the type that it has.
+    //
+    if (candidatesOfExpectedType.getCount() == 0)
+        return coerceCheckedTerm(context, settlePendingCall(context, pending), expectedClassifier);
+
+    // One candidate that is kept is the callee. Among several, the defaults decide: the
+    // call takes the one whose parameters have the default types of the arguments.
+    //
+    const Value* callee = candidatesOfExpectedType[0];
+    if (candidatesOfExpectedType.getCount() != 1)
+        callee = findCandidateOfDefaultTypes(context, candidatesOfExpectedType, pending.arguments);
+    if (!callee)
+    {
+        reportAmbiguousPendingCall(context, pending, candidatesOfExpectedType);
+        return createErrorExpr(pending.syntax);
+    }
+    return coerceCheckedTerm(
+        context,
+        buildCallOfPendingCall(context, pending, callee),
+        expectedClassifier);
 }
 
 /// Create the constant of the type `type` that the literal `literal` is. The literal
@@ -4568,7 +4557,7 @@ BodyNode* Checker::createExprOfLiteral(const PreparedTerm& literal, const Value*
     BodyNode* expr = createNode(BodyNodeClass::ValueExpr, literal.syntax);
     expr->classifier = type;
     expr->value = literal.value;
-    if (literal.classifier == type)
+    if (literal.defaultType == type)
         return expr;
     const int64_t integer = getIntegerOfIntValue(literal.value);
     if (type == getCoreType(CoreType::UInt))

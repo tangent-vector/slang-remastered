@@ -306,6 +306,11 @@ const Value* getTypeOfFuncTypeParam(const Value* param);
 ///
 ConstArrayView<const Value*> getElementsOfTupleType(const Value* tupleType);
 
+/// Get the path to the generic declaration that `genericClassifier`, a
+/// `GenericClassifier`, classifies.
+///
+const Value* getGenericOfGenericClassifier(const Value* genericClassifier);
+
 /// Get the reference to the interface that the conformance proposition `proposition`
 /// says that a type conforms to.
 ///
@@ -598,6 +603,11 @@ public:
     /// Get the tuple type without elements.
     ///
     const Value* getUnitType() const { return m_unitType; }
+
+    /// Get the classifier of `generic`, a path to a generic declaration that states no
+    /// generic arguments. The classifier classifies that path alone.
+    ///
+    const Value* getGenericClassifier(const Value* generic);
 
     /// Get the proposition that the type `conformingType` conforms to the interface
     /// that `interfaceReference` refers to.

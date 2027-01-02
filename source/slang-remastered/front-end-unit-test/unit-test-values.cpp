@@ -12,6 +12,7 @@
 
 #include "slang-remastered/front-end-unit-test/unit-test-support.h"
 #include "slang-remastered/front-end/checker/slang-remastered-collection.h"
+#include "slang-remastered/front-end/hir/slang-remastered-value-refs.h"
 #include "slang-remastered/front-end/hir/slang-remastered-values.h"
 #include "unit-test/slang-unit-test.h"
 
@@ -460,6 +461,23 @@ SLANG_UNIT_TEST(valueTableSpecializesGenerics, NoRenderApi)
     SLANG_CHECK(getBindingOfPath(boxOfS) == boxBinding);
     SLANG_CHECK(getBaseOfPath(boxOfS) == boxRef);
     SLANG_CHECK(getArgumentsOfSpecializedValue(boxOfS).getCount() == 1);
+
+    // The classifier of a path to a generic declaration classifies that path alone, and
+    // lies one level above it: the classifier of a generic struct is a kind, and the
+    // classifier of a generic function is a type. It is no proper type.
+    //
+    const Value* classifierOfBox = values.getGenericClassifier(boxRef);
+    SLANG_CHECK_VALUE(classifierOfBox, "GenericClassifier(Box)");
+    SLANG_CHECK(classifierOfBox->level == 2);
+    SLANG_CHECK(classifierOfBox == values.getGenericClassifier(boxRef));
+    SLANG_CHECK(getGenericOfGenericClassifier(classifierOfBox) == boxRef);
+    SLANG_CHECK(!ProperType::contains(classifierOfBox));
+    const Value* classifierOfFunc =
+        values.getGenericClassifier(values.getDirectDeclRef(funcBinding));
+    SLANG_CHECK_VALUE(classifierOfFunc, "GenericClassifier(f)");
+    SLANG_CHECK(classifierOfFunc->level == 1);
+    SLANG_CHECK(classifierOfFunc != classifierOfBox);
+    SLANG_CHECK(!ProperType::contains(classifierOfFunc));
     SLANG_CHECK(getArgumentsOfSpecializedValue(boxOfS)[0] == refToS);
     SLANG_CHECK(getContentOfPath(boxRef)->contentClass == DeclContentClass::Generic);
     SLANG_CHECK(getContentOfPath(boxOfS)->contentClass == DeclContentClass::Struct);

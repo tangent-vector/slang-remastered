@@ -158,40 +158,6 @@ struct AnalysisRun
     UniverseContents* currentUniverse = &outermostUniverse;
 };
 
-/// The accesses that a place allows: a set of the enumerators of `Access`.
-///
-using AccessSet = uint8_t;
-
-/// The scope of the enumerators that name one access to a place.
-///
-struct Access
-{
-    enum Enum : AccessSet
-    {
-        /// The value that the place holds can be read.
-        ///
-        Read = 1 << 0,
-
-        /// The value that the place holds can be replaced as a whole, as an assignment
-        /// and an `out` parameter replace it.
-        ///
-        Write = 1 << 1,
-
-        /// The value that the place holds can be changed where it is, as an `inout`
-        /// parameter and a `ref` parameter change their argument.
-        ///
-        /// Every place that allows `Write` allows `Modify` today. The two differ for a
-        /// property that has a `set` accessor and no `ref` accessor, which the checker
-        /// does not handle yet.
-        ///
-        Modify = 1 << 2,
-
-        /// Every access.
-        ///
-        Everything = Read | Write | Modify,
-    };
-};
-
 /// What the checker knows about one local variable of the body that it is checking.
 ///
 struct LocalInfo
@@ -409,10 +375,6 @@ struct InstanceOfCall
     /// two it is. Null when the callee term gives no instance.
     ///
     BodyNode* expr = nullptr;
-
-    /// The accesses that the place of the instance allows, when `expr` denotes a place.
-    ///
-    AccessSet accessesOfPlace = 0;
 };
 
 /// A prepared term: what the checker makes of a term before it knows which classifier,
@@ -425,30 +387,12 @@ struct PreparedTerm
 {
     enum class Kind : uint8_t
     {
-        /// The term has a mistake that a diagnostic has reported.
+        /// Preparing the term has settled it: `expr` is its checked term, which says
+        /// everything about the term. An error term, a proper value, a place, and a
+        /// term that denotes a type, an interface, a module or a generic declaration
+        /// are each of this kind.
         ///
-        Error,
-
-        /// The term names the generic declaration `generic`, and states no generic
-        /// arguments for it. Such a term waits for its generic arguments, as an
-        /// overload set waits for a call: no value stands for the classifier of a
-        /// generic declaration yet, so the term cannot be checked against one.
-        ///
-        Generic,
-
-        /// The term is checked: `expr` is the checked term, and `type` is its
-        /// classifier. A value of the program has its type as its classifier. A type
-        /// or an interface has a kind as its classifier, and a module has the type of
-        /// modules. For a term that denotes a value of the program, `expr` computes
-        /// that value. For a term that denotes a type, an interface or a module, `expr`
-        /// is a `ValueExpr` that holds what the term denotes.
-        ///
-        Value,
-
-        /// The term denotes a place that holds a value of the type `type` and allows
-        /// `accesses`, which `expr` denotes.
-        ///
-        Place,
+        Checked,
 
         /// The term names the functions of `candidates`, which have the name `name`,
         /// and only a call can choose among them. `instance` is the instance that the
@@ -458,8 +402,8 @@ struct PreparedTerm
 
         /// The term is a numeric literal whose type depends on the type that is
         /// expected of it, and no literal with a suffix that states its type. `value`
-        /// is the constant that the literal is when no type is expected, and `type` is
-        /// the type of that constant: the default type of the literal.
+        /// is the constant that the literal is when no type is expected, and
+        /// `defaultType` is the type of that constant.
         ///
         Literal,
 
@@ -482,7 +426,7 @@ struct PreparedTerm
         PendingCall,
     };
 
-    Kind kind = Kind::Error;
+    Kind kind = Kind::Checked;
 
     /// The term of the syntax tree, or null for a term that stands for no term of the
     /// source text, which only `Checker::judgeCandidateAtParameterTypesOf` makes.
@@ -493,24 +437,13 @@ struct PreparedTerm
     ///
     const Value* value = nullptr;
 
-    /// The path to the generic declaration that a term of the kind `Generic` names.
-    ///
-    DeclRef<GenericDeclContent> generic;
-
-    /// The checked term of a term of the kind `Value`, or the expression that denotes
-    /// the place of a term of the kind `Place`.
+    /// The checked term of a term of the kind `Checked`.
     ///
     BodyNode* expr = nullptr;
 
-    /// The classifier of what a term of the kind `Value` denotes, the type of the value
-    /// that the place of a term of the kind `Place` holds, or the default type of a
-    /// term of the kind `Literal`.
+    /// The default type of a term of the kind `Literal`, which is the type of `value`.
     ///
-    const Value* classifier = nullptr;
-
-    /// The accesses that the place of a term of the kind `Place` allows.
-    ///
-    AccessSet accesses = 0;
+    const Value* defaultType = nullptr;
 
     /// The name of the functions of an overload set or of a pending call, for a
     /// message: the name that the source text writes, or the name of the nominal type
@@ -558,6 +491,114 @@ struct PreparedTerm
     ///
     const CSTTryTerm* tryTerm = nullptr;
 };
+
+/// Is `checkedTerm` an *error term*: a checked term whose classifier is the error
+/// value? Such a term stands for a term with a mistake that a diagnostic has reported.
+///
+inline bool isErrorTerm(const BodyNode* checkedTerm)
+{
+    return isErrorValue(checkedTerm->classifier);
+}
+
+/// Is `checkedTerm` a *proper value*: a checked term whose classifier is a proper type?
+///
+/// A term that denotes a type, an interface, a module or a generic declaration is no
+/// proper value: its classifier is a kind, the type of modules, or the classifier of a
+/// generic declaration. An error term is a proper value, because the error value stands
+/// in for a proper type.
+///
+inline bool isProperValue(const BodyNode* checkedTerm)
+{
+    return ProperType::contains(checkedTerm->classifier);
+}
+
+/// Has preparing `prepared` settled it as an error term?
+///
+inline bool isErrorTerm(const PreparedTerm& prepared)
+{
+    // A term of any other kind has no checked term yet.
+    //
+    if (prepared.kind != PreparedTerm::Kind::Checked)
+        return false;
+    return isErrorTerm(prepared.expr);
+}
+
+/// Has preparing `prepared` settled it as a proper value?
+///
+inline bool isProperValue(const PreparedTerm& prepared)
+{
+    // A term of any other kind has no checked term yet.
+    //
+    if (prepared.kind != PreparedTerm::Kind::Checked)
+        return false;
+    return isProperValue(prepared.expr);
+}
+
+/// Has preparing `prepared` settled it as a term that denotes a place?
+///
+inline bool doesTermDenotePlace(const PreparedTerm& prepared)
+{
+    // A term of any other kind has no checked term yet.
+    //
+    if (prepared.kind != PreparedTerm::Kind::Checked)
+        return false;
+    return prepared.expr->isPlace;
+}
+
+/// An *implicit conversion* is a way in which the language lets a value of one
+/// classifier stand where a value of another classifier is expected, without a term
+/// that asks for it. An `ImplicitConversion` says whether there is one from a
+/// classifier to another, and which it is, so that `Checker::applyImplicitConversion`
+/// can carry it out.
+///
+struct ImplicitConversion
+{
+    enum class Kind : uint8_t
+    {
+        /// The language has no implicit conversion from the one classifier to the
+        /// other.
+        ///
+        None,
+
+        /// One of the two classifiers has an error, which a diagnostic has reported, so
+        /// we cannot tell whether the code means a conversion.
+        ///
+        BlockedByError,
+
+        /// The two classifiers are the same, and the converted value is the value
+        /// itself.
+        ///
+        Identity,
+    };
+
+    Kind kind = Kind::None;
+};
+
+/// Find the implicit conversion from a value whose classifier is `classifier` to a
+/// value whose classifier is `expectedClassifier`.
+///
+/// The identity is the one implicit conversion that the front end has so far. The value
+/// table gives one value for one classifier, so two classifiers are the same when the
+/// two pointers are.
+///
+ImplicitConversion findImplicitConversion(const Value* classifier, const Value* expectedClassifier);
+
+/// Does `conversion` say that there is an implicit conversion, which
+/// `Checker::applyImplicitConversion` can carry out?
+///
+inline bool doesImplicitConversionExist(const ImplicitConversion& conversion)
+{
+    switch (conversion.kind)
+    {
+    case ImplicitConversion::Kind::None:
+    case ImplicitConversion::Kind::BlockedByError:
+        return false;
+
+    case ImplicitConversion::Kind::Identity:
+        return true;
+    }
+    SLANG_UNREACHABLE("a conversion has no kind");
+}
 
 /// A part of an argument of a call, with the part of the declared type of the parameter
 /// that takes it.
@@ -906,8 +947,8 @@ enum class OutcomeOfInference : uint8_t
     /// - Two arguments ask one declared parameter to be two types, or two
     ///   compile-time values.
     /// - No argument gives a declared parameter a generic argument.
-    /// - An argument is no value of the program: it is a name of functions, or it
-    ///   denotes a type, an interface, a module or a generic declaration.
+    /// - An argument is no proper value: it is a name of functions, or it denotes a
+    ///   type, an interface, a module or a generic declaration.
     ///
     NotApplicable,
 
@@ -2216,17 +2257,13 @@ public:
         const Scope* scope,
         UnownedStringSlice name);
 
-    /// Check `term` against `expectedClassifier`: the type that is expected of a value
-    /// of the program, or the kind that is expected of a type or of an interface.
+    /// Check `term` against `expectedClassifier`: the type that is expected of a proper
+    /// value, or the kind that is expected of a type or of an interface.
     ///
     /// Returns the checked term, whose classifier is `expectedClassifier`. Returns an
-    /// `ErrorExpr` when `term` does not check against the classifier, in which case the
-    /// function has reported why, unless a diagnostic has already reported the term.
-    ///
-    /// An `expectedClassifier` with an error, which a diagnostic has reported, is a
-    /// type, and says nothing about which type. The function then checks that the term
-    /// denotes a value of the program, as `settleTermAsValue` does, and the checked
-    /// term has whatever type the term has by its defaults.
+    /// error term when `term` does not check against the classifier, in which case the
+    /// function has reported why, unless a diagnostic has already reported the term or
+    /// the classifier.
     ///
     BodyNode* checkTerm(
         const CheckContext& context,
@@ -2236,11 +2273,10 @@ public:
     /// Check `term` where the language expects no one classifier of it. The one such
     /// position is a base of an enum, which names an interface or a tag type.
     ///
-    /// Returns the checked term, whatever its classifier is. A tuple is the tuple type
-    /// of its elements there, because the position expects no value of the program.
-    /// Returns an `ErrorExpr` for a term that only something around it can finish: a
-    /// name of functions without a call, or a generic declaration without generic
-    /// arguments. The function reports such a term as one that is no type.
+    /// Returns the checked term, whatever its classifier is, with a place read. A tuple
+    /// is the tuple type of its elements there, because the position expects no proper
+    /// value. Returns an error term for a name of functions, which only a call can
+    /// finish, and reports it as a term that is no type.
     ///
     BodyNode* checkTermOfAnyClassifier(const CheckContext& context, const CSTTerm* term);
 
@@ -2282,10 +2318,8 @@ public:
     /// Get the classifier of `value`: the value, one level above, that says what
     /// `value` is an instance of.
     ///
-    /// `value` must be a value that a term can denote. Three sorts of value are none:
+    /// `value` must be a value that a term can denote. Two sorts of value are none:
     ///
-    /// - A path to a generic declaration without its generic arguments, whose
-    ///   classifier no value stands for yet
     /// - A witness, whose classifier is its proposition, which
     ///   `getPropositionOfWitness` gives
     /// - A `FuncTypeParam`, which is a part of a function type and has no classifier
@@ -2295,21 +2329,42 @@ public:
     ///
     const Value* getClassifierOfValue(const CheckContext& context, const Value* value);
 
-    /// Report that `term` does not check against `expectedClassifier`, which must have
-    /// no error. `term` is a settled term without an error, a term of the kind
-    /// `OverloadSet`, or a term of the kind `Tuple` where `expectedClassifier` is the
-    /// kind of interfaces.
+    /// Report that `checkedTerm`, whose classifier has no error, has no implicit
+    /// conversion to `expectedClassifier`, which has no error either.
     ///
-    void reportTermThatDoesNotCheckAgainst(
+    /// The report says what the term denotes where a kind is expected, and where a type
+    /// is expected of a term that is no proper value. It states the two types for a
+    /// proper value of another type.
+    ///
+    void reportTermWithoutImplicitConversion(
         const CheckContext& context,
-        const PreparedTerm& term,
+        const BodyNode* checkedTerm,
         const Value* expectedClassifier);
 
-    /// Append to `builder` what `term` denotes, for a report that something else was
-    /// expected. `term` is a settled term without an error, or a term of the kind
-    /// `OverloadSet` or `Tuple`. The text is `an expression` for a value of the
-    /// program, the name of the functions of an overload set, `a tuple` for a tuple,
-    /// and what `appendDescriptionOfValue` gives for anything else.
+    /// Report that a term which `whatWeGot` describes stands at `range`, where
+    /// `expectedKind` is expected: the kind of interfaces or the kind of proper types.
+    ///
+    void reportTermWhereKindIsExpected(
+        const CheckContext& context,
+        const String& whatWeGot,
+        const Value* expectedKind,
+        SourceRange range);
+
+    /// Append to `builder` what `checkedTerm`, which is no error term, denotes, for a
+    /// report that something else was expected. The text is `an expression` for a
+    /// proper value, and what `appendDescriptionOfValue` gives for a term that denotes
+    /// a type, an interface, a module or a generic declaration.
+    ///
+    void appendDescriptionOfCheckedTerm(
+        const CheckContext& context,
+        StringBuilder& builder,
+        const BodyNode* checkedTerm);
+
+    /// Append to `builder` what `term`, which is no error term, denotes, for a report
+    /// that something else was expected. The text is what
+    /// `appendDescriptionOfCheckedTerm` gives for a checked term, the name of the
+    /// functions of an overload set, `a tuple` for a tuple, and `an expression` for a
+    /// literal and for a pending call.
     ///
     void appendDescriptionOfTerm(
         const CheckContext& context,
@@ -2393,6 +2448,11 @@ public:
     /// Check `prepared` against `expectedClassifier`, as `checkTerm` does for the term
     /// that it prepares.
     ///
+    /// Each kind of prepared term has a rule of its own for how it checks against a
+    /// classifier, and the function gives the term to the rule of its kind:
+    /// `coerceCheckedTerm`, `checkLiteral`, `checkTuple`, `checkPendingCall` or
+    /// `checkOverloadSet`.
+    ///
     BodyNode* checkPreparedTerm(
         const CheckContext& context,
         const PreparedTerm& prepared,
@@ -2412,79 +2472,78 @@ public:
         const Value* expectedClassifier);
 
     /// Settle `prepared`, of which no classifier is expected: decide by the defaults of
-    /// the term what an expected classifier would have decided. The result has the kind
-    /// `Error`, `Generic`, `Value` or `Place`.
+    /// the term what an expected classifier would have decided.
     ///
-    /// The function reports a name of functions, as a function that is used as a value,
-    /// and a pending call that its defaults do not decide. The result is an error term
-    /// for either.
+    /// Returns the checked term. A term that preparing has settled is its own checked
+    /// term, so a place stays a place. A literal is the constant of its default type, a
+    /// tuple is a tuple of proper values, and a pending call calls the candidate whose
+    /// parameters have the default types of its arguments. The function reports a name
+    /// of functions, as a function that is used as a value, and a pending call that its
+    /// defaults do not decide, and returns an error term for either.
     ///
-    PreparedTerm settleTerm(const CheckContext& context, const PreparedTerm& prepared);
+    BodyNode* settleTerm(const CheckContext& context, const PreparedTerm& prepared);
 
-    /// Settle `prepared` as a term that must give a value of the program, of whatever
-    /// type it has.
+    /// Settle `prepared` as a term that must be a proper value, of whatever type it
+    /// has.
     ///
-    /// Returns the expression that computes the value, or an `ErrorExpr`, as
-    /// `checkPreparedTerm` does.
+    /// Returns the expression that computes the value, with a place read. Returns an
+    /// error term, after a report, for a term that settles as a type, an interface, a
+    /// module or a generic declaration.
     ///
-    BodyNode* settleTermAsValue(const CheckContext& context, const PreparedTerm& prepared);
+    BodyNode* settleTermAsProperValue(const CheckContext& context, const PreparedTerm& prepared);
 
-    /// Settle `prepared`, a term without an error of which `expectedClassifier`, which
-    /// has no error either, is expected. A form that waits for a classifier takes the
-    /// expected one when it can: a literal, a pending call, and a tuple, which is a
-    /// tuple type where the kind of proper types is expected. The function reports a
-    /// tuple where the kind of interfaces is expected, because no tuple is an
-    /// interface. Any other term is settled by its defaults, as `settleTerm` settles
-    /// it.
+    /// Coerce `checkedTerm` to `expectedClassifier`: find the implicit conversion from
+    /// the classifier of the term to `expectedClassifier`, and apply it to the value of
+    /// the term. This is the subsumption rule of the checker, and the one place where a
+    /// checked term meets an expected classifier.
     ///
-    /// The result has the kind `Error`, `Generic`, `Value` or `Place`, and it need not
-    /// have the expected classifier: the caller compares the two.
+    /// Returns the converted value, whose classifier is `expectedClassifier`. A place
+    /// is read first, because a conversion works on a value. Returns an error term when
+    /// there is no such conversion, after a report unless one of the two classifiers
+    /// has an error, which a diagnostic has reported.
     ///
-    PreparedTerm settleTermToward(
+    BodyNode* coerceCheckedTerm(
         const CheckContext& context,
-        const PreparedTerm& prepared,
+        BodyNode* checkedTerm,
         const Value* expectedClassifier);
 
-    /// Settle `tuple`, a prepared term of the kind `Tuple`, as the tuple type of its
-    /// elements: a proper type is expected of each element, and the term denotes the
-    /// tuple type of those types.
+    /// Apply `conversion`, which must be one that exists, to `value`: a checked term
+    /// that denotes no place, and whose classifier the conversion converts from.
     ///
-    /// Returns an error term when an element denotes no proper type, which the check of
-    /// that element has reported.
+    /// Returns the checked term of the converted value.
     ///
-    PreparedTerm settleTupleAsTupleType(const CheckContext& context, const PreparedTerm& tuple);
+    BodyNode* applyImplicitConversion(const ImplicitConversion& conversion, BodyNode* value);
 
-    /// Get the checked term of the settled term `settled`, whatever its classifier is.
-    /// A place is read there. Returns an `ErrorExpr` for a term with an error.
+    /// Get the checked term that gives the value of `checkedTerm` where a value is
+    /// used: a read of the place for a term that denotes a place, and the term itself
+    /// for any other term.
     ///
-    /// `settled` must not be of the kind `Generic`: a generic declaration without
-    /// generic arguments has no classifier, and no checked term stands for it.
-    ///
-    BodyNode* getCheckedTermOfSettledTerm(const PreparedTerm& settled);
+    BodyNode* readIfPlace(BodyNode* checkedTerm);
+    BodyNode* checkLiteral(
+        const CheckContext& context,
+        const PreparedTerm& literal,
+        const Value* expectedClassifier);
+    BodyNode* checkTuple(
+        const CheckContext& context,
+        const PreparedTerm& tuple,
+        const Value* expectedClassifier);
+    BodyNode* checkTupleAsTupleType(const CheckContext& context, const PreparedTerm& tuple);
+    BodyNode* checkOverloadSet(
+        const CheckContext& context,
+        const PreparedTerm& overloadSet,
+        const Value* expectedClassifier);
 
     /// Get the container whose members a member term names when its settled base is
-    /// `base`, which has no error: the type of a base that denotes a value of the
-    /// program, and otherwise what the base denotes itself, which is a module, a type,
-    /// an interface or a generic declaration.
-    ///
-    const Value* getContainerOfMembersOfBase(const CheckContext& context, const PreparedTerm& base);
-
-    /// Does the settled term `term`, which has no error, denote a value of the program
-    /// whose type is of the core type `coreType`?
-    ///
-    bool doesTermDenoteValueOfCoreType(const PreparedTerm& term, CoreType coreType);
-
-    /// Get what the settled term `settled` denotes. `settled` must have no error, and
-    /// must denote no value of the program: it denotes a type, an interface, a module
+    /// `base`, which is no error term: the type of a base that is a proper value, and
+    /// otherwise what the base denotes itself, which is a module, a type, an interface
     /// or a generic declaration.
     ///
-    /// For a term of the kind `Value`, the result is the value of its checked term, as
-    /// `getValueOfTerm` gives it at the rate `Rate::Link`. A term of the kind `Generic`
-    /// has no checked term, because no value stands for the classifier of a generic
-    /// declaration yet. The result is then the path that the prepared term holds, which
-    /// is the one value of a term that does not come from a checked term.
+    const Value* getContainerOfMembersOfBase(const CheckContext& context, const BodyNode* base);
+
+    /// Is `checkedTerm`, which is no error term, a proper value whose type is of the
+    /// core type `coreType`?
     ///
-    const Value* getValueOfSettledTerm(const CheckContext& context, const PreparedTerm& settled);
+    bool isProperValueOfCoreType(const BodyNode* checkedTerm, CoreType coreType);
 
     /// Check `prepared` as a term that is expected to give a value of the type `Bool`
     /// of the core module, as a condition is.
@@ -2777,9 +2836,9 @@ private:
         const JudgmentOfGenericArguments& judgment);
 
     /// Get the array type that the subscript term `term` denotes when its base is
-    /// `base`, a settled term without an error that denotes no value of the program:
-    /// the struct `Array` of the core module at the generic arguments that `base` and
-    /// the term between the brackets state, in that order.
+    /// `base`, which wraps a checked term that is neither an error term nor a proper
+    /// value: the struct `Array` of the core module at the generic arguments that
+    /// `base` and the term between the brackets state, in that order.
     ///
     /// Returns the error value, after a report, when the term does not state exactly
     /// one term between its brackets. Returns the error value as well when
@@ -2881,35 +2940,36 @@ private:
         PassingMode& outPassingMode);
     const Value* normalizeReference(const CheckContext& context, const Value* path);
 
-    /// Make the prepared term of the kind `Error` for `term`, whose mistake a
+    /// Make the prepared term for `term` that wraps an error term, whose mistake a
     /// diagnostic has reported.
     ///
     PreparedTerm makeErrorTerm(const CSTTerm* term);
 
-    /// Make the prepared term of the kind `Value` for `term`, whose checked term is
+    /// Make the prepared term of the kind `Checked` for `term`, whose checked term is
     /// `expr`.
     ///
-    PreparedTerm makeValueTerm(const CSTTerm* term, BodyNode* expr);
+    PreparedTerm makeCheckedTerm(const CSTTerm* term, BodyNode* expr);
 
-    /// Make the prepared term for `term`, which denotes `value` itself: a type, an
-    /// interface, a module, a generic declaration, a constant, or a reference to an
-    /// enum case or to a generic value parameter. The term is of the kind `Generic`
-    /// when `value` is a path to a generic declaration without its generic arguments.
-    /// Otherwise it is of the kind `Value`, and its checked term is a `ValueExpr` that
-    /// holds `value`, with the classifier of `value`.
+    /// Create the checked term for the syntax node `syntaxNode` that denotes `value`
+    /// itself: a type, an interface, a module, a generic declaration, a constant, or a
+    /// reference to an enum case or to a generic value parameter. It is a `ValueExpr`
+    /// that holds `value`, with the classifier of `value`.
     ///
     /// `value` must be a value that a term can denote, as `getClassifierOfValue`
     /// requires, and must not be the error value.
+    ///
+    BodyNode* createValueExpr(
+        const CheckContext& context,
+        const CSTNode* syntaxNode,
+        const Value* value);
+
+    /// Make the prepared term for `term`, which denotes `value` itself, as
+    /// `createValueExpr` describes.
     ///
     PreparedTerm makeTermThatDenotesValue(
         const CheckContext& context,
         const CSTTerm* term,
         const Value* value);
-
-    /// Make the prepared term of the kind `Place` for `term`, whose place `expr`
-    /// denotes and allows `accesses`.
-    ///
-    PreparedTerm makePlaceTerm(const CSTTerm* term, BodyNode* expr, AccessSet accesses);
 
     /// Make the prepared term of the kind `OverloadSet` for `term`, which names the
     /// functions of `functions` by the name `name`. `container` is the reference
@@ -2939,8 +2999,7 @@ private:
         const CheckContext& context,
         const CSTTerm* term,
         const DeclBinding* field,
-        BodyNode* instance,
-        AccessSet accessesOfInstance);
+        BodyNode* instance);
     PreparedTerm prepareNameTerm(const CheckContext& context, const CSTNameTerm* term);
     PreparedTerm prepareNameWithoutGenericArguments(
         const CheckContext& context,
@@ -2972,12 +3031,12 @@ private:
     PreparedTerm prepareKeywordTerm(const CheckContext& context, const CSTKeywordTerm* term);
     PreparedTerm prepareLiteralTerm(const CheckContext& context, const CSTLiteralTerm* term);
     PreparedTerm prepareTupleTerm(const CheckContext& context, const CSTTupleTerm* term);
-    PreparedTerm prepareBaseOfSubscript(const CheckContext& context, const CSTTerm* base);
+    BodyNode* settleBaseOfSubscript(const CheckContext& context, const CSTTerm* base);
     BodyNode* checkIndexOfSubscript(const CheckContext& context, const CSTTerm* index);
     PreparedTerm prepareElementsOfVectorByName(
         const CheckContext& context,
         const CSTMemberTerm* term,
-        const PreparedTerm& vector);
+        BodyNode* vector);
     PreparedTerm prepareRequirementNamedInsideInterface(
         const CheckContext& context,
         const CSTTerm* term,
@@ -2995,7 +3054,7 @@ private:
     PreparedTerm prepareSubscriptTermWithBase(
         const CheckContext& context,
         const CSTSubscriptTerm* term,
-        const PreparedTerm& base);
+        BodyNode* base);
     PreparedTerm prepareCallTerm(
         const CheckContext& context,
         const CSTCallTerm* term,
@@ -3130,10 +3189,33 @@ private:
         BodyNode* call,
         const DeclBinding* function,
         const CSTTryTerm* tryTerm);
-    PreparedTerm settlePendingCall(
+
+    /// Settle `pending`, a term of the kind `PendingCall`, of which no type is
+    /// expected: the call calls the one candidate whose parameters have the default
+    /// types of the arguments.
+    ///
+    /// Returns the checked term of the call, or an error term, after a report that the
+    /// call is ambiguous, when there is no such candidate.
+    ///
+    BodyNode* settlePendingCall(const CheckContext& context, const PreparedTerm& pending);
+    BodyNode* buildCallOfPendingCall(
         const CheckContext& context,
         const PreparedTerm& pending,
-        const Value* expectedType);
+        const Value* callee);
+    void reportAmbiguousPendingCall(
+        const CheckContext& context,
+        const PreparedTerm& pending,
+        const List<const Value*>& candidates);
+
+    /// Check `pending`, a term of the kind `PendingCall`, against `expectedClassifier`:
+    /// the expected type chooses among the candidates that the call has left.
+    ///
+    /// Returns the checked term of the call, as `checkPreparedTerm` does.
+    ///
+    BodyNode* checkPendingCall(
+        const CheckContext& context,
+        const PreparedTerm& pending,
+        const Value* expectedClassifier);
 
     /// Can `argument` be passed to a parameter of a function that has the type
     /// `paramType` and the passing mode `passingMode`?
@@ -3160,8 +3242,9 @@ private:
     ///
     /// An argument that stands for no term of the source text, which
     /// `judgeCandidateAtParameterTypesOf` makes, states a type alone. Nothing can check
-    /// such an argument, and it can be passed when `doesClassifierCheckAgainst` holds
-    /// for its type and `paramType`. Neither of the two types may have an error.
+    /// such an argument, and it can be passed when `findImplicitConversion` finds a
+    /// conversion from its type to `paramType`. Neither of the two types may have an
+    /// error.
     ///
     bool canPassAsValue(
         const CheckContext& context,
@@ -3247,11 +3330,11 @@ private:
     ///
     /// - A term whose settling reports a diagnostic, such as an overload set, a pending
     ///   call that its defaults do not decide, and a tuple with such an element
-    /// - A term that denotes no value of the program: a type, an interface, a module or
-    ///   a generic declaration
+    /// - A term that settles as no proper value: a type, an interface, a module or a
+    ///   generic declaration
     ///
-    /// Returns the error value for a term of the kind `Error`. The default type of any
-    /// other term with an error, which a diagnostic has reported, has an error.
+    /// Returns the error value for an error term. The default type of any other term
+    /// with an error, which a diagnostic has reported, has an error.
     ///
     const Value* findDefaultType(const CheckContext& context, const PreparedTerm& prepared);
     const Value* findCandidateOfDefaultTypes(
@@ -3552,23 +3635,6 @@ const Scope* getScopeOfRequirementsOfProposition(ValueRef<ConformanceProposition
 /// Is `type` the type of the values of an enum?
 ///
 bool isEnumType(const Value* type);
-
-/// Does the settled term `settled`, which has no error, denote a value of the program:
-/// a value that a proper type classifies, or a place that holds one?
-///
-/// A term that denotes a type, an interface, a module or a generic declaration denotes
-/// no value of the program.
-///
-bool doesTermDenoteValueOfProgram(const PreparedTerm& settled);
-
-/// Does a settled term whose classifier is `classifier` check against
-/// `expectedClassifier`?
-///
-/// The checker handles no conversion yet, so such a term checks against its own
-/// classifier alone. The value table gives one value for one classifier, so two
-/// classifiers are the same when the two pointers are.
-///
-bool doesClassifierCheckAgainst(const Value* classifier, const Value* expectedClassifier);
 
 /// Find the tuple type that gives `tuple`, a prepared term of the kind `Tuple`, a type
 /// for each of its elements: `classifier`, when it is a tuple type with as many
