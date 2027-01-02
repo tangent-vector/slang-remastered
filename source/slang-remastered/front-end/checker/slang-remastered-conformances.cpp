@@ -3501,15 +3501,21 @@ MembersThroughWitness Checker::findMembersThroughWitnesses(
             continue;
         }
 
-        // A witness whose proposition has an error gives no scope, and a diagnostic
-        // has reported it.
+        // A diagnostic has reported a witness whose proposition is the error value. We
+        // do not know which interface such a witness is about, so it gives no member.
         //
-        const Scope* requirements = getScopeOfRequirementsOfWitness(context, witness);
-        if (!requirements)
+        const Value* proposition = getPropositionOfWitness(context, witness);
+        if (isErrorValue(proposition))
         {
             hasWitnessWithError = true;
             continue;
         }
+
+        // Any other proposition of a witness is a conformance proposition, and a term
+        // reaches the requirements of its interface through the witness.
+        //
+        const Scope* requirements =
+            getScopeOfRequirementsOfProposition(cast<ConformanceProposition>(proposition));
         const ConstArrayView<const DeclBinding*> members =
             findBindingsWithName(*requirements, name);
         if (members.getCount() == 0)
@@ -3551,13 +3557,8 @@ MembersThroughWitness Checker::findMembersThroughWitnesses(
     return result;
 }
 
-const Scope* Checker::getScopeOfRequirementsOfWitness(
-    const CheckContext& context,
-    const Value* witness)
+const Scope* getScopeOfRequirementsOfProposition(ValueRef<ConformanceProposition> proposition)
 {
-    const Value* proposition = getPropositionOfWitness(context, witness);
-    if (!isValueOfClass(proposition, ValueClass::ConformanceProposition))
-        return nullptr;
     return getContentOfPath(getInterfaceOfConformanceProposition(proposition))->memberScope;
 }
 

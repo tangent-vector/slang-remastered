@@ -744,6 +744,26 @@ BodyNode* Checker::checkTermAsBool(const CheckContext& context, const PreparedTe
     return checkPreparedTerm(context, prepared, getCoreType(CoreType::Bool));
 }
 
+bool doesClassifierCheckAgainst(const Value* classifier, const Value* expectedClassifier)
+{
+    return classifier == expectedClassifier;
+}
+
+BodyNode* Checker::tryCheckPreparedTerm(
+    const CheckContext& context,
+    const PreparedTerm& prepared,
+    const Value* expectedClassifier)
+{
+    // The trial drops what the check reports, and a check that reports has not given a
+    // term that the caller can use.
+    //
+    Trial trial(context);
+    BodyNode* checkedTerm = checkPreparedTerm(context, prepared, expectedClassifier);
+    if (trial.hasReported())
+        return nullptr;
+    return checkedTerm;
+}
+
 BodyNode* Checker::checkPreparedTerm(
     const CheckContext& context,
     const PreparedTerm& prepared,
@@ -788,11 +808,7 @@ BodyNode* Checker::checkPreparedTerm(
         return createErrorExpr(prepared.syntax);
     }
 
-    // The term checks only when its classifier is the expected one, because the checker
-    // handles no conversion yet. The value table gives one value for one classifier, so
-    // two classifiers are the same when the two pointers are.
-    //
-    if (settled.classifier == expectedClassifier)
+    if (doesClassifierCheckAgainst(settled.classifier, expectedClassifier))
         return getCheckedTermOfSettledTerm(settled);
 
     // A classifier with an error is the result of a mistake that has been reported, so
@@ -1225,19 +1241,18 @@ bool isJudgmentThatParamDoesNotAcceptArgument(const JudgmentOfGenericArgument& j
     SLANG_UNREACHABLE("a judgment of a generic argument has no kind");
 }
 
-BodyNode* Checker::getCheckedTermOfGenericArgument(
+BodyNode* Checker::tryCheckGenericArgument(
     const CheckContext& context,
     PreparedGenericArgument& ioArgument,
     const Value* classifier)
 {
-    for (const PreparedGenericArgument::CheckedTermOfClassifier& earlier : ioArgument.checkedTerms)
+    for (const PreparedGenericArgument::CheckAgainstClassifier& earlier : ioArgument.checks)
     {
         if (earlier.classifier == classifier)
             return earlier.checkedTerm;
     }
-    BodyNode* checkedTerm = checkPreparedTerm(context, ioArgument.term, classifier);
-    ioArgument.checkedTerms.add(
-        PreparedGenericArgument::CheckedTermOfClassifier{classifier, checkedTerm});
+    BodyNode* checkedTerm = tryCheckPreparedTerm(context, ioArgument.term, classifier);
+    ioArgument.checks.add(PreparedGenericArgument::CheckAgainstClassifier{classifier, checkedTerm});
     return checkedTerm;
 }
 
@@ -1278,19 +1293,20 @@ JudgmentOfGenericArgument Checker::judgeGenericArgument(
     if (isErrorValue(classifier))
         return judgment;
 
-    // The argument must be a term that can check against the classifier. We ask before
-    // we check the argument, because the check reports a term that does not check, and
-    // a judgment does not report that a parameter does not accept its argument: another
-    // declaration with the same name can accept the argument.
+    // The argument must check against the classifier. We check it in a trial, which
+    // drops the report of an argument that does not check: a judgment does not report
+    // that a parameter does not accept its argument, because another declaration with
+    // the same name can accept the argument.
     //
     // The classifier of the parameter is stated in terms of the generic parameters of
     // its declaration, and the classifier of the argument in terms of the code that
-    // states the argument. We can compare the two as they are only because neither the
-    // kind of proper types nor a type that `getTypeOfGenericValueParam` gives names a
-    // generic parameter.
+    // states the argument. The check can compare the two as they are only because
+    // neither the kind of proper types nor a type that `getTypeOfGenericValueParam`
+    // gives names a generic parameter.
     //
     SLANG_ASSERT(!doesClassifierOfGenericParamStateGenericArguments(classifier));
-    if (!canTermCheckAgainst(context, argument, classifier))
+    const BodyNode* checkedTerm = tryCheckGenericArgument(context, ioArgument, classifier);
+    if (!checkedTerm)
     {
         judgment.kind = JudgmentOfGenericArgument::Kind::DoesNotCheck;
         return judgment;
@@ -1299,7 +1315,6 @@ JudgmentOfGenericArgument Checker::judgeGenericArgument(
     // The value of the argument is the value of its checked term, which must be known
     // at link time: every generic parameter takes its argument at that rate.
     //
-    const BodyNode* checkedTerm = getCheckedTermOfGenericArgument(context, ioArgument, classifier);
     const EvaluationOfExpr evaluation = evaluateExpr(context, checkedTerm, Rate::Link);
     switch (evaluation.kind)
     {
@@ -1695,19 +1710,17 @@ void Checker::reportGenericArgumentWithoutValue(
         diagnoseNotSupportedYet(context, judgment.unsupportedConstruct, range);
         return;
 
-    // The judgment comes from `canTermCheckAgainst`, which reports nothing. The check
-    // of the argument against the classifier of the parameter applies the same rules,
-    // and reports why the argument does not check, with a report for each element of a
-    // tuple that does not. We run it for that report alone.
+    // The judgment comes from a check of the argument in a trial, which dropped what
+    // the check reported. We make the same check again, outside a trial, for its report
+    // alone: it says why the argument does not check, with a report for each element of
+    // a tuple that does not.
     //
     case JudgmentOfGenericArgument::Kind::DoesNotCheck:
         {
-            const BodyNode* checkedTerm = checkPreparedTerm(
-                context,
-                argument,
-                getClassifierOfDeclaredParam(context, parameter));
-            SLANG_ASSERT(checkedTerm->nodeClass == BodyNodeClass::ErrorExpr);
-            SLANG_UNUSED(checkedTerm);
+            const Index diagnosticCountBefore = context.run->diagnostics.getCount();
+            checkPreparedTerm(context, argument, getClassifierOfDeclaredParam(context, parameter));
+            SLANG_ASSERT(context.run->diagnostics.getCount() > diagnosticCountBefore);
+            SLANG_UNUSED(diagnosticCountBefore);
             return;
         }
 
@@ -2113,9 +2126,9 @@ const Value* Checker::getTypeOfReference(const CheckContext& context, const Valu
     // of the proposition that the witness proves. That proposition is never the
     // error value, by how such a reference comes about:
     //
-    // - A term reaches a requirement through a witness whose scope of requirements
-    //   `getScopeOfRequirementsOfWitness` gives, and that function gives no scope
-    //   for a witness whose proposition is the error value.
+    // - A term reaches a requirement through a witness that
+    //   `findMembersThroughWitnesses` gives, and that function passes over a witness
+    //   whose proposition is the error value.
     // - A name inside an interface reaches a requirement through the self witness of
     //   the interface, whose proposition is never the error value.
     // - The reference to the conformance requirement of a base of an associated

@@ -66,6 +66,15 @@ public:
     ///
     void flushTo(DiagnosticSink* sink);
 
+    /// Get the number of diagnostics that the buffer holds.
+    ///
+    Index getCount() const { return m_entries.getCount(); }
+
+    /// Drop each diagnostic that the buffer received after its first `count`
+    /// diagnostics. The buffer must hold at least `count` diagnostics.
+    ///
+    void dropDiagnosticsAfterFirst(Index count);
+
 private:
     /// One diagnostic that the buffer holds.
     ///
@@ -440,7 +449,8 @@ struct PreparedTerm
 
     Kind kind = Kind::Error;
 
-    /// The term of the syntax tree.
+    /// The term of the syntax tree, or null for a term that stands for no term of the
+    /// source text, which only `Checker::judgeCandidateAtParameterTypesOf` makes.
     ///
     const CSTTerm* syntax = nullptr;
 
@@ -640,34 +650,37 @@ const CSTTerm* getTypeTermOrNull(const CSTTypeAscriptionClause* clause);
 /// call, whose arguments are compile-time values.
 ///
 
-/// A generic argument of a term: its prepared term, and the checked term that the
-/// checker has given the argument for each classifier that a declared parameter has
-/// expected of it.
+/// A generic argument of a term: its prepared term, and the result of the check of the
+/// argument against each classifier that a declared parameter has expected of it.
 ///
 /// Several declarations can take the generic arguments of one term, as the functions of
 /// an overload set can, and the classifier of the parameter that takes an argument says
 /// what the argument is. The checker therefore prepares an argument once, and judges it
 /// against the classifier of a declared parameter once for each declaration. It checks
-/// the argument against a classifier the first time that a declared parameter with that
-/// classifier takes it. A later judgment against the same classifier uses the same
-/// checked term, so that the check reports a mistake of the argument once.
+/// the argument against a classifier, in a trial, the first time that a declared
+/// parameter with that classifier takes it. A later judgment against the same
+/// classifier uses the result of that check.
 ///
 struct PreparedGenericArgument
 {
     PreparedTerm term;
 
-    /// The checked term of the argument against one classifier.
+    /// The result of the check of the argument against one classifier.
     ///
-    struct CheckedTermOfClassifier
+    struct CheckAgainstClassifier
     {
         const Value* classifier = nullptr;
+
+        /// The checked term of the argument against `classifier`, or null when the
+        /// argument does not check against it.
+        ///
         BodyNode* checkedTerm = nullptr;
     };
 
-    /// The checked terms that the checker has given the argument so far, each for
+    /// The checks of the argument that the checker has made so far, each against
     /// another classifier.
     ///
-    List<CheckedTermOfClassifier> checkedTerms;
+    List<CheckAgainstClassifier> checks;
 };
 
 /// Does `result`, the result of a request for a fact of `Initializer` or of `Body`,
@@ -1340,6 +1353,57 @@ struct CheckContext
     const Scope* parameterScopeWhoseWhereClausesHold = nullptr;
 };
 
+/// A *trial* is a stretch of checking in which the checker reports nothing to the user:
+/// the trial drops each diagnostic that the checking reports in it.
+///
+/// The checker runs an operation in a trial where it has to know whether the operation
+/// succeeds before it can say what the code means: whether a candidate of a call takes
+/// an argument, for example. It asks by doing the operation, and the operation has
+/// succeeded when it has reported nothing. The checker keeps what an operation that
+/// succeeded built, and drops what any other operation built, so the rules of the
+/// operation are stated once, in the operation.
+///
+/// A trial lasts from the construction of a `Trial` to its destruction, and covers the
+/// diagnostics of one run. An analysis that the checking asks for in the meantime is a
+/// run of its own. Its diagnostics are about another declaration, and they hold
+/// whatever the checker learns from the trial, so they are no part of the trial.
+///
+/// A warning counts as any other diagnostic does. The checker reports a warning only
+/// for a literal that its type cannot represent, while it prepares the literal.
+///
+class Trial
+{
+public:
+    /// Begin a trial in the run of `context`.
+    ///
+    explicit Trial(const CheckContext& context);
+
+    Trial(const Trial&) = delete;
+    Trial& operator=(const Trial&) = delete;
+
+    /// End the trial, and drop each diagnostic that the run has reported since the
+    /// trial began.
+    ///
+    ~Trial();
+
+    /// Has the run reported a diagnostic since the trial began?
+    ///
+    bool hasReported() const;
+
+private:
+    /// The run whose diagnostics the trial covers.
+    ///
+    AnalysisRun& m_run;
+
+    /// The number of diagnostics that the run held when the trial began.
+    ///
+    Index m_diagnosticCountAtStart;
+
+    /// The number of cycles that the run had reported when the trial began.
+    ///
+    Index m_reportedCycleCountAtStart;
+};
+
 /// The checker of one module.
 ///
 class Checker
@@ -1819,15 +1883,6 @@ public:
     ///
     const Value* findWitnessOfTypeParameter(const CheckContext& context, const Value* type);
 
-    /// Get the scope that holds the requirements of the interface that the witness
-    /// `witness` is about, which are the members that a term reaches through the
-    /// witness.
-    ///
-    /// Returns null when the proposition of the witness is the error value, which a
-    /// diagnostic has reported.
-    ///
-    const Scope* getScopeOfRequirementsOfWitness(const CheckContext& context, const Value* witness);
-
     /// Get the proposition that the witness `witness` proves, at the generic arguments
     /// of `witness`. `witness` must be a witness: an abstract witness, a path to a
     /// conformance of a nominal type, or an implied witness.
@@ -2277,6 +2332,19 @@ public:
         const PreparedTerm& prepared,
         const Value* expectedClassifier);
 
+    /// Check `prepared` against `expectedClassifier` in a trial, for code that has to
+    /// know whether the term checks before it can say what the code means.
+    ///
+    /// Returns the checked term when the check reports nothing, and null when the check
+    /// reports a diagnostic, which the trial drops. The check of a term with an error
+    /// reports nothing, because a diagnostic has reported the error, so such a term
+    /// gives its `ErrorExpr`.
+    ///
+    BodyNode* tryCheckPreparedTerm(
+        const CheckContext& context,
+        const PreparedTerm& prepared,
+        const Value* expectedClassifier);
+
     /// Settle `prepared`, of which no classifier is expected: decide by the defaults of
     /// the term what an expected classifier would have decided. The result has the kind
     /// `Error`, `Generic`, `Value` or `Place`.
@@ -2507,33 +2575,31 @@ private:
     /// `ioArgument`, a prepared generic argument, and find the value of the argument
     /// when it does.
     ///
-    /// The function asks `canTermCheckAgainst` first. The judgment is of the kind
-    /// `DoesNotCheck` for an argument that cannot check against the classifier of the
-    /// parameter, and the function then neither checks the argument nor reports
-    /// anything. It checks any other argument, through
-    /// `getCheckedTermOfGenericArgument`, and that check reports a mistake inside the
-    /// argument. The judgment is of the kind `BlockedByError` when the checked term has
-    /// an error.
+    /// The function checks the argument against the classifier of the parameter in a
+    /// trial, through `tryCheckGenericArgument`. The judgment is of the kind
+    /// `DoesNotCheck` for an argument whose check reports a diagnostic, and of the kind
+    /// `BlockedByError` when the checked term has an error that a diagnostic has
+    /// reported.
     ///
-    /// The function does not report that the parameter does not accept the argument, or
-    /// that the argument has no value, because another declaration with the same name
-    /// can take the argument. `reportGenericArgumentWithoutValue` reports a judgment.
+    /// The function reports nothing: not that the parameter does not accept the
+    /// argument, and not that the argument has no value, because another declaration
+    /// with the same name can take the argument. `reportGenericArgumentWithoutValue`
+    /// reports a judgment.
     ///
     JudgmentOfGenericArgument judgeGenericArgument(
         const CheckContext& context,
         const DeclBinding* parameter,
         PreparedGenericArgument& ioArgument);
 
-    /// Get the checked term of `ioArgument` against `classifier`: the checked term of
-    /// an earlier check against the same classifier when `ioArgument` holds one, and
-    /// otherwise the result of a check now, which the function adds to `ioArgument`.
-    /// `canTermCheckAgainst` must hold for the argument and `classifier`.
+    /// Check `ioArgument` against `classifier` in a trial, as `tryCheckPreparedTerm`
+    /// checks its term, unless `ioArgument` holds the result of an earlier check
+    /// against the same classifier. The function adds the result of a check that it
+    /// makes to `ioArgument`.
     ///
-    /// Several declarations can take one argument, and each judges it against the
-    /// classifier of its own parameter. Keeping the checked term lets the check report
-    /// a mistake inside the argument once.
+    /// Returns the checked term, or null when the argument does not check against
+    /// `classifier`.
     ///
-    BodyNode* getCheckedTermOfGenericArgument(
+    BodyNode* tryCheckGenericArgument(
         const CheckContext& context,
         PreparedGenericArgument& ioArgument,
         const Value* classifier);
@@ -3003,32 +3069,12 @@ private:
         const PreparedTerm& pending,
         const Value* expectedType);
 
-    /// Can `term` check against `classifier`, a type or a kind?
-    ///
-    /// The function answers for code that has to choose before it checks: among the
-    /// candidates of a call, among the declarations that can take a generic argument,
-    /// and between the two meanings of a subscript term. It reports nothing. It answers
-    /// `true` for a term or a classifier with an error, which a diagnostic has reported
-    /// and which rules nothing out.
-    ///
-    /// The function states the rules of `settleTermToward` and of `checkPreparedTerm` a
-    /// second time, as a question, so a change to those rules changes this function as
-    /// well. When the answer is `false`, `checkPreparedTerm` reports the term and gives
-    /// an `ErrorExpr` for it, which `reportGenericArgumentWithoutValue` relies on. An
-    /// answer of `true` promises less: the check can still report a mistake inside the
-    /// term, or a pending call that the classifier does not decide.
-    ///
-    bool canTermCheckAgainst(
-        const CheckContext& context,
-        const PreparedTerm& term,
-        const Value* classifier);
-
     /// Can `argument` be passed to a parameter of a function that has the type
     /// `paramType` and the passing mode `passingMode`?
     ///
-    /// A parameter that takes a value takes an argument that can check against its
-    /// type, as `canTermCheckAgainst` tells. A parameter that takes a place takes a
-    /// place that holds a value of its type and allows what the mode needs.
+    /// A parameter that takes a value takes an argument that checks against its type,
+    /// which `canPassAsValue` tells. A parameter that takes a place takes a place that
+    /// holds a value of its type and allows what the mode needs.
     ///
     /// The function reports nothing, and answers `true` for an argument with an error.
     /// `passArgument` does the passing.
@@ -3038,6 +3084,23 @@ private:
         const PreparedTerm& argument,
         const Value* paramType,
         PassingMode passingMode);
+
+    /// Can `argument` be passed to a parameter that takes a value of the type
+    /// `paramType`?
+    ///
+    /// The function answers by checking the argument against `paramType` in a trial, as
+    /// `tryCheckPreparedTerm` does, so it reports nothing, and it answers `true` for an
+    /// argument or a type with an error that a diagnostic has reported.
+    ///
+    /// An argument that stands for no term of the source text, which
+    /// `judgeCandidateAtParameterTypesOf` makes, states a type alone. Nothing can check
+    /// such an argument, and it can be passed when `doesClassifierCheckAgainst` holds
+    /// for its type and `paramType`. Neither of the two types may have an error.
+    ///
+    bool canPassAsValue(
+        const CheckContext& context,
+        const PreparedTerm& argument,
+        const Value* paramType);
     BodyNode* passArgument(
         const CheckContext& context,
         const PreparedTerm& argument,
@@ -3110,11 +3173,18 @@ private:
         const Value* type);
 
     /// Find the default type of `prepared`: the type that the term has when no type is
-    /// expected of it. Returns null for a term that has no default type: an overload
-    /// set, a generic declaration, a term that denotes a type, an interface or a
-    /// module, a pending call that its defaults do not decide, or a tuple with an
-    /// element that has no default type. Returns the error value for a term with an
-    /// error.
+    /// expected of it, which is the type of the term as `settleTerm` settles it. The
+    /// function settles the term in a trial, so it reports nothing.
+    ///
+    /// Returns null for a term that has no default type:
+    ///
+    /// - A term whose settling reports a diagnostic, such as an overload set, a pending
+    ///   call that its defaults do not decide, and a tuple with such an element
+    /// - A term that denotes no value of the program: a type, an interface, a module or
+    ///   a generic declaration
+    ///
+    /// Returns the error value for a term of the kind `Error`. The default type of any
+    /// other term with an error, which a diagnostic has reported, has an error.
     ///
     const Value* findDefaultType(const CheckContext& context, const PreparedTerm& prepared);
     const Value* findCandidateOfDefaultTypes(
@@ -3407,6 +3477,11 @@ void appendDescriptionOfValue(StringBuilder& builder, const Value* value);
 ///
 const Scope* getMemberScopeOfContainer(const Value* value);
 
+/// Get the scope that holds the requirements of the interface of `proposition`, which
+/// are the members that a term reaches through a witness of the proposition.
+///
+const Scope* getScopeOfRequirementsOfProposition(ValueRef<ConformanceProposition> proposition);
+
 /// Is `type` the type of the values of an enum?
 ///
 bool isEnumType(const Value* type);
@@ -3418,6 +3493,15 @@ bool isEnumType(const Value* type);
 /// no value of the program.
 ///
 bool doesTermDenoteValueOfProgram(const PreparedTerm& settled);
+
+/// Does a settled term whose classifier is `classifier` check against
+/// `expectedClassifier`?
+///
+/// The checker handles no conversion yet, so such a term checks against its own
+/// classifier alone. The value table gives one value for one classifier, so two
+/// classifiers are the same when the two pointers are.
+///
+bool doesClassifierCheckAgainst(const Value* classifier, const Value* expectedClassifier);
 
 /// Find the tuple type that gives `tuple`, a prepared term of the kind `Tuple`, a type
 /// for each of its elements: `classifier`, when it is a tuple type with as many

@@ -62,6 +62,7 @@ They state aims, and the maintainer weighs them against each other where they pu
   It changes in order to keep building after a removal elsewhere in the compiler, or in order to widen the common subset.
 - **Shared diagnostic IDs.**
   Where the legacy front end has a diagnostic for a condition, the remastered front end reports that condition under the same diagnostic ID, so that one test can state what it expects from both front ends.
+  A diagnostic of the legacy front end for a special case is the exception, as one about a single type of the core module is: where the remastered front end handles the case by a general rule, it reports the diagnostic of that rule.
 - **Specification with implementation.**
   A feature enters the remastered front end together with the text of the specification that defines it.
 - **Grammar before parser.**

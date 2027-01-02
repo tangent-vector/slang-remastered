@@ -131,6 +131,7 @@ Three facts about the generated code are particular to the front end:
 
 The remastered front end reports a condition under the diagnostic ID under which the legacy front end reports it ([Design Principles](../../../docs/remastered/README.md#design-principles), "Shared diagnostic IDs").
 A condition is the same only where both languages make it the same thing: the legacy lexer warns that it reads `0755` as an octal literal, and the lexer of the remastered front end rejects that literal, so the two report under different IDs.
+The principle excepts a diagnostic of the legacy front end for a special case that the remastered front end handles by a general rule, and the conditions below are of that kind.
 
 `source/slang/slang-diagnostics.lua` is the Lua catalog of diagnostics: each of its definitions gives a diagnostic its diagnostic ID, its severity and its messages.
 A diagnostic that both front ends report has one definition there, and so one wording.

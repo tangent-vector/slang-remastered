@@ -1609,17 +1609,24 @@ SLANG_UNIT_TEST(expressionsReportMisuse, NoRenderApi)
 
     // A position whose expected type has an error expects a value all the same, so a
     // type there is reported, and no expression of the body denotes a type: the initial
-    // value of a variable, an argument of a call, the value of a `return`, and the
-    // value of an assignment.
+    // value of a variable, the value of a `return`, and the value of an assignment.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f() { let x: Nope = Int; }",
         "30015 31435");
+
+    // A function takes no type as an argument, whether or not the type of its parameter
+    // has an error, so the call has no applicable function.
+    //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func g(a: Nope) {} func f() { g(Int); }",
-        "30015 31435");
+        "30015 39999");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func g(a: Int) {} func f() { g(Int); }",
+        "39999");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f() -> Nope { return Int; }",
@@ -1793,6 +1800,28 @@ SLANG_UNIT_TEST(callsPassDefaultValues, NoRenderApi)
         "func g(a: Int) -> Int { return a; } func g(a: Int, b: Int = 0) -> Int { return a; } "
         "func f() -> Int { return g(1); }",
         "ambiguous call to 'g'"));
+
+    // A parameter takes an argument that is a call with several candidates when its
+    // type chooses one of them. The checker asks by checking the argument against the
+    // type in a trial, so an argument whose candidates the type does not decide gives
+    // one report, which is about the call that takes the argument.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func k(a: Int) -> Int { return a; } func k(a: UInt) -> UInt { return a; } "
+        "func m(a: UInt) {} func f() { m(k(1)); }",
+        "");
+    SLANG_CHECK(doesDiagnosticOutputHold(
+        "func h(a: Int, b: UInt) -> Int { return a; } "
+        "func h(a: UInt, b: Int) -> Int { return b; } "
+        "func g(a: Int) {} func f() { g(h(1, 1)); }",
+        "no overload for 'g' applicable to arguments of type (<ambiguous call of 'h'>)"));
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "func h(a: Int, b: UInt) -> Int { return a; } "
+        "func h(a: UInt, b: Int) -> Int { return b; } "
+        "func g(a: Int) {} func f() { g(h(1, 1)); }",
+        "39999");
 
     // A call cannot leave out the argument of a parameter without a default value, or
     // of a parameter that takes a place.
@@ -2393,8 +2422,14 @@ SLANG_UNIT_TEST(subscriptsOfArraysDenoteElements, NoRenderApi)
         "func f(a: Float[4]) -> Int { return a[0]; }",
         "30019");
 
-    // An array takes one index, of the type `Int`.
+    // An array takes one index, of the type `Int` or of the type `UInt`. The checker
+    // checks the index against each of the two types in a trial, so an index of the
+    // type `UInt` gets no report, and an index that is neither gets one.
     //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func f(a: Int[3], u: UInt) -> Int { return a[u]; }",
+        "(BlockStmt (Return (Read (Element a (Read u)))))");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f(a: Int[3]) -> Int { return a[1.5]; }",

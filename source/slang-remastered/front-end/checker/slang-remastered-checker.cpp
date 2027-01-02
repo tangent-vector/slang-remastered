@@ -31,11 +31,40 @@ void DiagnosticBuffer::flushTo(DiagnosticSink* sink)
     clear();
 }
 
+void DiagnosticBuffer::dropDiagnosticsAfterFirst(Index count)
+{
+    SLANG_ASSERT(count <= m_entries.getCount());
+    for (Index i = count; i < m_entries.getCount(); i++)
+        m_entries[i].destroy(m_entries[i].diagnostic);
+    m_entries.setCount(count);
+}
+
 void DiagnosticBuffer::clear()
 {
-    for (const Entry& entry : m_entries)
-        entry.destroy(entry.diagnostic);
-    m_entries.clear();
+    dropDiagnosticsAfterFirst(0);
+}
+
+Trial::Trial(const CheckContext& context)
+    : m_run(*context.run)
+    , m_diagnosticCountAtStart(context.run->diagnostics.getCount())
+    , m_reportedCycleCountAtStart(context.run->keysOfReportedCycles.getCount())
+{
+}
+
+Trial::~Trial()
+{
+    m_run.diagnostics.dropDiagnosticsAfterFirst(m_diagnosticCountAtStart);
+
+    // The run reports one cycle once, and notes each cycle that it has reported. A
+    // cycle that it reported in the trial has lost its diagnostic, so we drop the note
+    // as well: the run then reports the cycle when it asks for the same fact again.
+    //
+    m_run.keysOfReportedCycles.setCount(m_reportedCycleCountAtStart);
+}
+
+bool Trial::hasReported() const
+{
+    return m_run.diagnostics.getCount() > m_diagnosticCountAtStart;
 }
 
 Checker::Checker(CompileScope& compileScope, DiagnosticSink* sink)

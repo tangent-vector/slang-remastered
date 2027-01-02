@@ -42,9 +42,13 @@
 //
 // The file holds the rule that prepares each form of term, and the code that resolves a
 // call. It also holds the parts of the second step that belong to one form of term: the
-// settling of a tuple and of a pending call, the expression of a literal at its type,
-// and `canTermCheckAgainst`, which says whether a prepared term can check against a
-// classifier.
+// settling of a tuple and of a pending call, and the expression of a literal at its
+// type.
+//
+// Where the checker has to know whether a term checks against a classifier before it
+// can say what the code means, it checks the term in a *trial*, which drops what the
+// check reports: `tryCheckPreparedTerm` does that. The rules of a check are therefore
+// stated once, in the functions that check.
 //
 // A call chooses among the functions that its callee term names, each of which is a
 // *candidate*. For a value `a` whose type is a generic type parameter, the callee term
@@ -2377,16 +2381,25 @@ PreparedTerm Checker::prepareBaseOfSubscript(const CheckContext& context, const 
     if (doesTermHaveError(prepared))
         return makeErrorTerm(base);
 
-    // A tuple with an element that can be no proper type is a tuple of values. We
-    // decide that from the tuple alone, because the base of a subscript term is
-    // prepared before anything says what the position of the term expects. A tuple that
-    // mixes types and values, as `(Int, 3)` does, is therefore reported as a tuple of
-    // values with an element that is a type.
+    // We settle the tuple as a tuple type in a trial, which drops the report of each
+    // element that is no proper type. A tuple that settles without a report is a tuple
+    // type.
     //
-    const Value* kindOfProperTypes = m_values.getKindOfProperTypes();
-    if (!canTermCheckAgainst(context, prepared, kindOfProperTypes))
-        return settleTerm(context, prepared);
-    return settleTermToward(context, prepared, kindOfProperTypes);
+    {
+        Trial trial(context);
+        const PreparedTerm tupleType =
+            settleTermToward(context, prepared, m_values.getKindOfProperTypes());
+        if (!trial.hasReported())
+            return tupleType;
+    }
+
+    // A tuple with an element that is no proper type is a tuple of values. We decide
+    // that from the tuple alone, because the base of a subscript term is prepared
+    // before anything says what the position of the term expects. A tuple that mixes
+    // types and values, as `(Int, 3)` does, is therefore reported as a tuple of values
+    // with an element that is a type.
+    //
+    return settleTerm(context, prepared);
 }
 
 /// Prepare the subscript term `term`, as `prepareSubscriptTerm` does, where `base` is
@@ -2512,20 +2525,21 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
 ///
 BodyNode* Checker::checkIndexOfSubscript(const CheckContext& context, const CSTTerm* index)
 {
-    // A term that can be an `Int` is an index of that type, which is the default type
-    // of an integer literal.
+    // A term that checks against `Int` is an index of that type, which is the default
+    // type of an integer literal. We check in a trial, which drops the report of a term
+    // that is no `Int`, because such a term can still be a `UInt`.
     //
     const PreparedTerm prepared = prepareTerm(context, index);
     const Value* typeOfInt = getCoreType(CoreType::Int);
-    if (canTermCheckAgainst(context, prepared, typeOfInt))
-        return checkPreparedTerm(context, prepared, typeOfInt);
+    if (BodyNode* indexOfInt = tryCheckPreparedTerm(context, prepared, typeOfInt))
+        return indexOfInt;
 
-    // A term that can be a `UInt` and cannot be an `Int`, as a variable of the type
-    // `UInt` is, is an index of the type `UInt`.
+    // A term that checks against `UInt` and not against `Int`, as a variable of the
+    // type `UInt` does, is an index of the type `UInt`.
     //
     const Value* typeOfUInt = getCoreType(CoreType::UInt);
-    if (canTermCheckAgainst(context, prepared, typeOfUInt))
-        return checkPreparedTerm(context, prepared, typeOfUInt);
+    if (BodyNode* indexOfUInt = tryCheckPreparedTerm(context, prepared, typeOfUInt))
+        return indexOfUInt;
 
     // A term that is neither gets the report that it is no `Int`.
     //
@@ -3437,56 +3451,26 @@ const Value* Checker::findCandidateOfDefaultTypes(
 
 const Value* Checker::findDefaultType(const CheckContext& context, const PreparedTerm& prepared)
 {
-    switch (prepared.kind)
-    {
-    case PreparedTerm::Kind::Error:
+    // The default type of a term is the type of the term as `settleTerm` settles it, so
+    // we settle the term. We do so in a trial, which drops the report of a term that
+    // its defaults do not settle, and such a term has no default type.
+    //
+    Trial trial(context);
+    const PreparedTerm settled = settleTerm(context, prepared);
+    if (trial.hasReported())
+        return nullptr;
+
+    // A diagnostic has reported a term with an error, whose settling reports nothing.
+    //
+    if (settled.kind == PreparedTerm::Kind::Error)
         return m_values.getErrorValue();
 
     // A term that denotes no value of the program has no proper type as its classifier,
     // and no default type.
     //
-    case PreparedTerm::Kind::Value:
-        if (!doesTermDenoteValueOfProgram(prepared))
-            return nullptr;
-        return prepared.classifier;
-
-    case PreparedTerm::Kind::Place:
-    case PreparedTerm::Kind::Literal:
-        return prepared.classifier;
-
-    // A pending call has the result type of the candidate that it takes when no type
-    // is expected of it.
-    //
-    case PreparedTerm::Kind::PendingCall:
-        {
-            const Value* candidate = prepared.candidateOfDefaultTypes;
-            if (!candidate)
-                return nullptr;
-            return getResultTypeOfFuncType(getTypeOfReference(context, candidate));
-        }
-
-    // A tuple has the tuple type of the default types of its elements, when each of
-    // them has a default type.
-    //
-    case PreparedTerm::Kind::Tuple:
-        {
-            List<const Value*> elementTypes;
-            for (const PreparedTerm& element : prepared.elements)
-            {
-                const Value* elementType = findDefaultType(context, element);
-                if (!elementType)
-                    return nullptr;
-                elementTypes.add(elementType);
-            }
-            return m_values.getTupleType(
-                makeConstArrayView(elementTypes.getBuffer(), elementTypes.getCount()));
-        }
-
-    case PreparedTerm::Kind::Generic:
-    case PreparedTerm::Kind::OverloadSet:
+    if (!doesTermDenoteValueOfProgram(settled))
         return nullptr;
-    }
-    SLANG_UNREACHABLE("a prepared term has no kind");
+    return settled.classifier;
 }
 
 bool Checker::doesTermHaveError(const PreparedTerm& prepared) const
@@ -3532,88 +3516,28 @@ bool Checker::canLiteralHaveType(const PreparedTerm& literal, const Value* type)
     return type == getCoreType(CoreType::Float);
 }
 
-bool Checker::canTermCheckAgainst(
+bool Checker::canPassAsValue(
     const CheckContext& context,
-    const PreparedTerm& term,
-    const Value* classifier)
+    const PreparedTerm& argument,
+    const Value* paramType)
 {
-    // A term with an error rules nothing out: its mistake has been reported, and the
-    // classifier can be the one that the code means.
+    // An argument that stands for no term of the source text has no syntax, and no
+    // expression from which a check could build a checked term. It is a place that
+    // holds a value of a stated type, and the read of a place checks against the type
+    // of the parameter when the type of the place does.
     //
-    if (doesTermHaveError(term))
-        return true;
-
-    // A classifier with an error has been reported as well, and rules nothing out
-    // either.
-    //
-    if (doesValueHaveError(classifier))
-        return true;
-
-    switch (term.kind)
+    if (!argument.syntax)
     {
-    // A term that has a classifier of its own checks against that classifier alone.
-    //
-    case PreparedTerm::Kind::Value:
-    case PreparedTerm::Kind::Place:
-        return term.classifier == classifier;
-
-    case PreparedTerm::Kind::Literal:
-        return canLiteralHaveType(term, classifier);
-
-    case PreparedTerm::Kind::Tuple:
-        {
-            // Where a proper type is expected, a tuple is the tuple type of its
-            // elements, so it checks when each element can be a proper type.
-            //
-            if (classifier == m_values.getKindOfProperTypes())
-            {
-                for (const PreparedTerm& element : term.elements)
-                {
-                    if (!canTermCheckAgainst(context, element, classifier))
-                        return false;
-                }
-                return true;
-            }
-
-            // A tuple checks against a tuple type with as many elements, when each
-            // element of the tuple checks against the corresponding element of that
-            // type. It checks against nothing else: no tuple is an interface.
-            //
-            const ValueRef<TupleType> tupleType =
-                findTupleTypeThatGivesTupleItsElementTypes(classifier, term);
-            if (!tupleType)
-                return false;
-            const ConstArrayView<const Value*> elementTypes = getElementsOfTupleType(tupleType);
-            for (Index i = 0; i < elementTypes.getCount(); i++)
-            {
-                if (!canTermCheckAgainst(context, term.elements[i], elementTypes[i]))
-                    return false;
-            }
-            return true;
-        }
-
-    // A pending call checks when one of its candidates returns the classifier, which is
-    // then a type. A candidate whose result type has an error rules nothing out, as a
-    // term with an error does not.
-    //
-    case PreparedTerm::Kind::PendingCall:
-        for (const Value* callee : term.calleesOfCandidates)
-        {
-            const Value* funcType = getTypeOfReference(context, callee);
-            const Value* resultType = getResultTypeOfFuncType(funcType);
-            if (resultType == classifier)
-                return true;
-            if (doesValueHaveError(resultType))
-                return true;
-        }
-        return false;
-
-    // A term of the kind `OverloadSet` or `Generic` waits for something that no
-    // classifier gives it: a call, or generic arguments.
-    //
-    default:
-        return false;
+        SLANG_ASSERT(argument.kind == PreparedTerm::Kind::Place);
+        SLANG_ASSERT(!doesValueHaveError(argument.classifier));
+        SLANG_ASSERT(!doesValueHaveError(paramType));
+        return doesClassifierCheckAgainst(argument.classifier, paramType);
     }
+
+    // Any other argument is passed when its check against the type of the parameter
+    // reports nothing.
+    //
+    return tryCheckPreparedTerm(context, argument, paramType) != nullptr;
 }
 
 bool Checker::canPass(
@@ -3622,10 +3546,10 @@ bool Checker::canPass(
     const Value* paramType,
     PassingMode passingMode)
 {
-    // A parameter that takes a value takes an argument that can check against its type.
+    // A parameter that takes a value takes an argument that checks against its type.
     //
     if (!doesPassingModeTakePlace(passingMode))
-        return canTermCheckAgainst(context, argument, paramType);
+        return canPassAsValue(context, argument, paramType);
 
     // An argument with an error rules no candidate out: its mistake has been reported,
     // and the candidate can be the one that the code means.
@@ -4042,8 +3966,9 @@ JudgmentOfCandidate Checker::judgeCandidateAtParameterTypesOf(
     // that the question is whether `candidate` is applicable to those terms. Each
     // term is a place that allows every access, which a parameter of any passing mode
     // takes: the comparison is one of types, and the passing modes take no part in
-    // it. The terms stand for no term of the source text and have no expression:
-    // `judgeCandidate` reads their kind, their type and their accesses alone.
+    // it. The terms stand for no term of the source text, and have neither syntax nor
+    // an expression: `judgeCandidate` reads their kind, their type and their accesses
+    // alone, and `canPassAsValue` passes such a term by its type.
     //
     const DeclBinding* function = getBindingOfPath(other.reference);
     const Value* funcType = getTypeOfReference(context, otherAsCalleeTermNamesIt.reference);

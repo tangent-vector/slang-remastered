@@ -306,6 +306,12 @@ A tuple is the tuple type of its elements where the kind of proper types is expe
 No tuple is an interface, so the checker reports a tuple as a whole where the kind of interfaces is expected, and checks none of its elements.
 A generic declaration without generic arguments has no classifier yet, so a term that names one is no checked term, and the checker reports it wherever a classifier is expected.
 
+Some code has to know whether a term checks against a classifier before it can say what the code around the term means: which candidate of a call takes an argument, which declaration takes a generic argument, whether an index is an `Int` or a `UInt`, and whether a tuple before brackets is a tuple type.
+The checker asks by checking the term in a _trial_, which is a stretch of checking that reports nothing to the user: the trial drops each diagnostic that the checking reports in it, and a check that reports none has succeeded.
+`tryCheckPreparedTerm` checks a prepared term in a trial, and gives the checked term only when the check has succeeded.
+The rules of a check are therefore stated once, in the functions that check, and the question has no rules of its own.
+An analysis that a check asks for during a trial is [a run of its own](#how-the-analyses-run), whose diagnostics are about another declaration, so they are no part of the trial.
+
 A _rate_ says when a value is known.
 The checker tells two rates apart, in the order of time: a value of the rate `Compile` is known when the compiler checks the module that states the term, and a value of the rate `Link` is known when the modules of the program are linked.
 A value that is known at a rate is known at each later rate as well.
@@ -387,7 +393,7 @@ The language requires that an element count is not negative, and the checker doe
 Nothing after the checker enforces the requirement either.
 The pass `checkForOutOfBoundAccess` over the IR reports an index into an array of such a type only when the index is a constant, and the compiler runs that pass only when its options ask for non-essential validation.
 A subscript term whose base has an error does not say whether it is an array type or [an element of an array](#expressions), so the checker judges nothing about the terms between its brackets, and reports only a mistake that it finds in one of those terms by itself, such as an undefined name.
-A tuple before the brackets is a tuple type when each of its elements can be a proper type, and a tuple of values otherwise.
+A tuple before the brackets is a tuple type when each of its elements denotes a proper type, which the checker finds out by settling the tuple as a tuple type in a trial, and a tuple of values otherwise.
 The checker decides that from the tuple alone, before it knows what the position of the subscript term expects, so it reports `(Int, 3)[2]` as a tuple of values with an element that is a type, even where a type is expected.
 
 A term names a _proper type_, which a variable can have, when its value is a struct, an enum, an associated type, a generic type parameter, the conforming type of an interface, a tuple type or a function type.
@@ -440,13 +446,14 @@ The check of a generic argument tells the two apart by the classifier alone, and
 The term of an argument does not say what the argument is for, because a name can denote a type or a value.
 `prepareGenericArguments` therefore prepares each argument as it prepares any other term, and `judgeGenericArgument` judges the prepared term against the classifier of the declared parameter that takes it.
 A judgment does not report that a declared parameter does not accept its argument, or that the argument has no value, because another declaration with the same name can accept an argument that one declaration does not.
-It therefore takes three steps:
+It therefore takes two steps:
 
-1. `canTermCheckAgainst` says whether the term can check against the classifier, without a report.
-2. `checkPreparedTerm` checks a term that can, as it checks [every other term](#type-terms).
-   That check can report a mistake inside the term, which is a mistake whichever declaration takes the argument.
-   The argument keeps its checked term for each classifier, so the declarations that state one classifier get that report once.
-3. `evaluateExpr` gives the value of the checked term at the rate `Link`, and says what keeps the term from having one, without a report.
+1. `tryCheckPreparedTerm` checks the term against the classifier in a [trial](#type-terms), as the checker checks every other term.
+   An argument whose check reports a diagnostic does not check against the classifier, and the trial drops the report.
+   The argument keeps the result of the check for each classifier, so the declarations that state one classifier share one check.
+2. `evaluateExpr` gives the value of the checked term at the rate `Link`, and says what keeps the term from having one, without a report.
+
+`reportGenericArgumentWithoutValue` reports an argument that does not check by making the same check outside a trial.
 
 - Against a kind, the argument must denote a type of that kind, and a tuple is the tuple type of its elements.
   A type is known at every rate.
@@ -480,7 +487,7 @@ Constants that are defined through each other are a cycle of facts, which the ch
 That term is an error term, so the initial value of a constant on the cycle has an error, and the evaluation ends there.
 An expression with an error, which a diagnostic has reported, rules nothing out: it counts as known at link time, and an expression that holds one and that the checker does not evaluate gets no report of its own.
 
-For a term that names several generic functions, the checker checks one argument against the type of a value parameter of each, and `PreparedGenericArgument` keeps the checked expression of the argument for each such type, so that the checker reports a mistake of the argument once.
+For a term that names several generic functions, the checker checks one argument against the type of a value parameter of each, and `PreparedGenericArgument` keeps the result of the check of the argument against each such type, so that the functions that state one type share one check.
 Parentheses around an argument change nothing.
 
 The table above gives the report about each argument that does not check against its classifier.
@@ -903,6 +910,7 @@ The checker therefore checks a term in two steps, and the description of the ste
 - To _check_ a prepared term against a classifier is to decide what is left with that classifier as the expected one, and to report a term that cannot have the classifier.
   The result is a checked term.
 - To _settle_ a prepared term is to decide what is left where no classifier is expected, so that each part of the term has its default type.
+  `findDefaultType` finds the default type of a term by settling the term in a [trial](#type-terms): a term whose settling reports a diagnostic has no default type.
 
 A prepared term has one of the following kinds:
 
@@ -1067,12 +1075,13 @@ The description of how a call chooses its callee uses the following terms:
 
 An argument can be passed to a parameter in the following cases:
 
-- A parameter of the mode `in` or `borrow` takes an argument that has the type of the parameter, or that can be given that type, as a literal and a pending call can.
-  A tuple among the arguments can be given a tuple type with as many elements as the tuple, when each element of the tuple can be passed as a value of the corresponding element type: `f((1, 2))` applies to a parameter of the type `(Int, Float)`.
+- A parameter of the mode `in` or `borrow` takes an argument that checks against the type of the parameter, which the checker finds out by checking the argument in a [trial](#type-terms).
+  Such an argument has the type of the parameter, or can be given that type, as a literal and a pending call can.
+  A tuple among the arguments can be given a tuple type with as many elements as the tuple, when each element of the tuple checks against the corresponding element type: `f((1, 2))` applies to a parameter of the type `(Int, Float)`.
 - A parameter of the mode `out` takes an argument that is a place of the type of the parameter and allows writing.
 - A parameter of the mode `inout` or `ref` takes an argument that is a place of the type of the parameter and allows modifying.
-- An argument with an error rules no candidate out, and neither does the type of a parameter when that type has an error.
-  A parameter of the mode `out`, `inout` or `ref` whose type has an error still takes only a place that allows what its mode needs.
+- An argument with an error rules no candidate out.
+  A parameter whose type has an error takes every argument that its mode allows: a value of the program for the mode `in` or `borrow`, and a place that allows what the mode needs for the mode `out`, `inout` or `ref`.
 
 The number of applicable candidates decides what the call is:
 
