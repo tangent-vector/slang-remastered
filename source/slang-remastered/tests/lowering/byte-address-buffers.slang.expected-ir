@@ -1,0 +1,81 @@
+let  %1	: Int	= Poison
+let  %2	: Vec(UInt, 2 : Int)	= Poison
+let  %3	: Float	= Poison
+[nameHint("Sample.weight")]
+let  %Samplex5Fweight	: _	= key
+[nameHint("Sample.index")]
+let  %Samplex5Findex	: _	= key
+[nameHint("Sample")]
+struct %Sample	: Type
+{
+	field(%Samplex5Fweight, Float)
+	field(%Samplex5Findex, Int)
+}
+
+[nameHint("input")]
+let  %input	: ByteAddressBuffer	= global_param
+[nameHint("output")]
+let  %output	: RWByteAddressBuffer	= global_param
+[nameHint("loadWord")]
+func %loadWord	: Func(UInt, Int)
+{
+block %4(
+		[nameHint("location")]
+		param %location	: Int):
+	let  %5	: UInt	= intCast(%location)
+	let  %6	: UInt	= byteAddressBufferLoad(%input, %5, 0 : UInt)
+	let  %7	: UInt	= byteAddressBufferLoad(%input, 8 : UInt, 0 : UInt)
+	let  %8	: UInt	= add(%6, %7)
+	return_val(%8)
+}
+[nameHint("loadSample")]
+func %loadSample	: Func(%Sample, UInt64)
+{
+block %9(
+		[nameHint("location")]
+		param %location1	: UInt64):
+	let  %10	: UInt	= intCast(%location1)
+	let  %11	: %Sample	= byteAddressBufferLoad(%input, %10, 0 : UInt)
+	return_val(%11)
+}
+[nameHint("loadAligned")]
+func %loadAligned	: Func(Float, UInt)
+{
+block %12(
+		[nameHint("location")]
+		param %location2	: UInt):
+	let  %13	: Int	= getNaturalAlignment(%3)
+	let  %14	: UInt	= intCast(%13)
+	let  %15	: Float	= byteAddressBufferLoad(%input, %location2, %14)
+	let  %16	: Float	= byteAddressBufferLoad(%input, %location2, 4 : UInt)
+	let  %17	: Float	= add(%15, %16)
+	return_val(%17)
+}
+[nameHint("loadWords")]
+func %loadWords	: Func(Vec(UInt, 2 : Int), UInt)
+{
+block %18(
+		[nameHint("location")]
+		param %location3	: UInt):
+	let  %19	: Int	= getNaturalAlignment(%2)
+	let  %20	: UInt	= intCast(%19)
+	let  %21	: Vec(UInt, 2 : Int)	= byteAddressBufferLoad(%input, %location3, %20)
+	return_val(%21)
+}
+[nameHint("storeSample")]
+func %storeSample	: Func(Void, UInt, %Sample)
+{
+block %22(
+		[nameHint("location")]
+		param %location4	: UInt,
+		[nameHint("sample")]
+		param %sample	: %Sample):
+	byteAddressBufferStore(%output, %location4, 0 : UInt, %sample)
+	let  %23	: Float	= get_field(%sample, %Samplex5Fweight)
+	byteAddressBufferStore(%output, %location4, 4 : UInt, %23)
+	let  %24	: Int	= get_field(%sample, %Samplex5Findex)
+	let  %25	: Int	= getNaturalAlignment(%1)
+	let  %26	: UInt	= intCast(%25)
+	byteAddressBufferStore(%output, 0 : UInt, %26, %24)
+	return_val(void_constant)
+}

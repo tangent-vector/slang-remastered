@@ -22,10 +22,13 @@ namespace SlangRemastered
 
 /// A core type: a struct of the core module that the compiler knows by its name.
 ///
-/// A *scalar core type* is a struct without generic parameters, which is a type. A
-/// *generic core type* is a generic struct, which is no type: a reference to it at
-/// generic arguments is one, as `Vector<Int, 3>` is. A type is *of a core type* when it
-/// is that scalar core type, or that generic core type at generic arguments.
+/// A *scalar core type* is a struct without generic parameters, which is a type, and
+/// whose values are truth values or numbers. A *generic core type* is a generic struct,
+/// which is no type: a reference to it at generic arguments is one, as `Vector<Int, 3>`
+/// is. A *byte address buffer type* is a struct without generic parameters, which is a
+/// type, and whose values are buffers of bytes. A type is *of a core type* when it is
+/// that core type, for a core type without generic parameters, or that generic core
+/// type at generic arguments.
 ///
 enum class CoreType : uint8_t
 {
@@ -136,6 +139,19 @@ enum class CoreType : uint8_t
     ///
     ParameterBlock,
 
+    //
+    // The byte address buffer types
+    //
+
+    /// `ByteAddressBuffer`, the type of the buffers of bytes that a program can read.
+    ///
+    ByteAddressBuffer,
+
+    /// `RWByteAddressBuffer`, the type of the buffers of bytes that a program can read
+    /// and write.
+    ///
+    RWByteAddressBuffer,
+
     /// The number of core types, which is no core type.
     ///
     Count,
@@ -146,10 +162,20 @@ enum class CoreType : uint8_t
 ///
 UnownedStringSlice getNameOfCoreType(CoreType coreType);
 
-/// Is `coreType` a scalar core type, and no generic core type? `coreType` must be a
-/// core type, and not `CoreType::Count`.
+/// Is `coreType` a scalar core type? `coreType` must be a core type, and not
+/// `CoreType::Count`.
 ///
 bool isScalarCoreType(CoreType coreType);
+
+/// Is `coreType` a generic core type? `coreType` must be a core type, and not
+/// `CoreType::Count`.
+///
+bool isGenericCoreType(CoreType coreType);
+
+/// Is `coreType` a byte address buffer type? `coreType` must be a core type, and not
+/// `CoreType::Count`.
+///
+bool isByteAddressBufferCoreType(CoreType coreType);
 
 /// The sort of a scalar core type, which says what the values of the type are.
 ///

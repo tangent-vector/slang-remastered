@@ -61,7 +61,9 @@
 // each element of the other operand. A call of a compound assignment, such as `+=`, of
 // an increment or of a decrement also reads the place of its first operand before the
 // instruction, and writes the result there after it. The constructors of the scalar
-// core types have no body either, and a call of one is a cast.
+// core types have no body either, and a call of one is a cast. Neither have the
+// functions of the byte address buffer types, and a call of one is the instruction that
+// loads a value from the buffer or stores one to it.
 //
 
 namespace SlangRemastered
@@ -94,6 +96,104 @@ struct LoweredPlace
     /// `lowering.md` lists the places that have an address.
     ///
     bool isAddress = false;
+};
+
+/// Whether a function of a byte address buffer type loads a value from the buffer or
+/// stores one to it.
+///
+enum class ByteAddressBufferAccess
+{
+    Load,
+    Store,
+};
+
+/// What a function of a byte address buffer type promises about its location.
+///
+enum class AlignmentOfByteAddressBufferAccess
+{
+    /// The function promises nothing, and its instruction states the alignment zero.
+    ///
+    NotPromised,
+
+    /// The location is a multiple of the natural alignment of the type of the value,
+    /// which the instruction states.
+    ///
+    Natural,
+
+    /// The location is a multiple of the alignment that the last argument of a call
+    /// states, which the instruction states.
+    ///
+    Stated,
+};
+
+/// A function of a byte address buffer type of the core module, which stands for one
+/// instruction of the IR.
+///
+struct ByteAddressBufferOperation
+{
+    /// The name of the function.
+    ///
+    const char* name;
+
+    /// The number of parameters of the function: a location, a value for a function
+    /// that stores, and an alignment for a function that takes one.
+    ///
+    Index paramCount;
+
+    /// Whether the instruction loads a value or stores one.
+    ///
+    ByteAddressBufferAccess access;
+
+    /// What the function promises about its location.
+    ///
+    AlignmentOfByteAddressBufferAccess alignment;
+};
+
+/// The operations that the functions of the byte address buffer types stand for.
+///
+/// Lowering finds the operation of a function by the name of the function and the
+/// number of its parameters, so each function that a byte address buffer type declares
+/// has an entry here, which `Lowerer::checkCoreModule` checks. Lowering requires a
+/// function to take a location, then the value when it stores, and then the alignment
+/// when it takes one.
+///
+const ByteAddressBufferOperation kByteAddressBufferOperations[] = {
+    {.name = "Load",
+     .paramCount = 1,
+     .access = ByteAddressBufferAccess::Load,
+     .alignment = AlignmentOfByteAddressBufferAccess::NotPromised},
+    {.name = "Load2",
+     .paramCount = 1,
+     .access = ByteAddressBufferAccess::Load,
+     .alignment = AlignmentOfByteAddressBufferAccess::Natural},
+    {.name = "Load3",
+     .paramCount = 1,
+     .access = ByteAddressBufferAccess::Load,
+     .alignment = AlignmentOfByteAddressBufferAccess::Natural},
+    {.name = "Load4",
+     .paramCount = 1,
+     .access = ByteAddressBufferAccess::Load,
+     .alignment = AlignmentOfByteAddressBufferAccess::Natural},
+    {.name = "LoadAligned",
+     .paramCount = 1,
+     .access = ByteAddressBufferAccess::Load,
+     .alignment = AlignmentOfByteAddressBufferAccess::Natural},
+    {.name = "LoadAligned",
+     .paramCount = 2,
+     .access = ByteAddressBufferAccess::Load,
+     .alignment = AlignmentOfByteAddressBufferAccess::Stated},
+    {.name = "Store",
+     .paramCount = 2,
+     .access = ByteAddressBufferAccess::Store,
+     .alignment = AlignmentOfByteAddressBufferAccess::NotPromised},
+    {.name = "Store",
+     .paramCount = 3,
+     .access = ByteAddressBufferAccess::Store,
+     .alignment = AlignmentOfByteAddressBufferAccess::Stated},
+    {.name = "StoreAligned",
+     .paramCount = 2,
+     .access = ByteAddressBufferAccess::Store,
+     .alignment = AlignmentOfByteAddressBufferAccess::Natural},
 };
 
 /// A *generic environment* says which instruction of the IR stands for each generic
@@ -562,11 +662,11 @@ private:
         // An interface becomes an interface type, whichever module declares it: a
         // module names an interface of the core module as the constraint of a generic
         // parameter, and lowering creates the interface type in the module that names
-        // it. Any other type declaration of the core module that arrives here is a
-        // scalar core type, which is one of the basic types of the IR. A generic core
-        // type does not arrive here: it is a type only at generic arguments, and
-        // `lowerType` lowers such a type before it asks for the instruction of a
-        // declaration.
+        // it. Any other type declaration of the core module that arrives here is a core
+        // type without generic parameters, which the IR has a type of its own for. A
+        // generic core type does not arrive here: it is a type only at generic
+        // arguments, and `lowerType` lowers such a type before it asks for the
+        // instruction of a declaration.
         //
         const DeclContentClass contentClass = getLeafContent(binding)->contentClass;
         IRInst* type = nullptr;
@@ -576,7 +676,7 @@ private:
         }
         else if (isMemberOfCoreModule(binding))
         {
-            type = getTypeOfScalarCoreType(getCoreTypeOfDeclaration(binding));
+            type = getTypeOfCoreTypeWithoutGenericParameters(getCoreTypeOfDeclaration(binding));
         }
         else if (contentClass == DeclContentClass::Struct)
         {
@@ -1550,6 +1650,184 @@ private:
         return container && isMemberOfCoreModule(container);
     }
 
+    /// Is the declaration of `binding` a function that a byte address buffer type of
+    /// the core module declares?
+    ///
+    bool isFunctionOfByteAddressBufferType(const DeclBinding* binding) const
+    {
+        if (getLeafContent(binding)->contentClass != DeclContentClass::Func)
+            return false;
+
+        // A declaration of module scope has the module as its container, which is no
+        // member of the core module, and the first module of a program has none.
+        //
+        const DeclBinding* container = getBindingOfContainer(binding);
+        if (!container)
+            return false;
+
+        // An interface of the core module declares functions as well, and it is no core
+        // type.
+        //
+        CoreType coreType = CoreType::Count;
+        if (!tryGetCoreTypeOfDeclaration(m_compileScope.coreModule, container, coreType))
+            return false;
+        return isByteAddressBufferCoreType(coreType);
+    }
+
+    /// Get the operation that the function of `binding`, a function of a byte address
+    /// buffer type, stands for.
+    ///
+    const ByteAddressBufferOperation& getOperationOfByteAddressBufferFunction(
+        const DeclBinding* binding)
+    {
+        const Index paramCount = getLeafContent(binding)->parameterScope->bindings.getCount();
+        for (const ByteAddressBufferOperation& operation : kByteAddressBufferOperations)
+        {
+            if (operation.paramCount != paramCount)
+                continue;
+            if (binding->name == UnownedStringSlice(operation.name))
+                return operation;
+        }
+        SLANG_UNREACHABLE(
+            "a byte address buffer type declares a function that lowering has no operation for");
+    }
+
+    /// Get the operand that states the location of a byte address buffer operation, for
+    /// `location`, the location that the call states, as a value of an integer type.
+    ///
+    static IRInst* emitLocationOfByteAddressBufferOperation(IRBuilder& builder, IRInst* location)
+    {
+        // The instruction takes the location as a `UInt`, whichever integer type the
+        // function takes it as. The pass that legalizes the instruction for a target
+        // asks whether the location is a constant, so a location that is a constant
+        // stays one, and does not become the cast of a constant.
+        //
+        IRType* typeOfLocation = builder.getUIntType();
+        if (auto constantLocation = Slang::as<Slang::IRIntLit>(location))
+            return builder.getIntValue(typeOfLocation, constantLocation->getValue());
+        return builder.emitCast(typeOfLocation, location);
+    }
+
+    /// Get the operand that states the alignment of the location of `operation`, in the
+    /// call `node`, for a value of the IR type `valueType`. `arguments` holds the
+    /// lowered arguments of the call, of which the last is the alignment for an
+    /// operation that states one.
+    ///
+    IRInst* emitAlignmentOfByteAddressBufferOperation(
+        CodeContext& code,
+        const BodyNode* node,
+        const ByteAddressBufferOperation& operation,
+        IRType* valueType,
+        const List<IRInst*>& arguments)
+    {
+        IRBuilder& builder = code.builder;
+        switch (operation.alignment)
+        {
+        case AlignmentOfByteAddressBufferAccess::NotPromised:
+            return builder.getIntValue(builder.getUIntType(), 0);
+
+        // The IR has an instruction for the natural alignment of the type of a value,
+        // and none for that of a type. Nothing uses the value, so poison stands for it.
+        // The instruction gives an `Int`, and the operand is a `UInt`.
+        //
+        case AlignmentOfByteAddressBufferAccess::Natural:
+            {
+                IRInst* valueOfType = builder.getPoison(valueType);
+                IRInst* alignment = builder.emitIntrinsicInst(
+                    builder.getIntType(),
+                    Slang::kIROp_GetNaturalAlignment,
+                    1,
+                    &valueOfType);
+                return builder.emitCast(builder.getUIntType(), alignment);
+            }
+
+        // The pass that legalizes the instruction for a target requires the alignment
+        // to be a constant, and the checker does not require that of the argument yet.
+        // After the report, the instruction states the alignment that promises nothing.
+        //
+        case AlignmentOfByteAddressBufferAccess::Stated:
+            {
+                IRInst* alignment = arguments.getLast();
+                if (Slang::as<Slang::IRIntLit>(alignment))
+                    return alignment;
+                reportNotSupported(
+                    "an alignment of an access to a byte address buffer that is no constant",
+                    getRangeOfNode(*code.tree, node->syntaxNode));
+                return builder.getIntValue(builder.getUIntType(), 0);
+            }
+        }
+        SLANG_UNREACHABLE("a byte address buffer operation without an alignment");
+    }
+
+    /// Emit the instruction that the call `node` of `callee`, a function of a byte
+    /// address buffer type, stands for. `arguments` holds the lowered arguments of the
+    /// call: the buffer, and then an argument for each parameter of the function.
+    /// `resultType` is the IR type of the result of the call.
+    ///
+    IRInst* emitByteAddressBufferOperation(
+        CodeContext& code,
+        const BodyNode* node,
+        const DeclBinding* callee,
+        IRType* resultType,
+        const List<IRInst*>& arguments)
+    {
+        IRBuilder& builder = code.builder;
+        const ByteAddressBufferOperation& operation =
+            getOperationOfByteAddressBufferFunction(callee);
+        SLANG_ASSERT(arguments.getCount() == operation.paramCount + 1);
+        IRInst* buffer = arguments[0];
+        IRInst* location = emitLocationOfByteAddressBufferOperation(builder, arguments[1]);
+        switch (operation.access)
+        {
+        case ByteAddressBufferAccess::Load:
+            {
+                IRInst* operands[] = {
+                    buffer,
+                    location,
+                    emitAlignmentOfByteAddressBufferOperation(
+                        code,
+                        node,
+                        operation,
+                        resultType,
+                        arguments)};
+                return builder
+                    .emitIntrinsicInst(resultType, Slang::kIROp_ByteAddressBufferLoad, 3, operands);
+            }
+
+        case ByteAddressBufferAccess::Store:
+            {
+                IRInst* value = arguments[2];
+                IRInst* alignment = emitAlignmentOfByteAddressBufferOperation(
+                    code,
+                    node,
+                    operation,
+                    value->getDataType(),
+                    arguments);
+                return builder.emitByteAddressBufferStore(buffer, location, alignment, value);
+            }
+        }
+        SLANG_UNREACHABLE("a byte address buffer operation that neither loads nor stores");
+    }
+
+    /// Get the IR type that `coreType` stands for, which must be a core type without
+    /// generic parameters: a scalar core type or a byte address buffer type.
+    ///
+    IRType* getTypeOfCoreTypeWithoutGenericParameters(CoreType coreType)
+    {
+        if (isScalarCoreType(coreType))
+            return getTypeOfScalarCoreType(coreType);
+        switch (coreType)
+        {
+        case CoreType::ByteAddressBuffer:
+            return m_builder.getType(Slang::kIROp_HLSLByteAddressBufferType);
+        case CoreType::RWByteAddressBuffer:
+            return m_builder.getType(Slang::kIROp_HLSLRWByteAddressBufferType);
+        default:
+            break;
+        }
+        SLANG_UNREACHABLE("a core type that takes generic arguments");
+    }
+
     /// Get the core type that the declaration of `binding` declares, which must be a
     /// struct of the core module.
     ///
@@ -1561,6 +1839,20 @@ private:
         SLANG_ASSERT(isCoreType);
         SLANG_UNUSED(isCoreType);
         return coreType;
+    }
+
+    /// Is `type` a type of a generic core type? Sets `outCoreType` to that core type
+    /// when it is.
+    ///
+    bool isTypeOfGenericCoreType(const Value* type, CoreType& outCoreType) const
+    {
+        CoreType coreType = CoreType::Count;
+        if (!tryGetCoreTypeOfType(m_compileScope.coreModule, type, coreType))
+            return false;
+        if (!isGenericCoreType(coreType))
+            return false;
+        outCoreType = coreType;
+        return true;
     }
 
     /// Get the basic type of the IR that the scalar core type `coreType` stands for.
@@ -2588,11 +2880,8 @@ private:
         // for.
         //
         CoreType coreType = CoreType::Count;
-        if (tryGetCoreTypeOfType(m_compileScope.coreModule, path, coreType) &&
-            !isScalarCoreType(coreType))
-        {
+        if (isTypeOfGenericCoreType(path, coreType))
             return lowerTypeOfGenericCoreType(genericEnvironment, path, coreType);
-        }
 
         // Any other path refers to the type or to the interface that a declaration
         // declares, at the generic arguments of the path. `getInstOfTypeDeclaration`
@@ -3834,6 +4123,12 @@ private:
             return builder.getPoison(resultType);
         }
 
+        // A function of a byte address buffer type stands for an instruction of the IR
+        // that loads from the buffer or stores to it.
+        //
+        if (isFunctionOfByteAddressBufferType(callee))
+            return emitByteAddressBufferOperation(code, node, callee, resultType, arguments);
+
         IRInst* func = lowerCallee(code, calleeNode);
         const Value* errorType = getErrorTypeOfFuncType(calleeNode->classifier);
         if (!errorType)
@@ -4080,7 +4375,9 @@ private:
     ///   the IR.
     /// - Only a scalar core type declares a constructor, and each constructor has one
     ///   parameter, so that a call of it is a cast.
-    /// - Lowering has an operation for each of its functions.
+    /// - Only a byte address buffer type declares a function, and lowering has an
+    ///   operation for each such function.
+    /// - Lowering has an operation for each of its functions of module scope.
     ///
     /// A declaration that does not meet a requirement fails an assertion here, whether
     /// or not the module that is lowered uses the declaration. A generic core type is a
@@ -4112,10 +4409,23 @@ private:
             for (const DeclBinding* member : content->memberScope->bindings)
             {
                 const DeclContent* contentOfMember = getLeafContent(member);
-                if (contentOfMember->contentClass != DeclContentClass::Constructor)
-                    continue;
-                SLANG_RELEASE_ASSERT(isScalarCoreType(coreType));
-                SLANG_RELEASE_ASSERT(contentOfMember->parameterScope->bindings.getCount() == 1);
+                switch (contentOfMember->contentClass)
+                {
+                case DeclContentClass::Constructor:
+                    SLANG_RELEASE_ASSERT(isScalarCoreType(coreType));
+                    SLANG_RELEASE_ASSERT(contentOfMember->parameterScope->bindings.getCount() == 1);
+                    break;
+
+                // The call fails for a function without an operation.
+                //
+                case DeclContentClass::Func:
+                    SLANG_RELEASE_ASSERT(isByteAddressBufferCoreType(coreType));
+                    getOperationOfByteAddressBufferFunction(member);
+                    break;
+
+                default:
+                    break;
+                }
             }
         }
     }

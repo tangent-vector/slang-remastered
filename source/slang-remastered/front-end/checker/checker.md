@@ -41,7 +41,8 @@ A caller of `checkModule` creates a compile scope for each module that it checks
 A compile scope is no scope of declarations, as [the HIR](../hir/hir.md#concepts) defines one: the term says how far the objects of one check reach.
 
 The _core module_ is the module of the declarations that every module can use without an import, such as the types `Int`, `UInt`, `Float32` and `Bool` and the operators on them.
-It declares four generic structs as well: `Array`, `Vector`, `RWStructuredBuffer` and `StructuredBuffer`.
+It declares six generic structs as well: `Array`, `Vector`, `RWStructuredBuffer`, `StructuredBuffer`, `ConstantBuffer` and `ParameterBlock`.
+It declares the two byte address buffer types, `ByteAddressBuffer` and `RWByteAddressBuffer`, whose functions load a value of a type that the call chooses from a location of the buffer, and store one there.
 The compiler knows some of the types of the core module by their names, and [the HIR](../hir/hir.md#core-types) calls such a type a _core type_.
 The core module also declares aliases of its types under the names that the legacy language gives them, such as `int`, `uint`, `float`, `bool` and `float3`, so that a source file can name the types in a way that both front ends accept.
 `Float`, `Half` and `Double` are aliases of `Float32`, `Float16` and `Float64`.
@@ -58,6 +59,8 @@ Both interfaces state the attribute `[sealed]`: only a declaration of the module
 An operator of vectors is generic in the element type, with the same constraint, and in the element count.
 Each scalar type of numbers declares two constructors without a body, and a call of one, as in `Float(count)`, converts its argument: `init<T : __BuiltinArithmeticType>(value: T)`, which is generic in the type of its argument, takes a value of each scalar type of numbers, and `init(value: Bool)` gives 1 for `true` and 0 for `false`.
 `Bool` declares the generic constructor, which gives `true` for every number but zero.
+A function of a byte address buffer type takes its location as a value of any integer type, through a generic parameter with the constraint `__BuiltinIntegerType`, and the functions `Load`, `LoadAligned`, `Store` and `StoreAligned` state the type of the value as their first generic parameter.
+The `Load` of a `UInt`, which takes no generic argument for its value, is declared for a location of the type `Int` and for one of the type `UInt` instead: with a generic parameter for its location, `b.Load<UInt>(0)` could mean either `Load`.
 
 The front end cannot find the module that an `import` declaration names yet, and `checkModule` reports each such declaration as not supported.
 

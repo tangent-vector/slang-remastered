@@ -959,6 +959,54 @@ SLANG_UNIT_TEST(parameterGroupsStandWhereTheirElementsDo, NoRenderApi)
         "30027");
 }
 
+// The test `byteAddressBuffersLoadAndStoreValues` checks the calls of the functions
+// that the two byte address buffer types of the core module declare.
+//
+SLANG_UNIT_TEST(byteAddressBuffersLoadAndStoreValues, NoRenderApi)
+{
+    // A function that loads takes a location of any integer type, and states the type
+    // of the value as a generic argument, except for the `Load` of a `UInt`. A function
+    // that stores takes the type of the value from its argument when the call states
+    // none, and a last argument can state an alignment.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "param b : RWByteAddressBuffer; "
+        "func f(i: Int, u: UInt64) { let a = b.Load(i); let c = b.Load<Float>(u); "
+        "let d = b.LoadAligned<Int>(8, 4); b.Store(4, c); b.Store<UInt>(u, a, 4); "
+        "b.StoreAligned(0, d); }",
+        "(BlockStmt (LocalLet a:UInt (Call RWByteAddressBuffer.Load (Read b) (Read i))) "
+        "(LocalLet c:Float32 "
+        "(Call RWByteAddressBuffer.Load<Float32, UInt64> (Read b) (Read u))) "
+        "(LocalLet d:Int (Call RWByteAddressBuffer.LoadAligned<Int, Int> (Read b) 8 4)) "
+        "(ExprStmt (Call RWByteAddressBuffer.Store<Float32, Int> (Read b) 4 (Read c))) "
+        "(ExprStmt "
+        "(Call RWByteAddressBuffer.Store<UInt, UInt64> (Read b) (Read u) (Read a) 4)) "
+        "(ExprStmt (Call RWByteAddressBuffer.StoreAligned<Int, Int> (Read b) 0 (Read d))))");
+
+    // A call that names the type `UInt` of the value means the `Load` that states the
+    // type of its value, and not the `Load` of a `UInt`, which takes no generic
+    // argument.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "param b : ByteAddressBuffer; func f() { let a = b.Load<UInt>(0); let c = b.Load(0); }",
+        "(BlockStmt (LocalLet a:UInt (Call ByteAddressBuffer.Load<UInt, Int> (Read b) 0)) "
+        "(LocalLet c:UInt (Call ByteAddressBuffer.Load (Read b) 0)))");
+
+    // A buffer that a program only reads declares no function that stores, and a
+    // location is no floating-point number.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "param b : ByteAddressBuffer; func f() { b.Store(0, 1); }",
+        "30027");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "param b : ByteAddressBuffer; func f() { let a = b.Load<Int>(1.5); }",
+        "38021");
+}
+
 // The test `scalarTypesConvertThroughConstructors` checks the type `UInt`, and the
 // constructors of the scalar types of numbers, each of which converts a value of one of
 // those types.

@@ -179,11 +179,12 @@ ModuleDecl* createBaseLanguageModuleInScope(ASTBuilder* astBuilder, Scope* scope
     // The shim describes to the program layer the type of each parameter of a program
     // of the remastered front end, as a type of the AST. Besides a base type and a
     // struct of the program, such a type can be an array, a vector, a structured
-    // buffer, a constant buffer or a parameter block, and the AST builder hands out
-    // each of those only once a generic declaration is registered under the magic name
-    // of its class. We declare each under the name that the legacy language gives it,
-    // which the compiler prints when it describes such a type to a user. The element
-    // count parameter has the type `int`, so these declarations follow the base types.
+    // buffer, a constant buffer, a parameter block or a byte address buffer, and the
+    // AST builder hands out each of those only once a declaration is registered under
+    // the magic name of its class. We declare each under the name that the legacy
+    // language gives it, which the compiler prints when it describes such a type to a
+    // user. The element count parameter has the type `int`, so these declarations
+    // follow the base types.
     //
     addMagicGenericStruct(
         astBuilder,
@@ -228,6 +229,15 @@ ModuleDecl* createBaseLanguageModuleInScope(ASTBuilder* astBuilder, Scope* scope
         "ConstantBufferType",
         SecondGenericParam::LayoutType);
     addMagicStruct(astBuilder, moduleDecl, "DefaultDataLayout", "DefaultDataLayoutType");
+
+    // The two byte address buffers take no generic argument.
+    //
+    addMagicStruct(astBuilder, moduleDecl, "ByteAddressBuffer", "HLSLSizedByteAddressBufferType");
+    addMagicStruct(
+        astBuilder,
+        moduleDecl,
+        "RWByteAddressBuffer",
+        "HLSLSizedRWByteAddressBufferType");
 
     // We make the module the container declaration of `scope`, as the declaration of this
     // function requires of every definition.

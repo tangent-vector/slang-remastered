@@ -349,7 +349,10 @@ A _core type_ is a struct of the core module that the compiler knows by its name
 - The _generic core types_ are the generic structs `Array`, `Vector`, `RWStructuredBuffer`, `StructuredBuffer`, `ConstantBuffer` and `ParameterBlock`.
   A generic struct is no type, and a reference to it at generic arguments is one, as `Vector<Int, 3>` is.
 
-A type is _of a core type_ when it is that scalar core type, or that generic core type at generic arguments.
+- The _byte address buffer types_ are the structs `ByteAddressBuffer` and `RWByteAddressBuffer`, each of which is a type.
+  A value of either is a buffer of bytes, in which a program reads a value of a type that it chooses at a location, and writes one there in an `RWByteAddressBuffer`.
+
+A type is _of a core type_ when it is that core type, for a core type without generic parameters, or that generic core type at generic arguments.
 `Array` and `Vector` take an element type and an element count.
 `RWStructuredBuffer` and `StructuredBuffer` take an element type, and a type of either is a _buffer type_.
 `ConstantBuffer` and `ParameterBlock` take an element type as well, and a type of either is a _parameter group type_.

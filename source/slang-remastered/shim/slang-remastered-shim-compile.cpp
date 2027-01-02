@@ -404,8 +404,7 @@ static Type* tryGetASTTypeOfStructType(
     // a function type are among the types that it cannot describe.
     //
     const char* const typeThatIsNeitherCoreTypeNorStruct =
-        "a type other than a scalar, a vector, an array, a structured buffer, a constant "
-        "buffer, a parameter block or a struct";
+        "a type that is neither a type of the core module nor a struct";
     if (!SlangRemastered::isNominalType(type))
     {
         outUnsupportedPart = typeThatIsNeitherCoreTypeNorStruct;
@@ -456,6 +455,7 @@ static Type* tryGetASTTypeOfStructType(
 ///   element count is a constant; the element type of a vector type must be a scalar
 ///   core type
 /// - A buffer type or a parameter group type whose element type the shim can describe
+/// - A byte address buffer type
 /// - A struct that `tryGetASTTypeOfStructType()` can describe
 ///
 /// For a struct, the function adds the declarations that describe the struct to the
@@ -547,6 +547,14 @@ static Type* tryGetASTTypeOfType(
             return astBuilder->getStructuredBufferType(elementType);
         }
 
+    // The AST builder hands out the type of a declaration without generic parameters
+    // that is registered under a magic name when it is given no generic argument.
+    //
+    case CoreType::ByteAddressBuffer:
+        return astBuilder->getSpecializedBuiltinType(nullptr, "HLSLSizedByteAddressBufferType");
+    case CoreType::RWByteAddressBuffer:
+        return astBuilder->getSpecializedBuiltinType(nullptr, "HLSLSizedRWByteAddressBufferType");
+
     case CoreType::ConstantBuffer:
     case CoreType::ParameterBlock:
         {
@@ -577,9 +585,9 @@ static Type* tryGetASTTypeOfType(
     SLANG_UNREACHABLE("a core type that the shim does not know");
 }
 
-/// Does `type` hold a buffer or a parameter group: is it a buffer type or a parameter
-/// group type, an array of a type that holds one, or a struct with a field whose type
-/// holds one?
+/// Does `type` hold a buffer or a parameter group: is it a buffer type, a byte address
+/// buffer type or a parameter group type, an array of a type that holds one, or a
+/// struct with a field whose type holds one?
 ///
 /// `type` must be a type of the remastered front end that the shim can describe, as
 /// `tryGetASTTypeOfType()` decides.
@@ -622,6 +630,8 @@ static bool doesTypeHoldBufferOrParameterGroup(
     case CoreType::StructuredBuffer:
     case CoreType::ConstantBuffer:
     case CoreType::ParameterBlock:
+    case CoreType::ByteAddressBuffer:
+    case CoreType::RWByteAddressBuffer:
         return true;
 
     case CoreType::Array:

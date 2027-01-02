@@ -210,6 +210,8 @@ public struct RWStructuredBuffer<T> {}
 ///
 public struct StructuredBuffer<T> {}
 
+)slang"
+    R"slang(
 //
 // The parameter group types
 //
@@ -229,6 +231,105 @@ public struct ConstantBuffer<T> {}
 /// their own.
 ///
 public struct ParameterBlock<T> {}
+
+//
+// The byte address buffer types
+//
+// A byte address buffer is a buffer of bytes. A program reads a value of a type that it
+// chooses at a location of the buffer, and writes one there when the buffer allows it.
+// The location is the number of bytes from the start of the buffer to the first byte of
+// the value, as a value of any integer type.
+//
+// Each function of the two structs stands for an instruction of the IR, so none has a
+// body. The compiler knows the functions by their names and by the number of their
+// parameters, and requires the following of each:
+//
+// - A function that loads takes a location, and then an alignment when it has a second
+//   parameter, and returns the value at the location.
+// - A function that stores takes a location, then the value to write there, and then an
+//   alignment when it has a third parameter.
+//
+// The function `Load` without generic arguments is declared for an `Int` and for a
+// `UInt`, and not for every integer type: with a generic parameter for the type of its
+// location, the call `b.Load<UInt>(0)` could mean that function as well as the `Load`
+// that states the type of its value.
+//
+
+/// The type of the buffers of bytes that a program reads.
+///
+public struct ByteAddressBuffer
+{
+    /// Load the `UInt` at `location`, which must be a multiple of 4.
+    ///
+    public func Load(location: Int) -> UInt;
+    public func Load(location: UInt) -> UInt;
+
+    /// Load the vector of two, three or four `UInt` at `location`, which must be a
+    /// multiple of the natural alignment of the vector.
+    ///
+    public func Load2<L : __BuiltinIntegerType>(location: L) -> Vector<UInt, 2>;
+    public func Load3<L : __BuiltinIntegerType>(location: L) -> Vector<UInt, 3>;
+    public func Load4<L : __BuiltinIntegerType>(location: L) -> Vector<UInt, 4>;
+
+    /// Load the value of the type `T` at `location`, which must be a multiple of 4.
+    ///
+    public func Load<T, L : __BuiltinIntegerType>(location: L) -> T;
+
+    /// Load the value of the type `T` at `location`, which must be a multiple of the
+    /// natural alignment of `T`.
+    ///
+    public func LoadAligned<T, L : __BuiltinIntegerType>(location: L) -> T;
+
+    /// Load the value of the type `T` at `location`, which must be a multiple of
+    /// `alignment`. `alignment` must be a constant.
+    ///
+    public func LoadAligned<T, L : __BuiltinIntegerType>(location: L, alignment: UInt) -> T;
+}
+
+/// The type of the buffers of bytes that a program reads and writes.
+///
+public struct RWByteAddressBuffer
+{
+    /// Load the `UInt` at `location`, which must be a multiple of 4.
+    ///
+    public func Load(location: Int) -> UInt;
+    public func Load(location: UInt) -> UInt;
+
+    /// Load the vector of two, three or four `UInt` at `location`, which must be a
+    /// multiple of the natural alignment of the vector.
+    ///
+    public func Load2<L : __BuiltinIntegerType>(location: L) -> Vector<UInt, 2>;
+    public func Load3<L : __BuiltinIntegerType>(location: L) -> Vector<UInt, 3>;
+    public func Load4<L : __BuiltinIntegerType>(location: L) -> Vector<UInt, 4>;
+
+    /// Load the value of the type `T` at `location`, which must be a multiple of 4.
+    ///
+    public func Load<T, L : __BuiltinIntegerType>(location: L) -> T;
+
+    /// Load the value of the type `T` at `location`, which must be a multiple of the
+    /// natural alignment of `T`.
+    ///
+    public func LoadAligned<T, L : __BuiltinIntegerType>(location: L) -> T;
+
+    /// Load the value of the type `T` at `location`, which must be a multiple of
+    /// `alignment`. `alignment` must be a constant.
+    ///
+    public func LoadAligned<T, L : __BuiltinIntegerType>(location: L, alignment: UInt) -> T;
+
+    /// Store `value` at `location`, which must be a multiple of 4.
+    ///
+    public func Store<T, L : __BuiltinIntegerType>(location: L, value: T);
+
+    /// Store `value` at `location`, which must be a multiple of `alignment`.
+    /// `alignment` must be a constant.
+    ///
+    public func Store<T, L : __BuiltinIntegerType>(location: L, value: T, alignment: UInt);
+
+    /// Store `value` at `location`, which must be a multiple of the natural alignment
+    /// of `T`.
+    ///
+    public func StoreAligned<T, L : __BuiltinIntegerType>(location: L, value: T);
+}
 
 //
 // Other names of the scalar types

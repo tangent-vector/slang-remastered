@@ -24,16 +24,21 @@ struct InfoOfCoreType
     ///
     const char* name = nullptr;
 
-    /// Is the core type a scalar core type, and no generic core type?
+    /// Is the core type a scalar core type?
     ///
     bool isScalar = false;
 
-    /// The sort of a scalar core type. The field means nothing for a generic core type.
+    /// Is the core type a generic core type?
+    ///
+    bool isGeneric = false;
+
+    /// The sort of a scalar core type. The field means nothing for any other core type.
     ///
     ScalarSort sort = ScalarSort::TruthValue;
 
     /// The least number of bits that a value of a scalar core type of numbers has on
-    /// any target. The field means nothing for `Bool` and for a generic core type.
+    /// any target. The field means nothing for `Bool` and for a core type that is no
+    /// scalar core type.
     ///
     Index leastBitCount = 0;
 };
@@ -54,6 +59,17 @@ InfoOfCoreType makeInfoOfScalarCoreType(const char* name, ScalarSort sort, Index
 /// Make the information about the generic core type with the name `name`.
 ///
 InfoOfCoreType makeInfoOfGenericCoreType(const char* name)
+{
+    InfoOfCoreType info;
+    info.name = name;
+    info.isGeneric = true;
+    return info;
+}
+
+/// Make the information about the byte address buffer type with the name `name`, which
+/// is neither a scalar core type nor a generic core type.
+///
+InfoOfCoreType makeInfoOfByteAddressBufferType(const char* name)
 {
     InfoOfCoreType info;
     info.name = name;
@@ -116,6 +132,11 @@ InfoOfCoreType getInfoOfCoreType(CoreType coreType)
     case CoreType::ParameterBlock:
         return makeInfoOfGenericCoreType("ParameterBlock");
 
+    case CoreType::ByteAddressBuffer:
+        return makeInfoOfByteAddressBufferType("ByteAddressBuffer");
+    case CoreType::RWByteAddressBuffer:
+        return makeInfoOfByteAddressBufferType("RWByteAddressBuffer");
+
     case CoreType::Count:
         break;
     }
@@ -132,6 +153,23 @@ UnownedStringSlice getNameOfCoreType(CoreType coreType)
 bool isScalarCoreType(CoreType coreType)
 {
     return getInfoOfCoreType(coreType).isScalar;
+}
+
+bool isGenericCoreType(CoreType coreType)
+{
+    return getInfoOfCoreType(coreType).isGeneric;
+}
+
+bool isByteAddressBufferCoreType(CoreType coreType)
+{
+    switch (coreType)
+    {
+    case CoreType::ByteAddressBuffer:
+    case CoreType::RWByteAddressBuffer:
+        return true;
+    default:
+        return false;
+    }
 }
 
 ScalarSort getSortOfScalarCoreType(CoreType coreType)
@@ -206,9 +244,9 @@ bool tryGetCoreTypeOfDeclaration(
 
 bool tryGetCoreTypeOfType(const DeclBinding* coreModule, const Value* type, CoreType& outCoreType)
 {
-    // A type of a scalar core type is the reference to its struct, and a type of a
-    // generic core type is a `SpecializedValue` of its struct. Both are paths to a
-    // declaration of the core module.
+    // A type of a core type without generic parameters is the reference to its struct,
+    // and a type of a generic core type is a `SpecializedValue` of its struct. Both are
+    // paths to a declaration of the core module.
     //
     const bool isPathToDeclaration = isValueOfClass(type, ValueClass::DirectDeclRef) ||
                                      isValueOfClass(type, ValueClass::SpecializedValue);
@@ -219,10 +257,10 @@ bool tryGetCoreTypeOfType(const DeclBinding* coreModule, const Value* type, Core
     if (!tryGetCoreTypeOfDeclaration(coreModule, getBindingOfPath(type), coreType))
         return false;
 
-    // A generic core type without generic arguments is no type, and a scalar core type
+    // A generic core type without generic arguments is no type, and any other core type
     // takes no generic arguments.
     //
-    const bool needsGenericArguments = !isScalarCoreType(coreType);
+    const bool needsGenericArguments = isGenericCoreType(coreType);
     const bool statesGenericArguments = isValueOfClass(type, ValueClass::SpecializedValue);
     if (needsGenericArguments != statesGenericArguments)
         return false;

@@ -85,6 +85,7 @@ A type of the HIR becomes an IR type as follows:
 | A buffer type, which is `RWStructuredBuffer` or `StructuredBuffer` of the core module at its generic argument | The structured buffer type of the IR with the same name, of the IR type of the element type and of the default layout of the elements |
 | A type of `ConstantBuffer` of the core module                                                                 | The constant buffer type of the IR, of the IR type of the element type and of the default layout of the element                       |
 | A type of `ParameterBlock` of the core module                                                                 | The parameter block type of the IR, of the IR type of the element type                                                                |
+| `ByteAddressBuffer` or `RWByteAddressBuffer` of the core module                                               | The byte address buffer type of the IR with the same name                                                                             |
 | A struct                                                                                                      | Its struct type                                                                                                                       |
 | An enum                                                                                                       | Its enum type                                                                                                                         |
 | The conforming type of an interface                                                                           | The type `this_type` of the interface [at its own generic parameters](#generics)                                                      |
@@ -228,6 +229,22 @@ Lowering computes the second operand before the `load`, so the `load` reads what
 A call of an increment or of a decrement becomes the same three instructions, with the number one of the type of the place as the second operand.
 The value of an increment or of a decrement before its operand is the result that the `store` writes, and the value of one after its operand is the value that the `load` reads.
 The value of a compile-time constant stands where no code runs, in the module or in the block of a generic, so lowering reports each of these operators there.
+
+A function of a byte address buffer type stands for an instruction of the IR as well, which lowering finds by the name of the function and the number of its parameters:
+
+| Function                                                        | Instruction              | Alignment that the instruction states           |
+| --------------------------------------------------------------- | ------------------------ | ----------------------------------------------- |
+| `Load`                                                          | `byteAddressBufferLoad`  | Zero, which promises nothing about the location |
+| `Load2`, `Load3`, `Load4`, and `LoadAligned` with one parameter | `byteAddressBufferLoad`  | The natural alignment of the type of the value  |
+| `LoadAligned` with two parameters                               | `byteAddressBufferLoad`  | The last argument of the call                   |
+| `Store` with two parameters                                     | `byteAddressBufferStore` | Zero                                            |
+| `Store` with three parameters                                   | `byteAddressBufferStore` | The last argument of the call                   |
+| `StoreAligned`                                                  | `byteAddressBufferStore` | The natural alignment of the type of the value  |
+
+The instruction takes the buffer, then the location as a `UInt`, then the alignment, and then the value when it stores.
+A location that is a constant stays a constant, because the pass that legalizes the instruction for a target reads such a location.
+The natural alignment of a type is a `getNaturalAlignment` of a poison value of the type, which a later pass replaces by a constant for the target.
+That pass requires an alignment that a call states to be a constant, which the checker does not require yet, so lowering reports an alignment that is no constant as not supported.
 
 An instruction of the IR that works on the elements of vectors takes two vectors, where an operator of the core module can take a vector and a value of the type of its elements.
 For such a call, a `MakeVectorFromScalar` instruction first makes a vector of that value, with the type of the other operand.
