@@ -34,17 +34,70 @@ enum class CoreType : uint8_t
     ///
     Bool,
 
-    /// `Int`, the type of the signed integers of 32 bits.
+    /// `Int8`, the type of the signed integers of 8 bits.
+    ///
+    Int8,
+
+    /// `Int16`, the type of the signed integers of 16 bits.
+    ///
+    Int16,
+
+    /// `Int32`, the type of the signed integers of 32 bits.
+    ///
+    Int32,
+
+    /// `Int`, the type of the signed integers of the width with which a target computes
+    /// by default. The width is at least that of `Int32` and at most that of `IntPtr`,
+    /// and the compiler gives the type 32 bits on every target so far.
     ///
     Int,
 
-    /// `UInt`, the type of the unsigned integers of 32 bits.
+    /// `IntPtr`, the type of the signed integers of the width of a pointer of the
+    /// target.
+    ///
+    IntPtr,
+
+    /// `Int64`, the type of the signed integers of 64 bits.
+    ///
+    Int64,
+
+    /// `UInt8`, the type of the unsigned integers of 8 bits.
+    ///
+    UInt8,
+
+    /// `UInt16`, the type of the unsigned integers of 16 bits.
+    ///
+    UInt16,
+
+    /// `UInt32`, the type of the unsigned integers of 32 bits.
+    ///
+    UInt32,
+
+    /// `UInt`, the type of the unsigned integers of the width of `Int`.
     ///
     UInt,
 
-    /// `Float`, the type of the floating-point numbers of 32 bits.
+    /// `UIntPtr`, the type of the unsigned integers of the width of a pointer of the
+    /// target.
     ///
-    Float,
+    UIntPtr,
+
+    /// `UInt64`, the type of the unsigned integers of 64 bits.
+    ///
+    UInt64,
+
+    /// `Float16`, the type of the floating-point numbers of 16 bits.
+    ///
+    Float16,
+
+    /// `Float32`, the type of the floating-point numbers of 32 bits. The core module
+    /// declares `Float` as another name of it.
+    ///
+    Float32,
+
+    /// `Float64`, the type of the floating-point numbers of 64 bits.
+    ///
+    Float64,
 
     //
     // The generic core types
@@ -84,6 +137,49 @@ UnownedStringSlice getNameOfCoreType(CoreType coreType);
 /// core type, and not `CoreType::Count`.
 ///
 bool isScalarCoreType(CoreType coreType);
+
+/// The sort of a scalar core type, which says what the values of the type are.
+///
+enum class ScalarSort : uint8_t
+{
+    /// The truth values, which `Bool` has.
+    ///
+    TruthValue,
+
+    /// Integers that can be negative.
+    ///
+    SignedInteger,
+
+    /// Integers that cannot be negative.
+    ///
+    UnsignedInteger,
+
+    /// Floating-point numbers.
+    ///
+    FloatingPoint,
+};
+
+/// Get the sort of `coreType`, which must be a scalar core type.
+///
+ScalarSort getSortOfScalarCoreType(CoreType coreType);
+
+/// Is `sort` a sort of integers, signed or unsigned?
+///
+bool isSortOfIntegers(ScalarSort sort);
+
+/// Get the number of bits that a value of `coreType` has on every target. `coreType`
+/// must be a scalar core type whose values are numbers, and not `Bool`.
+///
+/// A value of `Int`, `UInt`, `IntPtr` or `UIntPtr` has at least that number of bits,
+/// and can have more on a target. A value of any other such type has exactly that
+/// number.
+///
+Index getLeastBitCountOfScalarCoreType(CoreType coreType);
+
+/// Get the largest integer that a value of `coreType` holds on every target. `coreType`
+/// must be a scalar core type whose values are integers.
+///
+uint64_t getLargestIntegerOfScalarCoreType(CoreType coreType);
 
 /// Find the core type that the declaration of `binding` declares, where `coreModule` is
 /// the binding of the core module.

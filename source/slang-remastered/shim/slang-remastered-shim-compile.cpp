@@ -480,17 +480,15 @@ static Type* tryGetASTTypeOfType(
     if (!SlangRemastered::tryGetCoreTypeOfType(compileScope.coreModule, type, coreType))
         return tryGetASTTypeOfStructType(module, state, type, outUnsupportedPart);
 
+    // A scalar core type stands for a base type of the inherited compiler.
+    //
+    if (SlangRemastered::isScalarCoreType(coreType))
+    {
+        return astBuilder->getBuiltinType(SlangRemastered::getBaseTypeOfScalarCoreType(coreType));
+    }
+
     switch (coreType)
     {
-    case CoreType::Bool:
-        return astBuilder->getBoolType();
-    case CoreType::Int:
-        return astBuilder->getIntType();
-    case CoreType::UInt:
-        return astBuilder->getUIntType();
-    case CoreType::Float:
-        return astBuilder->getFloatType();
-
     // A vector type has the form of an array type, so the functions that read an array
     // type give the element type and the element count of either.
     //
@@ -587,6 +585,11 @@ static bool doesTypeHoldBuffer(
         return false;
     }
 
+    // A scalar holds no buffer.
+    //
+    if (SlangRemastered::isScalarCoreType(coreType))
+        return false;
+
     switch (coreType)
     {
     case CoreType::RWStructuredBuffer:
@@ -598,14 +601,10 @@ static bool doesTypeHoldBuffer(
 
     // The elements of a vector that the shim can describe are scalars.
     //
-    case CoreType::Bool:
-    case CoreType::Int:
-    case CoreType::UInt:
-    case CoreType::Float:
     case CoreType::Vector:
         return false;
 
-    case CoreType::Count:
+    default:
         break;
     }
     SLANG_UNREACHABLE("a core type that the shim does not know");

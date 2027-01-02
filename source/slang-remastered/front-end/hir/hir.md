@@ -334,7 +334,9 @@ Most of the code that tests the class of a value was written before the typed re
 The core module declares its types in the language, as structs without fields, and the compiler knows what some of them stand for.
 A _core type_ is a struct of the core module that the compiler knows by its name, and `slang-remastered-core-types.h` lists the core types as the enumeration `CoreType`:
 
-- The _scalar core types_ are the structs `Bool`, `Int`, `UInt` and `Float`, each of which is a type.
+- The _scalar core types_ are the struct `Bool` and the structs of numbers, each of which is a type.
+  The structs of signed integers are `Int8`, `Int16`, `Int32`, `Int`, `IntPtr` and `Int64`, those of unsigned integers have the same names after a `U`, and those of floating-point numbers are `Float16`, `Float32` and `Float64`.
+  A value of `Int`, `UInt`, `IntPtr` or `UIntPtr` has at least 32 bits, and can have more on a target.
 - The _generic core types_ are the generic structs `Array`, `Vector`, `RWStructuredBuffer` and `StructuredBuffer`.
   A generic struct is no type, and a reference to it at generic arguments is one, as `Vector<Int, 3>` is.
 

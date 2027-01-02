@@ -40,17 +40,18 @@ Those objects refer to each other by address, and they are valid for as long as 
 A caller of `checkModule` creates a compile scope for each module that it checks.
 A compile scope is no scope of declarations, as [the HIR](../hir/hir.md#concepts) defines one: the term says how far the objects of one check reach.
 
-The _core module_ is the module of the declarations that every module can use without an import, such as the types `Int`, `UInt`, `Float` and `Bool` and the operators on them.
+The _core module_ is the module of the declarations that every module can use without an import, such as the types `Int`, `UInt`, `Float32` and `Bool` and the operators on them.
 It declares four generic structs as well: `Array`, `Vector`, `RWStructuredBuffer` and `StructuredBuffer`.
 The compiler knows some of the types of the core module by their names, and [the HIR](../hir/hir.md#core-types) calls such a type a _core type_.
 The core module also declares aliases of its types under the names that the legacy language gives them, such as `int`, `uint`, `float`, `bool` and `float3`, so that a source file can name the types in a way that both front ends accept.
+`Float`, `Half` and `Double` are aliases of `Float32`, `Float16` and `Float64`.
 It is written in the language, and `slang-remastered-core-module.cpp` holds its text.
 `checkModule` checks the core module from that text, with the same steps and in the same compile scope, before the module, and makes the module import the result.
 A declaration of a module that is not overloadable therefore hides a declaration of the core module with the same name, and a function of a module adds to the functions of the core module with its name, as [lookup](#lookup) says for any imported module.
 This core module is not the builtin module of the same name that the global session of the legacy library holds, and no global session knows of it.
 A function of the core module has no body: what it computes is for the later stages of the compiler to know.
 A function that carries the attribute `[KnownSemantics(...)]`, as each arithmetic operator of `Int` does, is the exception: the attribute names the operation of the function for the checker, which [evaluates](#generic-arguments) a call of such a function whose arguments are constants.
-Each of the structs `Int`, `UInt` and `Float` declares a constructor without a body for a value of each of the three types, and a call of such a constructor, as in `Float(count)`, converts the value.
+Each scalar type of numbers declares a constructor without a body for a value of each such type, and a call of such a constructor, as in `Float(count)`, converts the value.
 
 The front end cannot find the module that an `import` declaration names yet, and `checkModule` reports each such declaration as not supported.
 
@@ -935,12 +936,19 @@ A prepared term has one of the following kinds:
 | Tuple        | A tuple of prepared terms                                                                                                                                                                                                                                                           | Makes the tuple of the values of its elements: each element is checked against the corresponding element type of an expected tuple type with as many elements, and settled otherwise. Where a type is expected, the term is the tuple type of its elements |
 | Pending call | A call whose arguments leave several [candidates](#calls) to choose among                                                                                                                                                                                                           | Chooses the callee, as [the section on calls](#calls) describes                                                                                                                                                                                            |
 
-An integer literal without a suffix can have the type `Int`, the type `UInt` or the type `Float`, and `Int` is its default type.
-The checker tests the value of such a literal against the range of `Int` before it knows the expected type, so it reports a literal that does not fit `Int` as not supported even where a `Float` is expected, or a `UInt` that could hold it.
-An integer literal with the suffix `u` or `U` states its type: it is a constant of the type `UInt`, and a prepared term of the kind Checked, whatever type is expected of it.
-A floating-point literal has the type `Float`, with the suffix `f` or `F` and without a suffix.
-The other suffixes of the language for an integer literal, `l`, `ll`, `ul` and `ull`, state a type of 64 bits, which the core module does not declare yet.
-The checker reports a literal with one of them, and a literal with any other suffix, as not supported.
+The default type of an integer literal without a suffix is `Int` when that type holds its integer on every target, and otherwise the first of `Int64` and `UInt64` that holds it.
+A literal that is not decimal can have the default type `UInt` before it has a type of 64 bits.
+Such a literal can have each integer type of the core module that holds its integer on every target, and each floating-point type.
+The default type of a floating-point literal without a suffix is `Float32`, and such a literal can have each floating-point type.
+The checker tests the number of a floating-point literal against the range of `Float32` before it knows the expected type, so it reports a literal that `Float32` cannot hold even where a `Float64` that could hold it is expected.
+A literal with a suffix states its type: it is a constant of that type, and a prepared term of the kind Checked, whatever type is expected of it.
+The suffixes are those of the legacy language:
+
+- In the suffix of an integer literal, `u` states that the integer is unsigned, `ll` states a type of 64 bits, and `z` states a type of the width of a pointer.
+  The letter `l` alone states no width.
+- The suffix `f` of a floating-point literal states `Float32`, `h` or `hf` states `Float16`, and `l` or `lf` states `Float64`.
+
+The checker reports a literal with any other suffix, and an integer literal that no type of its suffix holds, as not supported.
 The checker finds those types, and the type `Bool` of the literals `true` and `false` and of a condition, as the declarations with those names in the core module.
 
 The accesses of a place are reading, writing, which replaces the value that the place holds, and modifying, which changes that value where it is.

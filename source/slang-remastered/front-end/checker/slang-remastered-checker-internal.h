@@ -2692,6 +2692,17 @@ public:
     ///
     bool isTypeOfCoreType(const Value* type, CoreType coreType);
 
+    /// Find the scalar core type that the type `type` is.
+    ///
+    /// Returns true, and sets `outCoreType`, when `type` is a scalar type of the core
+    /// module. Otherwise returns false and leaves `outCoreType` as it is.
+    ///
+    bool tryGetScalarCoreTypeOfType(const Value* type, CoreType& outCoreType);
+
+    /// Is the type `type` an integer type of the core module, signed or unsigned?
+    ///
+    bool isIntegerType(const Value* type);
+
     /// Get the vector type with the element type `elementType` and `elementCount`
     /// elements: the struct `Vector` of the core module at those generic arguments.
     /// `elementType` must be a proper type without an error, and `elementCount` must

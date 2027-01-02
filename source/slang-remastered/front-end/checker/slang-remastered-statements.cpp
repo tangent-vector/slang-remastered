@@ -949,12 +949,9 @@ JumpTargetScope::~JumpTargetScope()
 
 bool Checker::doesLanguageAllowTypeOfSubjectOfSwitch(const Value* type)
 {
-    // The language allows a subject of an integer type or of an enum, and the integer
-    // types of the core module are `Int` and `UInt`.
+    // The language allows a subject of an integer type or of an enum.
     //
-    if (type == getCoreType(CoreType::Int))
-        return true;
-    if (type == getCoreType(CoreType::UInt))
+    if (isIntegerType(type))
         return true;
     return isEnumType(type);
 }

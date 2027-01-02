@@ -9,7 +9,9 @@
 
 #include "slang-remastered/front-end/checker/slang-remastered-module.h"
 #include "slang-remastered/front-end/checker/slang-remastered-stage-attributes.h"
+#include "slang-remastered/front-end/hir/slang-remastered-core-types.h"
 #include "slang/slang-profile.h"
+#include "slang/slang-type-system-shared.h"
 
 namespace Slang
 {
@@ -129,5 +131,14 @@ void lowerModule(
     ConstArrayView<ExportOfDeclaration> exportsOfDeclarations,
     Slang::IRModule* irModule,
     DiagnosticSink* sink);
+
+/// Get the base type of the inherited compiler that `coreType`, a scalar core type,
+/// stands for.
+///
+/// `Int` and `Int32` stand for one base type, the signed integers of 32 bits, and
+/// `UInt` and `UInt32` stand for the unsigned integers of 32 bits: the inherited
+/// compiler has no integer type whose width a target chooses.
+///
+Slang::BaseType getBaseTypeOfScalarCoreType(CoreType coreType);
 
 } // namespace SlangRemastered

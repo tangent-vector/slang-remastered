@@ -24,41 +24,331 @@ module core;
 //
 // The scalar types
 //
-// `Int`, `UInt` and `Float` each declare a constructor from a value of each of those
-// three types. Such a constructor has no body, because it stands for a conversion that
-// the compiler knows. `Bool` declares no constructor, and no constructor takes a
-// `Bool`: the compiler does not support a conversion to or from `Bool` yet.
+// Each scalar type but `Bool` declares a constructor from a value of each of those
+// types, itself included. Such a constructor has no body, because it stands for a
+// conversion that the compiler knows. `Bool` declares no constructor, and no
+// constructor takes a `Bool`: the compiler does not support a conversion to or from
+// `Bool` yet.
 //
 
 /// The type of the truth values `true` and `false`.
 ///
 public struct Bool {}
 
+/// The type of the signed integers of 8 bits.
+///
+public struct Int8
+{
+    init(value: Int8);
+    init(value: Int16);
+    init(value: Int32);
+    init(value: Int);
+    init(value: IntPtr);
+    init(value: Int64);
+    init(value: UInt8);
+    init(value: UInt16);
+    init(value: UInt32);
+    init(value: UInt);
+    init(value: UIntPtr);
+    init(value: UInt64);
+    init(value: Float16);
+    init(value: Float32);
+    init(value: Float64);
+}
+
+/// The type of the signed integers of 16 bits.
+///
+public struct Int16
+{
+    init(value: Int8);
+    init(value: Int16);
+    init(value: Int32);
+    init(value: Int);
+    init(value: IntPtr);
+    init(value: Int64);
+    init(value: UInt8);
+    init(value: UInt16);
+    init(value: UInt32);
+    init(value: UInt);
+    init(value: UIntPtr);
+    init(value: UInt64);
+    init(value: Float16);
+    init(value: Float32);
+    init(value: Float64);
+}
+
 /// The type of the signed integers of 32 bits.
+///
+public struct Int32
+{
+    init(value: Int8);
+    init(value: Int16);
+    init(value: Int32);
+    init(value: Int);
+    init(value: IntPtr);
+    init(value: Int64);
+    init(value: UInt8);
+    init(value: UInt16);
+    init(value: UInt32);
+    init(value: UInt);
+    init(value: UIntPtr);
+    init(value: UInt64);
+    init(value: Float16);
+    init(value: Float32);
+    init(value: Float64);
+}
+
+/// The type of the signed integers of the width with which a target computes by
+/// default. The width is at least that of `Int32` and at most that of `IntPtr`.
 ///
 public struct Int
 {
+    init(value: Int8);
+    init(value: Int16);
+    init(value: Int32);
     init(value: Int);
+    init(value: IntPtr);
+    init(value: Int64);
+    init(value: UInt8);
+    init(value: UInt16);
+    init(value: UInt32);
     init(value: UInt);
-    init(value: Float);
+    init(value: UIntPtr);
+    init(value: UInt64);
+    init(value: Float16);
+    init(value: Float32);
+    init(value: Float64);
+}
+
+/// The type of the signed integers of the width of a pointer of the target.
+///
+public struct IntPtr
+{
+    init(value: Int8);
+    init(value: Int16);
+    init(value: Int32);
+    init(value: Int);
+    init(value: IntPtr);
+    init(value: Int64);
+    init(value: UInt8);
+    init(value: UInt16);
+    init(value: UInt32);
+    init(value: UInt);
+    init(value: UIntPtr);
+    init(value: UInt64);
+    init(value: Float16);
+    init(value: Float32);
+    init(value: Float64);
+}
+
+/// The type of the signed integers of 64 bits.
+///
+public struct Int64
+{
+    init(value: Int8);
+    init(value: Int16);
+    init(value: Int32);
+    init(value: Int);
+    init(value: IntPtr);
+    init(value: Int64);
+    init(value: UInt8);
+    init(value: UInt16);
+    init(value: UInt32);
+    init(value: UInt);
+    init(value: UIntPtr);
+    init(value: UInt64);
+    init(value: Float16);
+    init(value: Float32);
+    init(value: Float64);
+}
+
+/// The type of the unsigned integers of 8 bits.
+///
+public struct UInt8
+{
+    init(value: Int8);
+    init(value: Int16);
+    init(value: Int32);
+    init(value: Int);
+    init(value: IntPtr);
+    init(value: Int64);
+    init(value: UInt8);
+    init(value: UInt16);
+    init(value: UInt32);
+    init(value: UInt);
+    init(value: UIntPtr);
+    init(value: UInt64);
+    init(value: Float16);
+    init(value: Float32);
+    init(value: Float64);
+}
+
+/// The type of the unsigned integers of 16 bits.
+///
+public struct UInt16
+{
+    init(value: Int8);
+    init(value: Int16);
+    init(value: Int32);
+    init(value: Int);
+    init(value: IntPtr);
+    init(value: Int64);
+    init(value: UInt8);
+    init(value: UInt16);
+    init(value: UInt32);
+    init(value: UInt);
+    init(value: UIntPtr);
+    init(value: UInt64);
+    init(value: Float16);
+    init(value: Float32);
+    init(value: Float64);
 }
 
 /// The type of the unsigned integers of 32 bits.
 ///
+public struct UInt32
+{
+    init(value: Int8);
+    init(value: Int16);
+    init(value: Int32);
+    init(value: Int);
+    init(value: IntPtr);
+    init(value: Int64);
+    init(value: UInt8);
+    init(value: UInt16);
+    init(value: UInt32);
+    init(value: UInt);
+    init(value: UIntPtr);
+    init(value: UInt64);
+    init(value: Float16);
+    init(value: Float32);
+    init(value: Float64);
+}
+
+/// The type of the unsigned integers of the width of `Int`.
+///
 public struct UInt
 {
+    init(value: Int8);
+    init(value: Int16);
+    init(value: Int32);
     init(value: Int);
+    init(value: IntPtr);
+    init(value: Int64);
+    init(value: UInt8);
+    init(value: UInt16);
+    init(value: UInt32);
     init(value: UInt);
-    init(value: Float);
+    init(value: UIntPtr);
+    init(value: UInt64);
+    init(value: Float16);
+    init(value: Float32);
+    init(value: Float64);
+}
+
+/// The type of the unsigned integers of the width of a pointer of the target.
+///
+public struct UIntPtr
+{
+    init(value: Int8);
+    init(value: Int16);
+    init(value: Int32);
+    init(value: Int);
+    init(value: IntPtr);
+    init(value: Int64);
+    init(value: UInt8);
+    init(value: UInt16);
+    init(value: UInt32);
+    init(value: UInt);
+    init(value: UIntPtr);
+    init(value: UInt64);
+    init(value: Float16);
+    init(value: Float32);
+    init(value: Float64);
+}
+
+/// The type of the unsigned integers of 64 bits.
+///
+public struct UInt64
+{
+    init(value: Int8);
+    init(value: Int16);
+    init(value: Int32);
+    init(value: Int);
+    init(value: IntPtr);
+    init(value: Int64);
+    init(value: UInt8);
+    init(value: UInt16);
+    init(value: UInt32);
+    init(value: UInt);
+    init(value: UIntPtr);
+    init(value: UInt64);
+    init(value: Float16);
+    init(value: Float32);
+    init(value: Float64);
+}
+
+/// The type of the floating-point numbers of 16 bits.
+///
+public struct Float16
+{
+    init(value: Int8);
+    init(value: Int16);
+    init(value: Int32);
+    init(value: Int);
+    init(value: IntPtr);
+    init(value: Int64);
+    init(value: UInt8);
+    init(value: UInt16);
+    init(value: UInt32);
+    init(value: UInt);
+    init(value: UIntPtr);
+    init(value: UInt64);
+    init(value: Float16);
+    init(value: Float32);
+    init(value: Float64);
 }
 
 /// The type of the floating-point numbers of 32 bits.
 ///
-public struct Float
+public struct Float32
 {
+    init(value: Int8);
+    init(value: Int16);
+    init(value: Int32);
     init(value: Int);
+    init(value: IntPtr);
+    init(value: Int64);
+    init(value: UInt8);
+    init(value: UInt16);
+    init(value: UInt32);
     init(value: UInt);
-    init(value: Float);
+    init(value: UIntPtr);
+    init(value: UInt64);
+    init(value: Float16);
+    init(value: Float32);
+    init(value: Float64);
+}
+
+/// The type of the floating-point numbers of 64 bits.
+///
+public struct Float64
+{
+    init(value: Int8);
+    init(value: Int16);
+    init(value: Int32);
+    init(value: Int);
+    init(value: IntPtr);
+    init(value: Int64);
+    init(value: UInt8);
+    init(value: UInt16);
+    init(value: UInt32);
+    init(value: UInt);
+    init(value: UIntPtr);
+    init(value: UInt64);
+    init(value: Float16);
+    init(value: Float32);
+    init(value: Float64);
 }
 
 //
@@ -88,15 +378,45 @@ public struct RWStructuredBuffer<T> {}
 public struct StructuredBuffer<T> {}
 
 //
+// Other names of the scalar types
+//
+
+/// The type of the floating-point numbers of 32 bits, which is the type of a
+/// floating-point literal without a suffix.
+///
+public typealias Float = Float32;
+
+/// The type of the floating-point numbers of 16 bits.
+///
+public typealias Half = Float16;
+
+/// The type of the floating-point numbers of 64 bits.
+///
+public typealias Double = Float64;
+
+//
 // The names that the legacy language gives to the types above
 //
 
 public typealias bool = Bool;
 public typealias int = Int;
 public typealias uint = UInt;
-public typealias float = Float;
-public typealias int32_t = Int;
-public typealias uint32_t = UInt;
+public typealias half = Float16;
+public typealias float = Float32;
+public typealias double = Float64;
+public typealias int8_t = Int8;
+public typealias int16_t = Int16;
+public typealias int32_t = Int32;
+public typealias int64_t = Int64;
+public typealias intptr_t = IntPtr;
+public typealias uint8_t = UInt8;
+public typealias uint16_t = UInt16;
+public typealias uint32_t = UInt32;
+public typealias uint64_t = UInt64;
+public typealias uintptr_t = UIntPtr;
+public typealias float16_t = Float16;
+public typealias float32_t = Float32;
+public typealias float64_t = Float64;
 
 public typealias bool2 = Vector<Bool, 2>;
 public typealias bool3 = Vector<Bool, 3>;

@@ -615,12 +615,9 @@ ValueRef<Interface> Checker::checkAndGetInterfaceOfBase(
 
 bool Checker::doesLanguageAllowTagType(const Value* type)
 {
-    // The language allows an integer type or `Bool` as a tag type, and the integer
-    // types of the core module are `Int` and `UInt`.
+    // The language allows an integer type or `Bool` as a tag type.
     //
-    if (type == getCoreType(CoreType::Int))
-        return true;
-    if (type == getCoreType(CoreType::UInt))
+    if (isIntegerType(type))
         return true;
     return type == getCoreType(CoreType::Bool);
 }

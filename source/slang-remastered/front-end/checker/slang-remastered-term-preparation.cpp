@@ -255,17 +255,9 @@ bool parseFloatingPointLiteral(UnownedStringSlice spelling, double& outValue)
     return true;
 }
 
-/// The largest value of the type `Int` of the core module.
-///
-const uint64_t kMaxValueOfInt = 0x7fffffff;
-
-/// The largest value of the type `UInt` of the core module.
-///
-const uint64_t kMaxValueOfUInt = 0xffffffff;
-
-/// Is `character` a letter of the suffixes of an integer literal that state that the
-/// integer is unsigned, or which size it has: the letter `u` or the letter `l`, in
-/// either case?
+/// Is `character` a letter of the suffixes of an integer literal: the letter `u`, which
+/// states that the integer is unsigned, or one of the letters `l` and `z`, which state
+/// a width, in either case?
 ///
 bool isLetterOfIntegerSuffix(char character)
 {
@@ -275,6 +267,8 @@ bool isLetterOfIntegerSuffix(char character)
     case 'U':
     case 'l':
     case 'L':
+    case 'z':
+    case 'Z':
         return true;
     default:
         return false;
@@ -285,7 +279,7 @@ bool isLetterOfIntegerSuffix(char character)
 /// the suffix is made of the letters that `isLetterOfIntegerSuffix` accepts: the number
 /// of those letters that end the spelling.
 ///
-/// Neither letter is a digit of a radix that an integer literal can have, so the
+/// None of the letters is a digit of a radix that an integer literal can have, so the
 /// characters before those letters are the specifier of the radix and the digits,
 /// unless the literal has a suffix with another letter. The lexer takes any identifier
 /// as a suffix, and this function counts no letter of a suffix that ends with another
@@ -303,100 +297,400 @@ Index getLengthOfIntegerSuffix(UnownedStringSlice spelling)
     return length;
 }
 
-/// Is `suffix` the suffix `u` of an integer literal, in either case of the letter?
+/// The width that the suffix of an integer literal states.
 ///
-bool isSuffixOfUnsignedInt(UnownedStringSlice suffix)
+enum class WidthOfIntegerSuffix : uint8_t
 {
-    if (suffix.getLength() != 1)
+    /// The suffix states no width.
+    ///
+    None,
+
+    /// The suffix states the width with one letter `l`.
+    ///
+    Long,
+
+    /// The suffix states the width with two letters `l`.
+    ///
+    LongLong,
+
+    /// The suffix states the width of a pointer, with the letter `z`.
+    ///
+    Pointer,
+};
+
+/// What the suffix of an integer literal states.
+///
+struct SuffixOfIntegerLiteral
+{
+    /// Does the suffix state that the integer is unsigned, with the letter `u`?
+    ///
+    bool isUnsigned = false;
+
+    /// The width that the suffix states.
+    ///
+    WidthOfIntegerSuffix width = WidthOfIntegerSuffix::None;
+};
+
+/// Is the character of `text` at `index` the character `character`? No character of
+/// `text` is at an index that is not less than the length of `text`.
+///
+bool isCharacterAt(UnownedStringSlice text, Index index, char character)
+{
+    if (index >= text.getLength())
         return false;
-    switch (suffix[0])
-    {
-    case 'u':
-    case 'U':
-        return true;
-    default:
-        return false;
-    }
+    return text[index] == character;
 }
 
-/// Parse `spelling`, the spelling of an integer literal, as a literal of a type that
-/// the compiler supports: `Int` for a literal without a suffix, and `UInt` for a
-/// literal with the suffix `u`.
+/// Read `letters`, letters that `isLetterOfIntegerSuffix` accepts, as the suffix of an
+/// integer literal. An empty `letters` is the suffix of a literal without one.
 ///
-/// Returns true, and sets `outValue` and `outIsUnsigned`, for such a literal whose
-/// value fits its type. Returns false, and leaves both as they are, for a literal with
-/// any other suffix, and for one whose value does not fit its type.
+/// Returns true, and sets `outSuffix`, when the letters are a suffix of the language:
+/// at most one letter `u`, and at most one statement of a width, in either order.
+/// Otherwise returns false and leaves `outSuffix` as it is.
 ///
-bool tryParseIntegerLiteralOfSupportedType(
-    UnownedStringSlice spelling,
-    uint64_t& outValue,
-    bool& outIsUnsigned)
+bool tryReadSuffixOfIntegerLiteral(UnownedStringSlice letters, SuffixOfIntegerLiteral& outSuffix)
 {
-    // The suffix that we read is made of the letters `u` and `l`. A suffix with another
-    // letter stays among the digits, where `parseIntegerLiteral` rejects it.
-    //
-    const Index suffixLength = getLengthOfIntegerSuffix(spelling);
-    const UnownedStringSlice digits = spelling.head(spelling.getLength() - suffixLength);
-    const UnownedStringSlice suffix = spelling.tail(spelling.getLength() - suffixLength);
-
-    // The suffix `u` states the type `UInt`. The suffixes `l`, `ll`, `ul` and `ull`
-    // state a type of 64 bits, which the core module does not declare yet, and no other
-    // sequence of those letters is a suffix of the language. We read a literal with
-    // none of them.
-    //
-    bool isUnsigned = false;
-    if (suffixLength != 0)
+    SuffixOfIntegerLiteral suffix;
+    Index index = 0;
+    while (index < letters.getLength())
     {
-        if (!isSuffixOfUnsignedInt(suffix))
+        const char letter = letters[index];
+        index++;
+        switch (letter)
+        {
+        // A suffix states once that the integer is unsigned.
+        //
+        case 'u':
+        case 'U':
+            if (suffix.isUnsigned)
+                return false;
+            suffix.isUnsigned = true;
+            break;
+
+        // A suffix states one width. Two letters `l` of the same case, one after the
+        // other, state one width together.
+        //
+        case 'l':
+        case 'L':
+            if (suffix.width != WidthOfIntegerSuffix::None)
+                return false;
+            suffix.width = WidthOfIntegerSuffix::Long;
+            if (isCharacterAt(letters, index, letter))
+            {
+                suffix.width = WidthOfIntegerSuffix::LongLong;
+                index++;
+            }
+            break;
+
+        case 'z':
+        case 'Z':
+            if (suffix.width != WidthOfIntegerSuffix::None)
+                return false;
+            suffix.width = WidthOfIntegerSuffix::Pointer;
+            break;
+
+        default:
             return false;
-        isUnsigned = true;
+        }
     }
-
-    uint64_t value = 0;
-    if (!parseIntegerLiteral(digits, value))
-        return false;
-
-    // The value must be one of the type of the literal.
-    //
-    const uint64_t maxValue = isUnsigned ? kMaxValueOfUInt : kMaxValueOfInt;
-    if (value > maxValue)
-        return false;
-    outValue = value;
-    outIsUnsigned = isUnsigned;
+    outSuffix = suffix;
     return true;
 }
 
-/// Does `spelling`, the spelling of a floating-point literal, state the suffix `f`, in
-/// either case of the letter?
+/// Get the types among which an integer literal with the suffix `suffix` takes its
+/// type: the literal has the first of them that holds its integer on every target.
+/// `isDecimal` tells whether the literal is decimal.
 ///
-bool doesFloatingPointLiteralStateSuffixF(UnownedStringSlice spelling)
+/// The types are those that the legacy language gives such a literal. A literal whose
+/// suffix states no width, or the width `l`, is an `Int` when that type holds it, and a
+/// literal that is not decimal can be a `UInt` before it is an integer of 64 bits.
+///
+ConstArrayView<CoreType> getTypesOfIntegerLiteralWithSuffix(
+    const SuffixOfIntegerLiteral& suffix,
+    bool isDecimal)
 {
-    if (spelling.getLength() == 0)
+    static const CoreType kTypesOfSignedDecimal[] = {
+        CoreType::Int,
+        CoreType::Int64,
+        CoreType::UInt64};
+    static const CoreType kTypesOfSignedOfOtherRadix[] =
+        {CoreType::Int, CoreType::UInt, CoreType::Int64, CoreType::UInt64};
+    static const CoreType kTypesOfUnsigned[] = {CoreType::UInt, CoreType::UInt64};
+    static const CoreType kTypesOfSignedLongLong[] = {CoreType::Int64, CoreType::UInt64};
+    static const CoreType kTypesOfUnsignedLongLong[] = {CoreType::UInt64};
+    static const CoreType kTypesOfSignedPointer[] = {CoreType::IntPtr};
+    static const CoreType kTypesOfUnsignedPointer[] = {CoreType::UIntPtr};
+
+    switch (suffix.width)
+    {
+    case WidthOfIntegerSuffix::None:
+    case WidthOfIntegerSuffix::Long:
+        if (suffix.isUnsigned)
+            return makeConstArrayView(kTypesOfUnsigned);
+        if (isDecimal)
+            return makeConstArrayView(kTypesOfSignedDecimal);
+        return makeConstArrayView(kTypesOfSignedOfOtherRadix);
+
+    case WidthOfIntegerSuffix::LongLong:
+        if (suffix.isUnsigned)
+            return makeConstArrayView(kTypesOfUnsignedLongLong);
+        return makeConstArrayView(kTypesOfSignedLongLong);
+
+    case WidthOfIntegerSuffix::Pointer:
+        if (suffix.isUnsigned)
+            return makeConstArrayView(kTypesOfUnsignedPointer);
+        return makeConstArrayView(kTypesOfSignedPointer);
+    }
+    SLANG_UNREACHABLE("a width that no suffix of an integer literal states");
+}
+
+/// An integer literal, as the checker reads its spelling.
+///
+struct IntegerLiteral
+{
+    /// The integer that the literal states.
+    ///
+    uint64_t value = 0;
+
+    /// The scalar core type that the literal has when no other type is expected of it.
+    ///
+    CoreType coreType = CoreType::Int;
+
+    /// Does the literal have a suffix, which states its type?
+    ///
+    bool hasSuffix = false;
+};
+
+/// Read `spelling`, the spelling of an integer literal that is not malformed.
+///
+/// Returns true, and sets `outLiteral`, for a literal whose suffix, when it has one, is
+/// a suffix of the language, and whose integer one of the types of
+/// `getTypesOfIntegerLiteralWithSuffix` holds. Otherwise returns false and leaves
+/// `outLiteral` as it is.
+///
+bool tryReadIntegerLiteral(UnownedStringSlice spelling, IntegerLiteral& outLiteral)
+{
+    // The suffix that we read is made of the letters `u`, `l` and `z`. A suffix with
+    // another letter stays among the digits, where `parseIntegerLiteral` rejects it.
+    //
+    const Index suffixLength = getLengthOfIntegerSuffix(spelling);
+    const UnownedStringSlice digits = spelling.head(spelling.getLength() - suffixLength);
+    SuffixOfIntegerLiteral suffix;
+    if (!tryReadSuffixOfIntegerLiteral(spelling.tail(spelling.getLength() - suffixLength), suffix))
         return false;
-    switch (spelling[spelling.getLength() - 1])
+
+    IntegerLiteral literal;
+    literal.hasSuffix = suffixLength != 0;
+    if (!parseIntegerLiteral(digits, literal.value))
+        return false;
+
+    // The literal has the first type, among those of its suffix, that holds its
+    // integer.
+    //
+    const bool isDecimal = getRadixOfSpecifier(digits) == 10;
+    for (const CoreType coreType : getTypesOfIntegerLiteralWithSuffix(suffix, isDecimal))
+    {
+        if (literal.value > getLargestIntegerOfScalarCoreType(coreType))
+            continue;
+        literal.coreType = coreType;
+        outLiteral = literal;
+        return true;
+    }
+    return false;
+}
+
+/// Is `character` a letter of the suffixes of a floating-point literal: one of the
+/// letters `f`, `h` and `l`, in either case?
+///
+bool isLetterOfFloatingPointSuffix(char character)
+{
+    switch (character)
     {
     case 'f':
     case 'F':
+    case 'h':
+    case 'H':
+    case 'l':
+    case 'L':
         return true;
     default:
         return false;
     }
 }
 
-/// Is `value`, the value of a floating-point literal, a positive value that is closer
-/// to zero than every positive value of the type `Float`?
+/// Get the length of the suffix of `spelling`, the spelling of a decimal floating-point
+/// literal, when the suffix is made of the letters that `isLetterOfFloatingPointSuffix`
+/// accepts: the number of those letters that end the spelling.
 ///
-/// A literal states no sign, so `value` must not be negative.
+/// None of the letters stands among the digits or in the exponent of a decimal literal.
 ///
-bool isPositiveValueTooSmallForFloat(double value)
+Index getLengthOfFloatingPointSuffix(UnownedStringSlice spelling)
 {
-    SLANG_ASSERT(value >= 0);
+    Index length = 0;
+    while (length < spelling.getLength())
+    {
+        if (!isLetterOfFloatingPointSuffix(spelling[spelling.getLength() - 1 - length]))
+            break;
+        length++;
+    }
+    return length;
+}
+
+/// Find the scalar core type that `letters`, letters that
+/// `isLetterOfFloatingPointSuffix` accepts, state as the suffix of a floating-point
+/// literal. `letters` is not empty.
+///
+/// Returns true, and sets `outCoreType`, when the letters are a suffix of the language.
+/// The suffixes are those of the legacy language: `f` states `Float32`, each of `h`,
+/// `hf` and `fh` states `Float16`, and each of `l`, `lf` and `fl` states `Float64`, in
+/// either case of the letters. Otherwise returns false and leaves `outCoreType` as it
+/// is.
+///
+bool tryGetTypeOfFloatingPointSuffix(UnownedStringSlice letters, CoreType& outCoreType)
+{
+    // A suffix has one or two letters. The letter `f` alone states `Float32`, and a
+    // suffix with the letter `h` or `l` states the type of that letter, alone or beside
+    // one letter `f`.
+    //
+    bool hasLetterF = false;
+    bool hasLetterOfOtherType = false;
+    CoreType coreType = CoreType::Float32;
+    for (const char letter : letters)
+    {
+        switch (letter)
+        {
+        case 'f':
+        case 'F':
+            if (hasLetterF)
+                return false;
+            hasLetterF = true;
+            break;
+
+        case 'h':
+        case 'H':
+            if (hasLetterOfOtherType)
+                return false;
+            hasLetterOfOtherType = true;
+            coreType = CoreType::Float16;
+            break;
+
+        case 'l':
+        case 'L':
+            if (hasLetterOfOtherType)
+                return false;
+            hasLetterOfOtherType = true;
+            coreType = CoreType::Float64;
+            break;
+
+        default:
+            return false;
+        }
+    }
+    outCoreType = coreType;
+    return true;
+}
+
+/// Get the largest number that is a value of the floating-point scalar core type
+/// `coreType`.
+///
+double getLargestNumberOfFloatingPointCoreType(CoreType coreType)
+{
+    switch (coreType)
+    {
+    case CoreType::Float16:
+        return 65504.0;
+    case CoreType::Float32:
+        return double(FLT_MAX);
+    case CoreType::Float64:
+        return DBL_MAX;
+    default:
+        break;
+    }
+    SLANG_UNREACHABLE("a core type that is no floating-point type");
+}
+
+/// Get the smallest number above zero that is a value of the floating-point scalar core
+/// type `coreType`.
+///
+double getSmallestPositiveNumberOfFloatingPointCoreType(CoreType coreType)
+{
+    switch (coreType)
+    {
+    // The smallest such number of 16 bits is two to the power of -24.
+    //
+    case CoreType::Float16:
+        return 5.9604644775390625e-8;
+    case CoreType::Float32:
+        return double(FLT_TRUE_MIN);
+    case CoreType::Float64:
+        return DBL_TRUE_MIN;
+    default:
+        break;
+    }
+    SLANG_UNREACHABLE("a core type that is no floating-point type");
+}
+
+/// Is `number`, the number of a floating-point literal, a number above zero that is
+/// closer to zero than every such value of the floating-point scalar core type
+/// `coreType`?
+///
+/// A literal states no sign, so `number` must not be negative.
+///
+bool isPositiveNumberTooSmallForType(double number, CoreType coreType)
+{
+    SLANG_ASSERT(number >= 0);
 
     // Zero is a value of the type.
     //
-    if (value == 0)
+    if (number == 0)
         return false;
-    return value < double(FLT_TRUE_MIN);
+    return number < getSmallestPositiveNumberOfFloatingPointCoreType(coreType);
+}
+
+/// A floating-point literal, as the checker reads its spelling.
+///
+struct FloatingPointLiteral
+{
+    /// The number that the literal states, which need not be a value of its type.
+    ///
+    double number = 0;
+
+    /// The scalar core type that the literal has when no other type is expected of it.
+    ///
+    CoreType coreType = CoreType::Float32;
+
+    /// Does the literal have a suffix, which states its type?
+    ///
+    bool hasSuffix = false;
+};
+
+/// Read `spelling`, the spelling of a floating-point literal that is not malformed.
+///
+/// Returns true, and sets `outLiteral`, for a decimal literal whose suffix, when it has
+/// one, is a suffix of the language. Otherwise returns false and leaves `outLiteral` as
+/// it is.
+///
+bool tryReadFloatingPointLiteral(UnownedStringSlice spelling, FloatingPointLiteral& outLiteral)
+{
+    // The suffix that we read is made of the letters `f`, `h` and `l`. A suffix with
+    // another letter stays among the digits, where `parseFloatingPointLiteral` rejects
+    // it.
+    //
+    FloatingPointLiteral literal;
+    const Index suffixLength = getLengthOfFloatingPointSuffix(spelling);
+    const UnownedStringSlice digits = spelling.head(spelling.getLength() - suffixLength);
+    if (suffixLength != 0)
+    {
+        literal.hasSuffix = true;
+        const UnownedStringSlice letters = spelling.tail(spelling.getLength() - suffixLength);
+        if (!tryGetTypeOfFloatingPointSuffix(letters, literal.coreType))
+            return false;
+    }
+
+    if (!parseFloatingPointLiteral(digits, literal.number))
+        return false;
+    outLiteral = literal;
+    return true;
 }
 
 /// Can the function of `binding` implement the operator of a term of the class
@@ -1863,115 +2157,116 @@ PreparedTerm Checker::prepareLiteralTerm(const CheckContext& context, const CSTL
     if (token.isMalformed())
         return makeErrorTerm(term);
 
-    const SourceRange range = getRangeOfNode(*context.tree, term);
-    PreparedTerm prepared;
-    prepared.kind = PreparedTerm::Kind::Literal;
-    prepared.syntax = term;
-
-    // A numeric literal whose suffix does not state its type is held as the constant of
-    // its default type: an integer literal without a suffix is an `Int` when no other
-    // type is expected of it, and a floating-point literal is a `Float`.
+    // We read the type that the literal has when no other type is expected of it, the
+    // constant of that type that it is, and whether it has a suffix.
     //
+    // We test the number of a literal against the range of that type here, before the
+    // expected type is known and without regard to a `-` before the literal, which is
+    // an operator that applies to it. The smallest `Int` can therefore not be written
+    // as a literal, because its magnitude is no `Int`. A floating-point literal without
+    // a suffix that `Float32` cannot hold is reported even where a `Float64` that could
+    // hold it is expected.
+    //
+    const SourceRange range = getRangeOfNode(*context.tree, term);
+    const Value* type = nullptr;
+    const Value* constant = nullptr;
+    bool hasSuffix = false;
     switch (token.getKind())
     {
-    // An integer literal with the suffix `u` is a `UInt`, whatever type is expected of
-    // it, so it is a value and no literal term. The other suffixes of the language,
-    // `l`, `ll`, `ul` and `ull`, state a type of 64 bits, which the core module does
-    // not declare yet, so we read a literal with none of them.
-    //
-    // We test an integer literal against the range of its type here, before the
-    // expected type is known and without regard to a `-` before the literal, which is
-    // an operator that applies to it. A literal without a suffix that does not fit
-    // `Int` is therefore reported even where a `Float` is expected, or a `UInt` that
-    // could hold it, and the smallest `Int` cannot be written as a literal.
-    //
     case LexemeKind::IntegerLiteral:
         {
-            // One report serves every literal that we do not read: one with a suffix
-            // other than `u`, whatever its letters are, and one whose value does not
-            // fit its type.
+            // One report serves every literal that we do not read: one whose suffix is
+            // no suffix of the language, and one whose integer its type does not hold.
             //
-            uint64_t value = 0;
-            bool isUnsigned = false;
-            if (!tryParseIntegerLiteralOfSupportedType(token.getSpelling(), value, isUnsigned))
+            IntegerLiteral literal;
+            if (!tryReadIntegerLiteral(token.getSpelling(), literal))
             {
                 diagnoseNotSupportedYet(
                     context,
-                    "an integer literal with a suffix other than 'u', or one that does not fit "
-                    "its type",
+                    "an integer literal with a suffix that the language does not have, or "
+                    "one that does not fit its type",
                     range);
                 return makeErrorTerm(term);
             }
-            if (isUnsigned)
-            {
-                BodyNode* constant = createNode(BodyNodeClass::ValueExpr, term);
-                constant->classifier = getCoreType(CoreType::UInt);
-                constant->value = m_values.getIntValue(constant->classifier, int64_t(value));
-                return makeCheckedTerm(term, constant);
-            }
-            prepared.defaultType = getCoreType(CoreType::Int);
-            prepared.value = m_values.getIntValue(prepared.defaultType, int64_t(value));
-            return prepared;
+            type = getCoreType(literal.coreType);
+            constant = m_values.getIntValue(type, int64_t(literal.value));
+            hasSuffix = literal.hasSuffix;
+            break;
         }
 
-    // A floating-point literal with the suffix `f` is a `Float`, as one without a
-    // suffix is. The compiler supports no other suffix yet, because each of the others
-    // states a type of another size.
-    //
     case LexemeKind::FloatingPointLiteral:
         {
-            const UnownedStringSlice spelling = token.getSpelling();
-            UnownedStringSlice spellingWithoutSuffix = spelling;
-            if (doesFloatingPointLiteralStateSuffixF(spelling))
-                spellingWithoutSuffix = spelling.head(spelling.getLength() - 1);
-
-            double value = 0;
-            if (!parseFloatingPointLiteral(spellingWithoutSuffix, value))
+            FloatingPointLiteral literal;
+            if (!tryReadFloatingPointLiteral(token.getSpelling(), literal))
             {
                 diagnoseNotSupportedYet(
                     context,
-                    "a floating-point literal with a suffix other than 'f', or one that is not "
-                    "decimal",
+                    "a floating-point literal with a suffix that the language does not "
+                    "have, or one that is not decimal",
                     range);
                 return makeErrorTerm(term);
             }
-            // The type `Float` has 32 bits. A literal that is larger than every value
-            // of the type becomes an infinity, and a literal that is closer to zero
-            // than every other value of the type becomes zero. Both are warnings, as
-            // they are in the legacy front end.
+
+            // A literal that is larger than every value of its type becomes an
+            // infinity, and a literal that is closer to zero than every other value of
+            // the type becomes zero. Both are warnings, as they are in the legacy front
+            // end.
             //
-            if (value > double(FLT_MAX))
+            double number = literal.number;
+            const String nameOfType = getNameOfCoreType(literal.coreType);
+            if (number > getLargestNumberOfFloatingPointCoreType(literal.coreType))
             {
-                value = double(INFINITY);
+                number = double(INFINITY);
                 diagnose(
                     context,
                     Diagnostics::FloatLiteralUnrepresentable{
-                        .type = "Float",
+                        .type = nameOfType,
                         .literal = token.getSpelling(),
                         .convertedValue = "infinity",
                         .location = range});
             }
-            else if (isPositiveValueTooSmallForFloat(value))
+            else if (isPositiveNumberTooSmallForType(number, literal.coreType))
             {
-                value = 0;
+                number = 0;
                 diagnose(
                     context,
                     Diagnostics::FloatLiteralTooSmall{
                         .literal = token.getSpelling(),
-                        .type = "Float",
+                        .type = nameOfType,
                         .convertedValue = "0",
                         .location = range});
             }
-            prepared.defaultType = getCoreType(CoreType::Float);
-            prepared.value = m_values.getFloatValue(prepared.defaultType, value);
-            return prepared;
+            type = getCoreType(literal.coreType);
+            constant = m_values.getFloatValue(type, number);
+            hasSuffix = literal.hasSuffix;
+            break;
         }
 
     default:
-        break;
+        diagnoseNotSupportedYet(context, "a literal of this kind", range);
+        return makeErrorTerm(term);
     }
-    diagnoseNotSupportedYet(context, "a literal of this kind", range);
-    return makeErrorTerm(term);
+
+    // A literal whose suffix states its type is the constant of that type, whatever
+    // type is expected of it, so it is a value and no literal term.
+    //
+    if (hasSuffix)
+    {
+        BodyNode* expr = createNode(BodyNodeClass::ValueExpr, term);
+        expr->classifier = type;
+        expr->value = constant;
+        return makeCheckedTerm(term, expr);
+    }
+
+    // A literal without a suffix is held as the constant of its default type, and waits
+    // for the type that is expected of it.
+    //
+    PreparedTerm prepared;
+    prepared.kind = PreparedTerm::Kind::Literal;
+    prepared.syntax = term;
+    prepared.defaultType = type;
+    prepared.value = constant;
+    return prepared;
 }
 
 /// Prepare the tuple `term`.
@@ -3477,19 +3772,43 @@ bool Checker::doesTermHaveError(const PreparedTerm& prepared) const
 
 /// Can the literal `literal` have the type `type`?
 ///
-/// A literal can have its default type, and an integer literal can be a `UInt` or a
-/// `Float` as well.
+/// A literal can have its default type. An integer literal can also have each integer
+/// type of the core module that holds its integer on every target, and a literal of
+/// either kind can have each floating-point type of the core module.
 ///
 bool Checker::canLiteralHaveType(const PreparedTerm& literal, const Value* type)
 {
     SLANG_ASSERT(literal.kind == PreparedTerm::Kind::Literal);
     if (literal.defaultType == type)
         return true;
-    if (!isValueOfClass(literal.value, ValueClass::IntValue))
+
+    // Any other type that a literal can have is a scalar type of the core module.
+    //
+    CoreType coreType = CoreType::Count;
+    if (!tryGetScalarCoreTypeOfType(type, coreType))
         return false;
-    if (type == getCoreType(CoreType::UInt))
+    switch (getSortOfScalarCoreType(coreType))
+    {
+    // A floating-point literal states a number that need not be an integer, so it is a
+    // value of no integer type. An `IntValue` holds the bits of the integer of a
+    // literal, which is never negative.
+    //
+    case ScalarSort::SignedInteger:
+    case ScalarSort::UnsignedInteger:
+        if (!isValueOfClass(literal.value, ValueClass::IntValue))
+            return false;
+        return uint64_t(getIntegerOfIntValue(literal.value)) <=
+               getLargestIntegerOfScalarCoreType(coreType);
+
+    case ScalarSort::FloatingPoint:
         return true;
-    return type == getCoreType(CoreType::Float);
+
+    // No literal of a number is a truth value.
+    //
+    case ScalarSort::TruthValue:
+        return false;
+    }
+    SLANG_UNREACHABLE("a sort that no scalar core type has");
 }
 
 ParamOfCallee getParamOfCallee(
@@ -4729,20 +5048,36 @@ BodyNode* Checker::createExprOfLiteral(const PreparedTerm& literal, const Value*
 {
     SLANG_ASSERT(canLiteralHaveType(literal, type));
 
-    // At its default type, the literal is the constant that it already holds. At
-    // another type, it is an integer literal, and we convert its integer to a `UInt` or
-    // to a `Float`.
+    // At its default type, the literal is the constant that it already holds.
     //
     BodyNode* expr = createNode(BodyNodeClass::ValueExpr, literal.syntax);
     expr->classifier = type;
     expr->value = literal.value;
     if (literal.defaultType == type)
         return expr;
-    const int64_t integer = getIntegerOfIntValue(literal.value);
-    if (type == getCoreType(CoreType::UInt))
-        expr->value = m_values.getIntValue(type, integer);
+
+    // At another type, the literal is the constant of that type for the same number. A
+    // floating-point literal has another type only when that type is a floating-point
+    // type too.
+    //
+    if (isValueOfClass(literal.value, ValueClass::FloatValue))
+    {
+        expr->value = m_values.getFloatValue(type, getNumberOfFloatValue(literal.value));
+        return expr;
+    }
+
+    // An `IntValue` holds the bits of the integer of a literal, which is never
+    // negative.
+    //
+    CoreType coreType = CoreType::Count;
+    const bool isScalarType = tryGetScalarCoreTypeOfType(type, coreType);
+    SLANG_ASSERT(isScalarType);
+    SLANG_UNUSED(isScalarType);
+    const int64_t bitsOfInteger = getIntegerOfIntValue(literal.value);
+    if (getSortOfScalarCoreType(coreType) == ScalarSort::FloatingPoint)
+        expr->value = m_values.getFloatValue(type, double(uint64_t(bitsOfInteger)));
     else
-        expr->value = m_values.getFloatValue(type, double(integer));
+        expr->value = m_values.getIntValue(type, bitsOfInteger);
     return expr;
 }
 

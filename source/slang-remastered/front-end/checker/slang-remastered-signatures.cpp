@@ -284,16 +284,16 @@ const Value* Checker::getTypeOfGenericValueParam(
 
     // The language allows a value of an integer type or of an enum type as the generic
     // argument of a value parameter. Of the integer types of the core module, we handle
-    // `Int` alone yet, and we report `UInt` as not supported. A parameter of any other
-    // type that is no enum type is a mistake in the program.
+    // `Int` alone yet, and we report each other one as not supported. A parameter of
+    // any other type that is no enum type is a mistake in the program.
     //
     if (type == getCoreType(CoreType::Int))
         return type;
-    if (type == getCoreType(CoreType::UInt))
+    if (isIntegerType(type))
     {
         diagnoseNotSupportedYet(
             context,
-            "a generic value parameter of the type 'UInt'",
+            "a generic value parameter of an integer type other than 'Int'",
             getRangeToReport(binding));
         return m_values.getErrorValue();
     }

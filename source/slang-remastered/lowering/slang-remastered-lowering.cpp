@@ -1559,20 +1559,7 @@ private:
     ///
     IRType* getTypeOfScalarCoreType(CoreType coreType)
     {
-        switch (coreType)
-        {
-        case CoreType::Bool:
-            return m_builder.getBoolType();
-        case CoreType::Int:
-            return m_builder.getIntType();
-        case CoreType::UInt:
-            return m_builder.getUIntType();
-        case CoreType::Float:
-            return m_builder.getFloatType();
-        default:
-            break;
-        }
-        SLANG_UNREACHABLE("a core type that is no scalar core type");
+        return m_builder.getBasicType(getBaseTypeOfScalarCoreType(coreType));
     }
 
     /// Get the IR type of `type`, the generic core type `coreType` at generic
@@ -4416,6 +4403,50 @@ void assertExportsOfDeclarationsAreValid(
 }
 
 } // namespace
+
+Slang::BaseType getBaseTypeOfScalarCoreType(CoreType coreType)
+{
+    switch (coreType)
+    {
+    case CoreType::Bool:
+        return Slang::BaseType::Bool;
+
+    case CoreType::Int8:
+        return Slang::BaseType::Int8;
+    case CoreType::Int16:
+        return Slang::BaseType::Int16;
+    case CoreType::Int32:
+    case CoreType::Int:
+        return Slang::BaseType::Int;
+    case CoreType::IntPtr:
+        return Slang::BaseType::IntPtr;
+    case CoreType::Int64:
+        return Slang::BaseType::Int64;
+
+    case CoreType::UInt8:
+        return Slang::BaseType::UInt8;
+    case CoreType::UInt16:
+        return Slang::BaseType::UInt16;
+    case CoreType::UInt32:
+    case CoreType::UInt:
+        return Slang::BaseType::UInt;
+    case CoreType::UIntPtr:
+        return Slang::BaseType::UIntPtr;
+    case CoreType::UInt64:
+        return Slang::BaseType::UInt64;
+
+    case CoreType::Float16:
+        return Slang::BaseType::Half;
+    case CoreType::Float32:
+        return Slang::BaseType::Float;
+    case CoreType::Float64:
+        return Slang::BaseType::Double;
+
+    default:
+        break;
+    }
+    SLANG_UNREACHABLE("a core type that is no scalar core type");
+}
 
 void lowerModule(
     const CompileScope& compileScope,

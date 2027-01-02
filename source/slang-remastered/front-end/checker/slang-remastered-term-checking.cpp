@@ -2081,6 +2081,25 @@ bool Checker::isTypeOfCoreType(const Value* type, CoreType coreType)
     return SlangRemastered::isTypeOfCoreType(getBindingOfCoreModule(), type, coreType);
 }
 
+bool Checker::tryGetScalarCoreTypeOfType(const Value* type, CoreType& outCoreType)
+{
+    CoreType coreType = CoreType::Count;
+    if (!tryGetCoreTypeOfType(getBindingOfCoreModule(), type, coreType))
+        return false;
+    if (!isScalarCoreType(coreType))
+        return false;
+    outCoreType = coreType;
+    return true;
+}
+
+bool Checker::isIntegerType(const Value* type)
+{
+    CoreType coreType = CoreType::Count;
+    if (!tryGetScalarCoreTypeOfType(type, coreType))
+        return false;
+    return isSortOfIntegers(getSortOfScalarCoreType(coreType));
+}
+
 bool Checker::isArrayType(const Value* type)
 {
     return isTypeOfCoreType(type, CoreType::Array);

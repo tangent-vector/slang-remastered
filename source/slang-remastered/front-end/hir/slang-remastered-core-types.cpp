@@ -10,52 +10,167 @@
 namespace SlangRemastered
 {
 
-UnownedStringSlice getNameOfCoreType(CoreType coreType)
+namespace
+{
+
+/// What the compiler knows about a core type from its enumerator alone.
+///
+struct InfoOfCoreType
+{
+    /// The name under which the core module declares the core type.
+    ///
+    const char* name = nullptr;
+
+    /// Is the core type a scalar core type, and no generic core type?
+    ///
+    bool isScalar = false;
+
+    /// The sort of a scalar core type. The field means nothing for a generic core type.
+    ///
+    ScalarSort sort = ScalarSort::TruthValue;
+
+    /// The number of bits that a value of a scalar core type of numbers has on every
+    /// target. The field means nothing for `Bool` and for a generic core type.
+    ///
+    Index leastBitCount = 0;
+};
+
+/// Make the information about the scalar core type with the name `name` and the sort
+/// `sort`, whose values have `leastBitCount` bits on every target.
+///
+InfoOfCoreType makeInfoOfScalarCoreType(const char* name, ScalarSort sort, Index leastBitCount)
+{
+    InfoOfCoreType info;
+    info.name = name;
+    info.isScalar = true;
+    info.sort = sort;
+    info.leastBitCount = leastBitCount;
+    return info;
+}
+
+/// Make the information about the generic core type with the name `name`.
+///
+InfoOfCoreType makeInfoOfGenericCoreType(const char* name)
+{
+    InfoOfCoreType info;
+    info.name = name;
+    return info;
+}
+
+/// Get the information about `coreType`, which must be a core type, and not
+/// `CoreType::Count`.
+///
+InfoOfCoreType getInfoOfCoreType(CoreType coreType)
 {
     switch (coreType)
     {
     case CoreType::Bool:
-        return UnownedStringSlice("Bool");
+        return makeInfoOfScalarCoreType("Bool", ScalarSort::TruthValue, 0);
+
+    case CoreType::Int8:
+        return makeInfoOfScalarCoreType("Int8", ScalarSort::SignedInteger, 8);
+    case CoreType::Int16:
+        return makeInfoOfScalarCoreType("Int16", ScalarSort::SignedInteger, 16);
+    case CoreType::Int32:
+        return makeInfoOfScalarCoreType("Int32", ScalarSort::SignedInteger, 32);
     case CoreType::Int:
-        return UnownedStringSlice("Int");
+        return makeInfoOfScalarCoreType("Int", ScalarSort::SignedInteger, 32);
+    case CoreType::IntPtr:
+        return makeInfoOfScalarCoreType("IntPtr", ScalarSort::SignedInteger, 32);
+    case CoreType::Int64:
+        return makeInfoOfScalarCoreType("Int64", ScalarSort::SignedInteger, 64);
+
+    case CoreType::UInt8:
+        return makeInfoOfScalarCoreType("UInt8", ScalarSort::UnsignedInteger, 8);
+    case CoreType::UInt16:
+        return makeInfoOfScalarCoreType("UInt16", ScalarSort::UnsignedInteger, 16);
+    case CoreType::UInt32:
+        return makeInfoOfScalarCoreType("UInt32", ScalarSort::UnsignedInteger, 32);
     case CoreType::UInt:
-        return UnownedStringSlice("UInt");
-    case CoreType::Float:
-        return UnownedStringSlice("Float");
+        return makeInfoOfScalarCoreType("UInt", ScalarSort::UnsignedInteger, 32);
+    case CoreType::UIntPtr:
+        return makeInfoOfScalarCoreType("UIntPtr", ScalarSort::UnsignedInteger, 32);
+    case CoreType::UInt64:
+        return makeInfoOfScalarCoreType("UInt64", ScalarSort::UnsignedInteger, 64);
+
+    case CoreType::Float16:
+        return makeInfoOfScalarCoreType("Float16", ScalarSort::FloatingPoint, 16);
+    case CoreType::Float32:
+        return makeInfoOfScalarCoreType("Float32", ScalarSort::FloatingPoint, 32);
+    case CoreType::Float64:
+        return makeInfoOfScalarCoreType("Float64", ScalarSort::FloatingPoint, 64);
+
     case CoreType::Array:
-        return UnownedStringSlice("Array");
+        return makeInfoOfGenericCoreType("Array");
     case CoreType::Vector:
-        return UnownedStringSlice("Vector");
+        return makeInfoOfGenericCoreType("Vector");
     case CoreType::RWStructuredBuffer:
-        return UnownedStringSlice("RWStructuredBuffer");
+        return makeInfoOfGenericCoreType("RWStructuredBuffer");
     case CoreType::StructuredBuffer:
-        return UnownedStringSlice("StructuredBuffer");
+        return makeInfoOfGenericCoreType("StructuredBuffer");
+
     case CoreType::Count:
         break;
     }
-    SLANG_UNREACHABLE("a core type that has no name");
+    SLANG_UNREACHABLE("a core type that the compiler knows nothing about");
+}
+
+} // namespace
+
+UnownedStringSlice getNameOfCoreType(CoreType coreType)
+{
+    return UnownedStringSlice(getInfoOfCoreType(coreType).name);
 }
 
 bool isScalarCoreType(CoreType coreType)
 {
-    switch (coreType)
+    return getInfoOfCoreType(coreType).isScalar;
+}
+
+ScalarSort getSortOfScalarCoreType(CoreType coreType)
+{
+    const InfoOfCoreType info = getInfoOfCoreType(coreType);
+    SLANG_ASSERT(info.isScalar);
+    return info.sort;
+}
+
+bool isSortOfIntegers(ScalarSort sort)
+{
+    switch (sort)
     {
-    case CoreType::Bool:
-    case CoreType::Int:
-    case CoreType::UInt:
-    case CoreType::Float:
+    case ScalarSort::SignedInteger:
+    case ScalarSort::UnsignedInteger:
         return true;
-
-    case CoreType::Array:
-    case CoreType::Vector:
-    case CoreType::RWStructuredBuffer:
-    case CoreType::StructuredBuffer:
+    default:
         return false;
-
-    case CoreType::Count:
-        break;
     }
-    SLANG_UNREACHABLE("a core type that is neither scalar nor generic");
+}
+
+Index getLeastBitCountOfScalarCoreType(CoreType coreType)
+{
+    const InfoOfCoreType info = getInfoOfCoreType(coreType);
+    SLANG_ASSERT(info.isScalar);
+    SLANG_ASSERT(info.sort != ScalarSort::TruthValue);
+    return info.leastBitCount;
+}
+
+uint64_t getLargestIntegerOfScalarCoreType(CoreType coreType)
+{
+    const ScalarSort sort = getSortOfScalarCoreType(coreType);
+    SLANG_ASSERT(isSortOfIntegers(sort));
+
+    // One bit of a signed integer states its sign, and the others state its magnitude.
+    //
+    Index bitCountOfMagnitude = getLeastBitCountOfScalarCoreType(coreType);
+    if (sort == ScalarSort::SignedInteger)
+        bitCountOfMagnitude--;
+
+    // A shift by the width of its operand has no defined result, so the largest integer
+    // of 64 bits is written out.
+    //
+    if (bitCountOfMagnitude == 64)
+        return ~uint64_t(0);
+    return (uint64_t(1) << bitCountOfMagnitude) - 1;
 }
 
 bool tryGetCoreTypeOfDeclaration(
