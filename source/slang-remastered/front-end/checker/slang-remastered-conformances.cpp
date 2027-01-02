@@ -53,9 +53,11 @@
 // nominal type, which is its *required type*, and a function `get` of the nominal type
 // with that type satisfies it.
 //
-// The checker has no conversion between types yet, so a member satisfies a function
-// requirement only when its type is the required type itself. The table of values
-// holds one value for each type, so that test is a comparison of two values.
+// The fact of a function requirement is the reference to the member that satisfies it,
+// and the checker makes no function that converts the arguments of a requirement to
+// those of a member. A member therefore satisfies a function requirement only when its
+// type is the required type itself. The table of values holds one value for each type,
+// so that test is a comparison of two values.
 //
 // An *associated type* is a requirement that a conforming type name a type, as
 // `associatedtype Element;` is for an interface of containers. A nominal type satisfies

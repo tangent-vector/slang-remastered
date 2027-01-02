@@ -52,24 +52,24 @@ Lowering creates the instruction of a declaration when something first needs it:
 A table from each binding to its instruction makes every use of one declaration refer to one instruction.
 The body of a function is lowered after that, from a queue, so that a function can call itself, or a function that the source text declares later.
 
-| Declaration                                                         | Instructions                                                                                                                                                                                                                               |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A struct                                                            | A struct type, with a field for each field of the struct                                                                                                                                                                                   |
-| A field                                                             | A struct key                                                                                                                                                                                                                               |
-| An interface                                                        | An interface type, with a requirement entry for each requirement that the checker judges, and a `thisTypeWitness` of the interface [at its own generic parameters](#generics)                                                              |
-| A function of an interface                                          | A struct key, which carries the decoration of a static requirement when the function is called on no instance, and its requirement entry                                                                                                   |
-| An associated type of an interface                                  | A struct key, and its requirement entry                                                                                                                                                                                                    |
-| A conformance requirement of an interface                           | A struct key without a name, and its requirement entry                                                                                                                                                                                     |
-| A stated conformance of a nominal type                              | A witness table, with an entry for each requirement entry of the interface type, and a witness table for each implied conformance that follows from the conformance: one for each implied witness that a fact of `Satisfaction` introduces |
-| An extension                                                        | None of its own: lowering lowers its conformances and the members that its body declares                                                                                                                                                   |
-| An enum                                                             | An enum type whose tag type is `Int`; a case has no instruction, and a use of it is the number of the cases before it, as a value of the enum                                                                                              |
-| A function, or an entry point                                       | A function, whose parameters are the parameters of the declaration                                                                                                                                                                         |
-| A function that is called on an instance                            | A function whose first parameter is the instance, as in its function type in the HIR                                                                                                                                                       |
-| A constructor                                                       | A function that returns the instance, which is a variable of its body                                                                                                                                                                      |
-| A variable with a [storage rate](../front-end/hir/hir.md#variables) | An IR global variable, with a block that returns its initial value when it has one. Its type states the group-shared rate for a group-shared variable, the actual-global rate for a global variable, and no rate for a per-strand variable |
-| A program parameter                                                 | A global parameter                                                                                                                                                                                                                         |
-| A compile-time constant                                             | A global constant. Its value stands in the innermost of its [generics](#generics) when the constant lies in a generic declaration, and in the module otherwise                                                                             |
-| A type alias                                                        | None: a use of the alias is already the type that it names                                                                                                                                                                                 |
+| Declaration                                                         | Instructions                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A struct                                                            | A struct type, with a field for each field of the struct                                                                                                                                                                                                                                                            |
+| A field                                                             | A struct key                                                                                                                                                                                                                                                                                                        |
+| An interface                                                        | An interface type, with a requirement entry for each requirement that the checker judges, and a `thisTypeWitness` of the interface [at its own generic parameters](#generics)                                                                                                                                       |
+| A function of an interface                                          | A struct key, which carries the decoration of a static requirement when the function is called on no instance, and its requirement entry                                                                                                                                                                            |
+| An associated type of an interface                                  | A struct key, and its requirement entry                                                                                                                                                                                                                                                                             |
+| A conformance requirement of an interface                           | A struct key without a name, and its requirement entry                                                                                                                                                                                                                                                              |
+| A stated conformance of a nominal type                              | A witness table, with an entry for each requirement entry of the interface type, and a witness table for each implied conformance that follows from the conformance: one for each implied witness that a fact of `Satisfaction` introduces                                                                          |
+| An extension                                                        | None of its own: lowering lowers its conformances and the members that its body declares                                                                                                                                                                                                                            |
+| An enum                                                             | An enum type whose tag type is `Int`; a case has no instruction, and a use of it is the number of the cases before it, as a value of the enum                                                                                                                                                                       |
+| A function, or an entry point                                       | A function, whose parameters are the parameters of the declaration                                                                                                                                                                                                                                                  |
+| A function that is called on an instance                            | A function whose first parameter is the instance, as in its function type in the HIR                                                                                                                                                                                                                                |
+| A constructor                                                       | A function that returns the instance, which is a variable of its body                                                                                                                                                                                                                                               |
+| A variable with a [storage rate](../front-end/hir/hir.md#variables) | An IR global variable, with a block that returns its initial value when it has one, which the checker allows for every such variable but a group-shared one. Its type states the group-shared rate for a group-shared variable, the actual-global rate for a global variable, and no rate for a per-strand variable |
+| A program parameter                                                 | A global parameter                                                                                                                                                                                                                                                                                                  |
+| A compile-time constant                                             | A global constant. Its value stands in the innermost of its [generics](#generics) when the constant lies in a generic declaration, and in the module otherwise                                                                                                                                                      |
+| A type alias                                                        | None: a use of the alias is already the type that it names                                                                                                                                                                                                                                                          |
 
 Each instruction of a declaration carries the name of the declaration as a name hint.
 The name of a member of a type follows the names of the types around it, as in `Outer.Inner.member`, and a constructor has the name `init`.
@@ -77,25 +77,25 @@ An extension has no name, so the name of a member of an extension follows the na
 
 A type of the HIR becomes an IR type as follows:
 
-| Type                                                                                                          | IR type                                                                                                                               |
-| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| A scalar type of the core module                                                                              | The basic type of the IR with the same values. `Int32` and `Int` have one basic type, and so have `UInt32` and `UInt`.                |
-| An array type, which is the struct `Array` of the core module at its generic arguments                        | The array type of the IR type of the element type and of the instruction of the element count                                         |
-| A vector type, which is the struct `Vector` of the core module at its generic arguments                       | The vector type of the IR type of the element type and of the instruction of the element count                                        |
-| A buffer type, which is `RWStructuredBuffer` or `StructuredBuffer` of the core module at its generic argument | The structured buffer type of the IR with the same name, of the IR type of the element type and of the default layout of the elements |
-| A type of `ConstantBuffer` of the core module                                                                 | The constant buffer type of the IR, of the IR type of the element type and of the default layout of the element                       |
-| A type of `ParameterBlock` of the core module                                                                 | The parameter block type of the IR, of the IR type of the element type                                                                |
-| `ByteAddressBuffer` or `RWByteAddressBuffer` of the core module                                               | The byte address buffer type of the IR with the same name                                                                             |
-| A struct                                                                                                      | Its struct type                                                                                                                       |
-| An enum                                                                                                       | Its enum type                                                                                                                         |
-| The conforming type of an interface                                                                           | The type `this_type` of the interface [at its own generic parameters](#generics)                                                      |
-| An associated type through a witness                                                                          | A `lookupWitness` of the key of the associated type in the instruction of the witness                                                 |
-| A conformance proposition                                                                                     | The witness table type of the interface of the proposition                                                                            |
-| A tuple type without elements                                                                                 | `Void`                                                                                                                                |
-| Any other tuple type                                                                                          | A tuple type                                                                                                                          |
-| A function type                                                                                               | A function type, with the IR type of its error type as an attribute when the function throws                                          |
-| A parameter of the mode `in`                                                                                  | The type of the parameter                                                                                                             |
-| A parameter of any other mode                                                                                 | The pointer type of the mode, to the type of the parameter                                                                            |
+| Type                                                                                                                     | IR type                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| A scalar type of the core module                                                                                         | The basic type of the IR with the same values. `Int32` and `Int` have one basic type, and so have `UInt32` and `UInt`.                |
+| An array type, which is the struct `Array` of the core module at its generic arguments                                   | The array type of the IR type of the element type and of the instruction of the element count                                         |
+| A vector type, which is the struct `Vector` of the core module at its generic arguments                                  | The vector type of the IR type of the element type and of the instruction of the element count                                        |
+| A structured buffer type, which is `RWStructuredBuffer` or `StructuredBuffer` of the core module at its generic argument | The structured buffer type of the IR with the same name, of the IR type of the element type and of the default layout of the elements |
+| A type of `ConstantBuffer` of the core module                                                                            | The constant buffer type of the IR, of the IR type of the element type and of the default layout of the element                       |
+| A type of `ParameterBlock` of the core module                                                                            | The parameter block type of the IR, of the IR type of the element type                                                                |
+| `ByteAddressBuffer` or `RWByteAddressBuffer` of the core module                                                          | The byte address buffer type of the IR with the same name                                                                             |
+| A struct                                                                                                                 | Its struct type                                                                                                                       |
+| An enum                                                                                                                  | Its enum type                                                                                                                         |
+| The conforming type of an interface                                                                                      | The type `this_type` of the interface [at its own generic parameters](#generics)                                                      |
+| An associated type through a witness                                                                                     | A `lookupWitness` of the key of the associated type in the instruction of the witness                                                 |
+| A conformance proposition                                                                                                | The witness table type of the interface of the proposition                                                                            |
+| A tuple type without elements                                                                                            | `Void`                                                                                                                                |
+| Any other tuple type                                                                                                     | A tuple type                                                                                                                          |
+| A function type                                                                                                          | A function type, with the IR type of its error type as an attribute when the function throws                                          |
+| A parameter of the mode `in`                                                                                             | The type of the parameter                                                                                                             |
+| A parameter of any other mode                                                                                            | The pointer type of the mode, to the type of the parameter                                                                            |
 
 A conformance proposition is no type of a variable: it is the classifier of a witness, and lowering reads it as the type of a witness table and of the IR parameter that takes one.
 
@@ -207,7 +207,8 @@ It can also name an interface of the scalar types as the constraint of a generic
 Lowering creates the interface type of such an interface and the witness table of such a conformance in the module that uses them, as it creates those of a declaration of the module itself.
 Such an interface declares no member.
 The interface of the integers has the interface of the numbers as its base, so its interface type has the one requirement entry of that base, and each witness table for it holds the witness table of that base.
-Lowering recognizes such a type with `tryGetCoreTypeOfType`, which says which [core type](../front-end/hir/hir.md#core-types) a type is, and such a function by its name and its fixity, which the table below lists.
+Lowering recognizes such a type with `tryGetCoreTypeOfType`, which says which [core type](../front-end/hir/hir.md#core-types) a type is, and a function of module scope of the core module by its name and its fixity, which the table below lists.
+[The functions of the byte address buffer types](#functions-of-the-byte-address-buffer-types) have a table of their own.
 A call of such a function becomes the instruction of its operation on the values of the arguments, and a call of a compound assignment, of an increment or of a decrement also reads and writes the place of its first operand.
 Each row of the table applies to the function at every operand type that the core module declares the function for.
 A call of a constructor of a scalar core type becomes a cast of its argument to that type.
@@ -230,26 +231,37 @@ A call of an increment or of a decrement becomes the same three instructions, wi
 The value of an increment or of a decrement before its operand is the result that the `store` writes, and the value of one after its operand is the value that the `load` reads.
 The value of a compile-time constant stands where no code runs, in the module or in the block of a generic, so lowering reports each of these operators there.
 
-A function of a byte address buffer type stands for an instruction of the IR as well, which lowering finds by the name of the function and the number of its parameters:
-
-| Function                                                        | Instruction              | Alignment that the instruction states           |
-| --------------------------------------------------------------- | ------------------------ | ----------------------------------------------- |
-| `Load`                                                          | `byteAddressBufferLoad`  | Zero, which promises nothing about the location |
-| `Load2`, `Load3`, `Load4`, and `LoadAligned` with one parameter | `byteAddressBufferLoad`  | The natural alignment of the type of the value  |
-| `LoadAligned` with two parameters                               | `byteAddressBufferLoad`  | The last argument of the call                   |
-| `Store` with two parameters                                     | `byteAddressBufferStore` | Zero                                            |
-| `Store` with three parameters                                   | `byteAddressBufferStore` | The last argument of the call                   |
-| `StoreAligned`                                                  | `byteAddressBufferStore` | The natural alignment of the type of the value  |
-
-The instruction takes the buffer, then the location as a `UInt`, then the alignment, and then the value when it stores.
-A location that is a constant stays a constant, because the pass that legalizes the instruction for a target reads such a location.
-The natural alignment of a type is a `getNaturalAlignment` of a poison value of the type, which a later pass replaces by a constant for the target.
-That pass requires an alignment that a call states to be a constant, which the checker does not require yet, so lowering reports an alignment that is no constant as not supported.
-
 An instruction of the IR that works on the elements of vectors takes two vectors, where an operator of the core module can take a vector and a value of the type of its elements.
 For such a call, a `MakeVectorFromScalar` instruction first makes a vector of that value, with the type of the other operand.
 
 A call of a constructor that a scalar type of the core module declares converts its one argument to that type, and becomes a cast instruction of the IR.
+
+### Functions of the Byte Address Buffer Types
+
+A function of a byte address buffer type stands for an instruction of the IR as well.
+Lowering finds the instruction by the name of the function and the number of its declared parameters, which does not count the instance:
+
+| Function                          | Instruction              | Alignment that the instruction states          |
+| --------------------------------- | ------------------------ | ---------------------------------------------- |
+| `Load`, `Load2`, `Load3`, `Load4` | `byteAddressBufferLoad`  | Zero                                           |
+| `LoadAligned` with one parameter  | `byteAddressBufferLoad`  | The natural alignment of the type of the value |
+| `LoadAligned` with two parameters | `byteAddressBufferLoad`  | The last argument of the call                  |
+| `Store` with two parameters       | `byteAddressBufferStore` | Zero                                           |
+| `Store` with three parameters     | `byteAddressBufferStore` | The last argument of the call                  |
+| `StoreAligned`                    | `byteAddressBufferStore` | The natural alignment of the type of the value |
+
+The instruction takes the buffer, then the location as a `UInt`, then the alignment, and then the value when it stores.
+The alignment states what the call promises about its location beyond a multiple of 4, which the core module requires of every location, and the alignment zero promises nothing more.
+The text of the core module, in `slang-remastered-core-module.cpp`, defines the _natural alignment_ of a type.
+Lowering asks for that number with a `getNaturalAlignment` of a poison value of the type, which the peephole pass of the back end, in `slang-ir-peephole.cpp`, replaces by a constant for the target.
+
+The pass that legalizes the two instructions for a target, in `slang-ir-byte-address-legalize.cpp`, checks a location that is an integer literal against the alignment.
+Such a location therefore stays an integer literal, of the type `UInt`, and any other location becomes a cast to `UInt`.
+The legalization pass also requires an alignment that an argument gives to be an integer literal.
+The core module asks for a constant there, which the checker does not check yet, and a constant that is no integer literal lowers to another instruction, so lowering reports an alignment that is no integer literal as not supported.
+
+The only thing that can refer to a function of a byte address buffer type without calling it is a conformance that an extension of the type states, with a requirement that the function satisfies.
+Lowering has no IR function for such a function yet, and reports it as not supported.
 
 ## Places
 
@@ -278,7 +290,8 @@ An element of a vector lowers as an element of an array does.
 Lowering computes the array of an `Element` before the index, as the source text states them.
 A `BufferElement` that is no place is an element of a `StructuredBuffer`, which a `structuredBufferLoad` reads from the buffer and the index.
 The IR uses the value of a parameter group as the address of its element, so a `Read` of a `ParameterGroupElement` is a `load` of the parameter group, and the address of a field of the element is a `get_field_addr` of the parameter group.
-The address of a part of the element is a pointer with the default access and the default address space, because the type of a parameter group states neither.
+The address of a part of the element is a pointer with the default access and the default address space, because the type of a parameter group states neither, and as it is in the IR that the legacy front end makes.
+The default access allows writing, which the element does not, and the checker has reported each write to a part of the element.
 A `Swizzle` is a `swizzle` of the value of its vector and of the positions that its constants state.
 A `MakeArray` is a `makeArray` of the values of its elements.
 A `MakeVector` is a `makeVector` of the values of its parts, in which a part that is a vector stands for its elements, and a `MakeVectorFromScalar` is the instruction of the same name.
@@ -393,6 +406,7 @@ Most of those files are written in the legacy language and do not check, so the 
 
 No test checks the diagnostics that lowering reports: the test `unsupported.slang` shows only that lowering goes on to the rest of a module after a report.
 No test runs a pass of the IR on what lowering emits either, so the tests of `Defer` show the `defer` instructions and their blocks, and not that the pass `lowerDefer` accepts them.
+The test of byte address buffers likewise shows the instructions that load and store, and not that the legalization pass accepts their alignments; the CTest test [`slangc-remastered-compiles-core-type-parameters`](../slang-remastered.md#tests) compiles one load and one store to SPIR-V.
 The tests of thrown errors likewise show the `tryCall` and `throw` instructions and the loops of a `DoCatch`, and not that a pass or a back end accepts them.
 The tests of interfaces and of associated types show the interface types, the witness tables and the `lookupWitness` instructions, and not that the passes that specialize generics accept them.
 

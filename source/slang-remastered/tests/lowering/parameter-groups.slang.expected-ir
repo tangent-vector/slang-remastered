@@ -106,21 +106,21 @@ block %35(
 		param %T	: type_t):
 	return_val(Func(%T, %T))
 }
-[nameHint("getSameOf")]
-generic %getSameOf	: %34
+[nameHint("identity")]
+generic %identity	: %34
 {
 block %36(
 		[nameHint("T")]
 		param %T1	: type_t):
-	[nameHint("getSameOf")]
-		func %getSameOf1	: Func(%T1, %T1)
+	[nameHint("identity")]
+		func %identity1	: Func(%T1, %T1)
 	{
 block %37(
 			[nameHint("value")]
 			param %value	: %T1):
 		return_val(%value)
 }
-	return_val(%getSameOf1)
+	return_val(%identity1)
 }
 [nameHint("passGroups")]
 func %passGroups	: Func(Float)
@@ -128,7 +128,7 @@ func %passGroups	: Func(Float)
 block %38:
 	let  %39	: Float	= call %getScaleOf(%settings)
 	let  %40	: %Settings	= load(%settings)
-	let  %41	: %Settings	= call specialize(%getSameOf, %Settings)(%40)
+	let  %41	: %Settings	= call specialize(%identity, %Settings)(%40)
 	let  %42	: Float	= get_field(%41, %Settingsx5Fscale)
 	let  %43	: Float	= add(%39, %42)
 	return_val(%43)

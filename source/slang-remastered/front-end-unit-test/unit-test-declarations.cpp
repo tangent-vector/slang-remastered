@@ -941,6 +941,10 @@ SLANG_UNIT_TEST(validationChecksFormOfOtherDeclarations, NoRenderApi)
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { var x: Int = 1; }", "");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "struct S { @Compile let c = 1; }", "");
 
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Group var g: Int = 1;", "30623");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Group var g: Int;", "");
+    SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "@Strand var s: Int = 1;", "");
+
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "extension S {}", "31419");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "extension S : I, J {}", "");
     SLANG_CHECK_RENDERING(getDiagnosticIDsOfModule, "extension<T> V<T> { func f() {} }", "31419");

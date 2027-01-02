@@ -132,7 +132,7 @@
 // constructor of the struct.
 //
 // Two types are the same type exactly when they are the same value, because the
-// checker handles no conversion between types yet.
+// value table holds one value for each type.
 //
 
 namespace SlangRemastered
@@ -2666,21 +2666,22 @@ PreparedTerm Checker::prepareConditionalTerm(
     // against it, unless only the second value has a fixed type: the second value then
     // decides, so that a literal takes the type of the value that it stands beside. A
     // value without a fixed type that decides, as the first of two literals does,
-    // decides with its default type. The type that is expected of the conditional does
-    // not help to decide yet.
+    // decides with its default type, and a parameter group that decides does so with
+    // its element. The type that is expected of the conditional does not help to decide
+    // yet.
     //
     const BodyNode* valueWhenTrue = nullptr;
     const BodyNode* valueWhenFalse = nullptr;
     const Value* type = nullptr;
     if (doesOnlySecondTermHaveFixedType(whenTrue, whenFalse))
     {
-        valueWhenFalse = settleTermAsProperValue(context, whenFalse);
+        valueWhenFalse = settleTermAsProperValueInsideParameterGroups(context, whenFalse);
         type = valueWhenFalse->classifier;
         valueWhenTrue = checkPreparedTerm(context, whenTrue, type);
     }
     else
     {
-        valueWhenTrue = settleTermAsProperValue(context, whenTrue);
+        valueWhenTrue = settleTermAsProperValueInsideParameterGroups(context, whenTrue);
         type = valueWhenTrue->classifier;
         valueWhenFalse = checkPreparedTerm(context, whenFalse, type);
     }
@@ -2856,22 +2857,23 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
     if (doesValueHaveError(base->classifier))
         return makeErrorTerm(term);
 
-    // A parameter group has no element that an index names, and the term names an
-    // element of the element of the group.
+    // An index does not choose among parts of a parameter group itself, so the term
+    // applies to the value that the group holds, which is its element.
     //
     base = getTermInsideParameterGroups(base);
 
     // The language lets a type declare subscripts, which the term then calls. We do
     // not handle the declarations of subscripts yet, so the bases that we handle are
-    // those whose elements the compiler knows: an array, a vector and a buffer, after
-    // each of which the term states one index.
+    // those whose elements the compiler knows: an array, a vector and a structured
+    // buffer, after each of which the term states one index.
     //
     const SourceRange range = getRangeOfNode(*context.tree, term);
     if (!doesTypeHaveBuiltInSubscript(base->classifier))
     {
         diagnoseNotSupportedYet(
             context,
-            "a subscript of a value whose type is no array type, vector type or buffer type",
+            "a subscript of a value whose type is no array type, vector type or structured "
+            "buffer type",
             range);
         return makeErrorTerm(term);
     }
@@ -2884,15 +2886,16 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
     if (argumentNodes.getCount() > 1)
     {
         // The language has a diagnostic for several indices after an array, which
-        // speaks of an array. Several indices after a vector or a buffer get the report
-        // of a form that we do not handle.
+        // speaks of an array. Several indices after a vector or a structured buffer get
+        // the report of a form that we do not handle.
         //
         if (isArrayType(base->classifier))
             diagnose(context, Diagnostics::MultiDimensionalArrayNotSupported{.expr = range});
         else
             diagnoseNotSupportedYet(
                 context,
-                "a subscript of a vector or of a buffer that states more than one index",
+                "a subscript of a vector or of a structured buffer that states more than one "
+                "index",
                 range);
         return makeErrorTerm(term);
     }
@@ -2900,15 +2903,16 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
     SLANG_ASSERT(positional);
     BodyNode* index = checkIndexOfSubscript(context, positional->value);
 
-    // An element of a buffer is no part of the value of the buffer, which only names
-    // the memory that holds the elements. The element is a place when a program can
-    // write the buffer, whether or not the buffer is a place, and a value otherwise.
+    // An element of a structured buffer is no part of the value of the buffer, which
+    // only names the memory that holds the elements. The element is a place when a
+    // program can write the buffer, whether or not the buffer is a place, and a value
+    // otherwise.
     //
     List<const BodyNode*> children;
-    if (isBufferType(base->classifier))
+    if (isStructuredBufferType(base->classifier))
     {
         BodyNode* expr = createNode(BodyNodeClass::BufferElement, term);
-        expr->classifier = getElementTypeOfBufferType(base->classifier);
+        expr->classifier = getElementTypeOfStructuredBufferType(base->classifier);
         expr->isPlace = isTypeOfCoreType(base->classifier, CoreType::RWStructuredBuffer);
         children.add(readIfPlace(base));
         children.add(index);
@@ -2938,29 +2942,39 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
 
 /// Check `index`, the index of a subscript term, as a value of an integer type.
 ///
+/// Returns the expression that computes the index: the value of the term, or the value
+/// of the element inside a term that is a parameter group. Returns an error term, after
+/// a report, for a term that is no value of an integer type.
+///
 BodyNode* Checker::checkIndexOfSubscript(const CheckContext& context, const CSTTerm* index)
 {
-    // No one type is expected of an index, so we settle the term, which gives an
-    // integer literal its default type. The element of an index that is a parameter
-    // group is the index.
+    // A term that checks against `Int` is an index of that type. `Int` is the default
+    // type of an integer literal, and it decides a term that waits for the type that is
+    // expected of it, such as a call of functions that differ in their result types. A
+    // term that is no `Int` can still be a value of another integer type, so we keep
+    // what the check reports about such a term.
     //
-    BodyNode* value =
-        settleTermAsProperValueThatIsNoParameterGroup(context, prepareTerm(context, index));
+    const PreparedTerm prepared = prepareTerm(context, index);
+    UniverseContents reportsOfCheckAgainstInt;
+    if (BodyNode* indexOfInt = tryCheckPreparedTerm(
+            context,
+            prepared,
+            getCoreType(CoreType::Int),
+            reportsOfCheckAgainstInt))
+    {
+        return indexOfInt;
+    }
 
-    // A diagnostic has reported a term with an error.
+    // A term that settles as a value of another integer type, with no type expected of
+    // it, is an index of that type.
     //
-    if (isErrorTerm(value))
-        return value;
+    if (BodyNode* indexOfOtherType = trySettleTermAsValueOfIntegerType(context, prepared))
+        return indexOfOtherType;
 
-    // A value of any integer type is an index.
+    // A term that is neither gets the report that it is no `Int`.
     //
-    if (isIntegerType(value->classifier))
-        return value;
-
-    // A value of any other type gets the report that it is no `Int`, which the
-    // subsumption rule makes.
-    //
-    return coerceCheckedTerm(context, value, getCoreType(CoreType::Int));
+    commitContentsOfUniverse(context, reportsOfCheckAgainstInt);
+    return createErrorExpr(index);
 }
 
 ///
@@ -3450,9 +3464,10 @@ PreparedTerm Checker::makeCheckedTermOfCreationAndReportTry(
     return makeCheckedTerm(tryTerm, expr);
 }
 
-/// Get the type of `argument`, an argument of a call of a vector type with the element
-/// type `elementType`, when the argument is a vector with that element type and a
-/// constant element count. Such an argument states as many elements as it has.
+/// Get the vector type of `argument`, an argument of a call of a vector type with the
+/// element type `elementType`, when the argument is a vector with that element type and
+/// a constant element count, or a parameter group that stands for such a vector. Such
+/// an argument states as many elements as the vector has.
 ///
 /// Returns null for every other argument, which the call takes as the value of one
 /// element. `argument` must have no error.
@@ -3469,13 +3484,18 @@ const Value* Checker::findVectorTypeOfArgumentOfVectorCall(
     const Value* defaultType = findDefaultType(context, argument);
     if (!defaultType)
         return nullptr;
-    if (!isTypeOfCoreType(defaultType, CoreType::Vector))
+
+    // A parameter group stands where its element does, so an argument that is a
+    // parameter group states what its element states.
+    //
+    const Value* typeOfStatedValue = getTypeInsideParameterGroupTypes(defaultType);
+    if (!isTypeOfCoreType(typeOfStatedValue, CoreType::Vector))
         return nullptr;
-    if (getElementTypeOfVectorType(defaultType) != elementType)
+    if (getElementTypeOfVectorType(typeOfStatedValue) != elementType)
         return nullptr;
-    if (!isValueOfClass(getElementCountOfVectorType(defaultType), ValueClass::IntValue))
+    if (!isValueOfClass(getElementCountOfVectorType(typeOfStatedValue), ValueClass::IntValue))
         return nullptr;
-    return defaultType;
+    return typeOfStatedValue;
 }
 
 /// The form of the arguments of a call of a vector type, which creates a vector from
@@ -3528,8 +3548,8 @@ static FormOfVectorArguments getFormOfVectorArguments(
 /// `prepareCallTerm` takes it.
 ///
 /// An argument that is a vector with the element type of `vectorType` and a constant
-/// element count is a *vector of elements*. The arguments state the elements in one of
-/// two ways:
+/// element count is a *vector of elements*, and so is a parameter group that stands for
+/// such a vector. The arguments state the elements in one of two ways:
 ///
 /// - One argument that is no vector of elements states the value of every element.
 /// - Otherwise the arguments state the elements in order. A vector of elements states
@@ -4074,8 +4094,10 @@ BodyNode* Checker::checkTypeOfArgument(
     if (isErrorTerm(settled))
         return settled;
 
-    // The callee uses the place as one that holds a value of the type of the parameter,
-    // so the place must hold a value of exactly that type.
+    // The callee uses the place that it takes as one that holds a value of the type of
+    // the parameter, so that place must hold a value of exactly that type. The place is
+    // the one that the argument denotes, or the place of an element inside an argument
+    // that is a parameter group.
     //
     const ImplicitConversion conversion = findImplicitConversion(settled->classifier, param.type);
     switch (conversion.kind)
@@ -4083,10 +4105,10 @@ BodyNode* Checker::checkTypeOfArgument(
     case ImplicitConversion::Kind::Identity:
         return settled;
 
-    // The element of a parameter group is a place that holds a value of the type of the
-    // parameter, and the argument denotes that place. The place allows reading alone,
-    // so `checkPlaceOfArgument` reports it for a passing mode that needs another
-    // access.
+    // The argument is a parameter group, and an element inside it is a place that holds
+    // a value of the type of the parameter, so the parameter takes the place of that
+    // element. The place allows reading alone, so `checkPlaceOfArgument` reports it for
+    // a passing mode that needs another access.
     //
     case ImplicitConversion::Kind::ElementOfParameterGroup:
         return createElementOfNestedParameterGroups(
@@ -4103,8 +4125,8 @@ BodyNode* Checker::checkTypeOfArgument(
 
     // The place holds a value of another type, which we report as we report a value
     // that has no conversion to the type of the parameter. A conversion that computes a
-    // new value would give the callee that value, and not a place, so a new kind of
-    // such a conversion gets a case here that reports the place as well.
+    // new value gives the callee no place to take. When the checker gains such a
+    // conversion, its kind belongs with this case, and gets the same report.
     //
     case ImplicitConversion::Kind::None:
         reportTermWithoutImplicitConversion(context, settled, param.type);
@@ -4942,9 +4964,10 @@ bool Checker::isBetterCandidate(
     return judgmentOfFirst.kind == JudgmentOfCandidate::Kind::NotApplicable;
 }
 
-/// Append to `outBestCandidates` each candidate of `applicableCandidates` that no other
-/// of those candidates is better than, for the call `term`, which has `argumentCount`
-/// arguments. The function appends at least one candidate when there is one.
+/// Append to `outBestCandidates` the best candidates of `applicableCandidates` for the
+/// call `term`, which has `argumentCount` arguments: each candidate that no other of
+/// those candidates is better than, or every candidate when each of them has a better
+/// one. The function appends at least one candidate when there is one.
 ///
 /// The function sets `outObstacle` to what has kept it from comparing two of the
 /// candidates, when something has. A candidate that it then appends could be one that
@@ -4987,7 +5010,9 @@ void Checker::appendBestCandidates(
             outBestCandidates.add(applicable);
     }
 
-    // Some candidate has no better one, because "better" has no cycle. A candidate is
+    // Without the conversion from a parameter group to its element, some candidate has
+    // no better one, because "better" has no cycle. The rest of this comment makes that
+    // argument, and its last paragraph says what the conversion changes. A candidate is
     // applicable to the parameter types of another exactly when two things hold. The
     // types that it declares for its parameters match those types, with one generic
     // argument for each of its declared parameters whose argument the callee term does
@@ -5031,11 +5056,21 @@ void Checker::appendBestCandidates(
     // adds no cycle.
     //
     // The argument rests on a parameter taking only an argument of exactly its own
-    // type, and it has to be made again once the checker handles a conversion between
-    // types.
+    // type. A parameter also takes a parameter group whose element has its type, and
+    // the relation is not transitive then. Let `c` be the type `ConstantBuffer<Int>`,
+    // and take the candidates `f<T>(a: ConstantBuffer<T>, b: T)`, `f(a: c, b: Int)` and
+    // `f(a: ConstantBuffer<c>, b: Int)`. The first is applicable to the parameter types
+    // of the second, and the second to those of the third, through the conversion. The
+    // first is not applicable to the parameter types of the third, which ask for `T` to
+    // be both `c` and `Int`. We have no argument that "better" has no cycle among such
+    // candidates, so we do not rely on one: when each applicable candidate has a better
+    // one, no candidate is best, and each of them is a best candidate, among which the
+    // call is ambiguous.
     //
-    if (applicableCandidates.getCount() != 0)
-        SLANG_ASSERT(outBestCandidates.getCount() != countBefore);
+    if (outBestCandidates.getCount() != countBefore)
+        return;
+    for (const ApplicableCandidate& applicable : applicableCandidates)
+        outBestCandidates.add(applicable);
 }
 
 /// Build the call `term` of the function of `callee` with the arguments `arguments`.

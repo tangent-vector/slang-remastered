@@ -42,7 +42,9 @@ A compile scope is no scope of declarations, as [the HIR](../hir/hir.md#concepts
 
 The _core module_ is the module of the declarations that every module can use without an import, such as the types `Int`, `UInt`, `Float32` and `Bool` and the operators on them.
 It declares six generic structs as well: `Array`, `Vector`, `RWStructuredBuffer`, `StructuredBuffer`, `ConstantBuffer` and `ParameterBlock`.
-It declares the two byte address buffer types, `ByteAddressBuffer` and `RWByteAddressBuffer`, whose functions load a value of a type that the call chooses from a location of the buffer, and store one there.
+It declares the two byte address buffer types, `ByteAddressBuffer` and `RWByteAddressBuffer`.
+A function of either type loads a value from a location of the buffer: a `UInt`, a vector of `UInt`, or a value of a type that the call states as a generic argument.
+`RWByteAddressBuffer` also declares the functions that store a value at a location, and `ByteAddressBuffer` declares none.
 The compiler knows some of the types of the core module by their names, and [the HIR](../hir/hir.md#core-types) calls such a type a _core type_.
 The core module also declares aliases of its types under the names that the legacy language gives them, such as `int`, `uint`, `float`, `bool` and `float3`, so that a source file can name the types in a way that both front ends accept.
 `Float`, `Half` and `Double` are aliases of `Float32`, `Float16` and `Float64`.
@@ -58,10 +60,16 @@ The constraint of that parameter is one of two interfaces without requirements: 
 A shift, `<<` or `>>`, and its compound assignment have a second type parameter with the constraint `__BuiltinIntegerType`, for the type of the number of bits: that number has any integer type, and the value of a shift has the type of its first operand.
 Both interfaces state the attribute `[sealed]`: only a declaration of the module of such an interface can state a conformance to it or state it as a base of an interface, and the checker reports any other declaration that does.
 An operator of vectors is generic in the element type, with the same constraint, and in the element count.
-Each scalar type of numbers declares two constructors without a body, and a call of one, as in `Float(count)`, converts its argument: `init<T : __BuiltinArithmeticType>(value: T)`, which is generic in the type of its argument, takes a value of each scalar type of numbers, and `init(value: Bool)` gives 1 for `true` and 0 for `false`.
+Each scalar type of numbers declares two constructors without a body, and a call of one, as in `Float(count)`, converts its argument:
+
+- `init<T : __BuiltinArithmeticType>(value: T)` is generic in the type of its argument, and takes a value of each scalar type of numbers.
+- `init(value: Bool)` gives 1 for `true` and 0 for `false`.
+
 `Bool` declares the generic constructor, which gives `true` for every number but zero.
-A function of a byte address buffer type takes its location as a value of any integer type, through a generic parameter with the constraint `__BuiltinIntegerType`, and the functions `Load`, `LoadAligned`, `Store` and `StoreAligned` state the type of the value as their first generic parameter.
-The `Load` of a `UInt`, which takes no generic argument for its value, is declared for a location of the type `Int` and for one of the type `UInt` instead: with a generic parameter for its location, `b.Load<UInt>(0)` could mean either `Load`.
+A function of a byte address buffer type has a generic parameter with the constraint `__BuiltinIntegerType` for the type of its location, so that it takes a location of any integer type, with the one exception that this paragraph ends with.
+The functions `Load`, `LoadAligned`, `Store` and `StoreAligned` have the type of the value as their first generic parameter.
+The `Load` that loads a `UInt` has no generic parameter, and is declared for a location of the type `Int` and for one of the type `UInt` instead: with a generic parameter for the type of its location, the `UInt` of `b.Load<UInt>(0)` could be a generic argument of either `Load`.
+The checker therefore reports a call of that `Load` whose location has another integer type, and a program writes `b.Load<UInt>(i)` or `b.Load(UInt(i))` for such a location.
 
 The front end cannot find the module that an `import` declaration names yet, and `checkModule` reports each such declaration as not supported.
 
@@ -152,6 +160,7 @@ The grammar is liberal about the parts of a declaration as well, and the validat
 - A function has a fixity modifier exactly when it is an operator function with one parameter.
 - A constructor has no result type, and a subscript has one.
 - A field has a type.
+- A variable of the rate `@Group` has no initial value, because each strand of a group would write that value to the one variable that the strands share.
 - An extension has a bases clause.
 - A parameter has no external label.
 
@@ -329,11 +338,11 @@ A term that denotes a place is read first, because a conversion works on a value
 The front end has two implicit conversions so far:
 
 - The identity, from a classifier to itself
-- The conversion from a [parameter group](#expressions) to its element, which the conversion of the element to the expected classifier follows
+- The conversion from a [parameter group](#expressions) to its element, after which the element converts to the expected classifier
 
-Such a term therefore checks against its own classifier, and a parameter group checks against each classifier that its element checks against as well.
+A term whose classifier does not depend on what is expected of it therefore checks against its own classifier, and a parameter group checks against each classifier that its element checks against as well.
 
-Some code has to know whether a term checks against a classifier before it can say what the code around the term means: which candidate of a call takes an argument, which declaration takes a generic argument, and whether a tuple before brackets is a tuple type.
+Some code has to know whether a term checks against a classifier before it can say what the code around the term means: which candidate of a call takes an argument, which declaration takes a generic argument, whether a tuple before brackets is a tuple type, and whether an index is an `Int`.
 The checker asks by checking the term in a _universe_ of its own.
 This sense of the word is the checker's own: it has nothing to do with the [universes of values](../hir/hir.md#values) of the HIR, which are the collections of the values of one level.
 A universe holds what a stretch of checking produces beside its result: the diagnostics that the checking reports, and a record of each of those diagnostics that the checker reports once for many requests, such as the key of a fact whose cycle it has reported.
@@ -901,7 +910,7 @@ An available member satisfies a requirement that is a function when the member m
 - It is called on an instance exactly when the requirement is.
 - Its function type is the required type.
 
-The third condition asks for the same type, and not for a type that converts to the required type, because the checker has no conversion between types yet.
+The third condition asks for the same type, and not for a type that converts to the required type: the fact of the requirement is the reference to the member itself, and the checker makes no function that converts the arguments of a requirement to those of a member.
 The function type of a function says whether the function changes its instance, so a member that states `[mutating]` satisfies only a requirement that states it, and a member that does not state it satisfies only a requirement that does not.
 A function with another passing mode on a parameter, another result type or another error type therefore does not satisfy the requirement.
 
@@ -1010,33 +1019,34 @@ The declaration of a variable decides which accesses the variable allows, and a 
 | An element of an array                                | The accesses that the array allows                                    |
 | An element of a vector                                | The accesses that the vector allows                                   |
 | An element of an `RWStructuredBuffer`                 | Every access, whatever the expression of the buffer allows            |
+| The element of a parameter group                      | Reading, whatever the expression of the parameter group allows        |
 
 The checker handles the following terms as expressions:
 
-| Term                                                                                                                                                           | Expression                                                                                                                                |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| A name                                                                                                                                                         | What the lookup of the name finds: a variable, an enum case, a generic value parameter, the functions with the name, a type               |
-| `true`, `false`, a numeric literal                                                                                                                             | A constant                                                                                                                                |
-| `this`                                                                                                                                                         | The instance of the body                                                                                                                  |
-| The name `This`, inside a struct, an enum, an interface or an extension                                                                                        | The type that the name denotes there, as [Type terms](#type-terms) describes                                                              |
-| A term between parentheses                                                                                                                                     | The term                                                                                                                                  |
-| A tuple                                                                                                                                                        | A `MakeTuple` of the values of its elements, where a value is expected                                                                    |
-| A function type                                                                                                                                                | The function type                                                                                                                         |
-| A member of a module or of a type                                                                                                                              | What the member with that name is                                                                                                         |
-| A member of an expression                                                                                                                                      | The field with that name of the type of the expression, or its functions with that name, when each of them is called on an instance       |
-| A member of a generic type parameter, of an associated type through a witness or of the conforming type of an interface, or of an expression whose type is one | The requirements with that name that the type has through a witness, as [Members through a witness](#members-through-a-witness) describes |
-| A call                                                                                                                                                         | A `Call` of the function that [the call chooses](#calls)                                                                                  |
-| A call whose callee is an array type                                                                                                                           | A `MakeArray` of the values of the arguments, as [Calls](#calls) describes                                                                |
-| A call whose callee is a vector type                                                                                                                           | A `MakeVector` or a `MakeVectorFromScalar` of the values of the arguments, as [Calls](#calls) describes                                   |
-| A subscript term whose base is a type                                                                                                                          | The array type, as [Type terms](#type-terms) describes                                                                                    |
-| A subscript term whose base is an expression of an array type or of a vector type                                                                              | An `Element` of the array or the vector and of the index, which must have an integer type                                                 |
-| A subscript term whose base is an expression of a buffer type                                                                                                  | A `BufferElement` of the buffer and of the index, which must have an integer type                                                         |
-| A member term or a subscript term whose base is an expression of a parameter group type                                                                        | What the term is with the `ParameterGroupElement` of the parameter group as its base, as the paragraphs below describe                    |
-| A member term whose base is an expression of a vector type                                                                                                     | An `Element` or a `Swizzle` of the vector, as the paragraphs below describe                                                               |
-| An application of an operator other than `&&` and `\|\|`                                                                                                       | A call of the functions with the name of the operator                                                                                     |
-| A `try` term                                                                                                                                                   | A `Try` of the call that is its operand, as [Error handling](#error-handling) describes                                                   |
-| A conditional, as in `c ? a : b`                                                                                                                               | A `Conditional` of the condition and of the two values                                                                                    |
-| An application of `&&` or of `\|\|`                                                                                                                            | A `Conditional` on the first operand, in which the second operand is one value and a constant is the other                                |
+| Term                                                                                                                                                           | Expression                                                                                                                                                                                       |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A name                                                                                                                                                         | What the lookup of the name finds: a variable, an enum case, a generic value parameter, the functions with the name, a type                                                                      |
+| `true`, `false`, a numeric literal                                                                                                                             | A constant                                                                                                                                                                                       |
+| `this`                                                                                                                                                         | The instance of the body                                                                                                                                                                         |
+| The name `This`, inside a struct, an enum, an interface or an extension                                                                                        | The type that the name denotes there, as [Type terms](#type-terms) describes                                                                                                                     |
+| A term between parentheses                                                                                                                                     | The term                                                                                                                                                                                         |
+| A tuple                                                                                                                                                        | A `MakeTuple` of the values of its elements, where a value is expected                                                                                                                           |
+| A function type                                                                                                                                                | The function type                                                                                                                                                                                |
+| A member of a module or of a type                                                                                                                              | What the member with that name is                                                                                                                                                                |
+| A member of an expression                                                                                                                                      | The field with that name of the type of the expression, or its functions with that name, when each of them is called on an instance                                                              |
+| A member of a generic type parameter, of an associated type through a witness or of the conforming type of an interface, or of an expression whose type is one | The requirements with that name that the type has through a witness, as [Members through a witness](#members-through-a-witness) describes                                                        |
+| A call                                                                                                                                                         | A `Call` of the function that [the call chooses](#calls)                                                                                                                                         |
+| A call whose callee is an array type                                                                                                                           | A `MakeArray` of the values of the arguments, as [Calls](#calls) describes                                                                                                                       |
+| A call whose callee is a vector type                                                                                                                           | A `MakeVector` or a `MakeVectorFromScalar` of the values of the arguments, as [Calls](#calls) describes                                                                                          |
+| A subscript term whose base is a type                                                                                                                          | The array type, as [Type terms](#type-terms) describes                                                                                                                                           |
+| A subscript term whose base is an expression of an array type or of a vector type                                                                              | An `Element` of the array or the vector and of the index, which must have an integer type                                                                                                        |
+| A subscript term whose base is an expression of a structured buffer type                                                                                       | A `BufferElement` of the buffer and of the index, which must have an integer type                                                                                                                |
+| A member term or a subscript term whose base is an expression of a parameter group type                                                                        | The member or the element that the term names in the `ParameterGroupElement` of the parameter group, which the checker takes as the base in place of the group, as the paragraphs below describe |
+| A member term whose base is an expression of a vector type                                                                                                     | An `Element` or a `Swizzle` of the vector, as the paragraphs below describe                                                                                                                      |
+| An application of an operator other than `&&` and `\|\|`                                                                                                       | A call of the functions with the name of the operator                                                                                                                                            |
+| A `try` term                                                                                                                                                   | A `Try` of the call that is its operand, as [Error handling](#error-handling) describes                                                                                                          |
+| A conditional, as in `c ? a : b`                                                                                                                               | A `Conditional` of the condition and of the two values                                                                                                                                           |
+| An application of `&&` or of `\|\|`                                                                                                                            | A `Conditional` on the first operand, in which the second operand is one value and a constant is the other                                                                                       |
 
 A `throw` term is no expression.
 The checker handles it where it is a statement of its own, as [Error handling](#error-handling) describes, and reports it anywhere else as not supported.
@@ -1044,11 +1054,14 @@ The checker handles it where it is a statement of its own, as [Error handling](#
 An element of an array is a part of the array, as a field is a part of an instance: the `Element` is a place when the array is a place, and a value otherwise.
 An array takes one index, and the checker reports a subscript term that states more than one index for an array with the diagnostic of the language for a multi-dimensional array.
 The checker does not compare an index that is a constant with the element count of the array.
+An index is a value of any integer type.
+The checker first checks the term of an index against `Int`, which is the default type of an integer literal and decides a term that waits for the type that is expected of it.
+A term that does not check against `Int` is an index when it settles, with no type expected of it, as a value of another integer type, and the checker otherwise reports it as a term that is no `Int`.
 A vector has elements as an array has, and a subscript term with one index names one of them: the `Element` is a place when the vector is a place, and a value otherwise.
-The checker reports a subscript term that states more than one index for a vector or for a buffer as not supported.
+The checker reports a subscript term that states more than one index for a vector or for a structured buffer as not supported.
 
-A _buffer type_ is the struct `RWStructuredBuffer` or the struct `StructuredBuffer` of the core module at an element type.
-A subscript term whose base is an expression of a buffer type is a `BufferElement`.
+A _structured buffer type_ is the struct `RWStructuredBuffer` or the struct `StructuredBuffer` of the core module at an element type.
+A subscript term whose base is an expression of a structured buffer type is a `BufferElement`.
 A program can read and write the elements of an `RWStructuredBuffer`, so its `BufferElement` is a place with every access, whether or not the expression of the buffer is a place.
 A program can only read the elements of a `StructuredBuffer`, so its `BufferElement` is a value.
 The checker knows the two structs by their names, and does not yet call a subscript that a type declares.
@@ -1056,21 +1069,31 @@ The checker knows the two structs by their names, and does not yet call a subscr
 A _parameter group type_ is the struct `ConstantBuffer` or the struct `ParameterBlock` of the core module at an element type, and a _parameter group_ is a value of such a type.
 A parameter group holds one value of its element type, its _element_, which a program can read and cannot write.
 The element is a `ParameterGroupElement`: a place that allows reading alone, whether or not the expression of the parameter group is a place.
-The two structs declare no member, and the checker knows them by their names.
+The two structs declare no member, and the checker knows them by their names: it handles no declaration that states an implicit conversion yet, so the core module cannot state on the two structs what the rest of this passage describes.
 A parameter group stands where its element does, which the checker brings about in five ways:
 
-- A member term or a subscript term whose base is a parameter group names a member or an element of the element of the group.
+- A member term whose base is a parameter group names a member of the element of the group.
+  A subscript term whose base is a parameter group applies to that element as well, because an index does not choose among parts of a parameter group itself.
   When that element is a parameter group in turn, the term goes into its element as well, and so on.
   `getTermInsideParameterGroups` gives the base that such a term then has.
-- Where the type of a term says what the code around the term means, and no type is expected of the term, the code asks about the element of a term that is a parameter group.
-  The index of a subscript term, the subject of a `switch` statement and the sequence of a `for`-`in` statement are such terms, and `settleTermAsProperValueThatIsNoParameterGroup` settles each.
+- Where the checker chooses by the type of a value what the source text around a term means, and expects no type of the term, it chooses by the type of the element of a term that is a parameter group.
+  `settleTermAsProperValueInsideParameterGroups` settles such a term, and `getTypeInsideParameterGroupTypes` gives the type for code that has a type alone.
+  The following terms are the terms of this sort:
+  - The index of a subscript term
+  - The subject of a `switch` statement
+  - The sequence of a `for`-`in` statement
+  - The operand of a `throw` term
+  - The value that decides the type of a [conditional](#conditionals)
+  - An argument of a [call of a vector type](#calls), whose type says how many elements the argument states
 - A parameter group converts implicitly to whatever its element converts to, by the subsumption rule.
   The converted value is a `Read` of the `ParameterGroupElement`.
 - A parameter that takes a place takes the place of the element of an argument that is a parameter group.
   That place allows reading alone, so the checker reports it for a passing mode that needs another access.
-- [Inference](#inference-of-generic-arguments) matches the type of the element with the declared type of a parameter.
+- [Inference](#inference-of-generic-arguments) matches the declared type of a parameter with the type of an argument that is a parameter group, or with the type of an element inside it.
 
-A term whose base is a parameter group type names no member: the type is no parameter group, and its struct declares nothing.
+Everywhere else, a parameter group is a value of its own type.
+A variable without a stated type whose initial value is a parameter group has the parameter group type, as the `e` of `let e = c;` has for a parameter group `c`, and a parameter whose type is a parameter group type takes the parameter group itself.
+A term whose base is a parameter group type names no member: the type is no parameter group, its struct declares nothing, and [an extension adds no member to its extended type](#the-analysis-extendedtype).
 
 A member term whose base is an expression of a vector type names elements of the vector, and no member that the struct `Vector` declares.
 The name is one to four letters, all of the set `xyzw` or all of the set `rgba`, and the letter at a position of either set names the element of the vector at that position.
@@ -1082,8 +1105,8 @@ The name is one to four letters, all of the set `xyzw` or all of the set `rgba`,
 The checker reports any other name, and a name with a letter for an element that the vector does not have, with one diagnostic, which says that the name names no elements of the vector.
 It reports a member term of a vector whose element count is no constant as not supported, because it cannot tell which elements such a vector has.
 
-Two types are the same type exactly when they are the same value, and the checker converts a value from one type to another only when the value is a parameter group.
-An expression of another type than its expected type is reported with both types.
+Two types are the same type exactly when they are the same value, and the checker converts a value from one type to another implicitly only when the value is a parameter group.
+An expression that has another type than its expected type, and that does not convert to it, is reported with both types.
 A type with an error, which a diagnostic has reported, is compared with no other type, so one mistake gives one diagnostic.
 
 The checker reports each form that it does not handle yet as not supported:
@@ -1092,8 +1115,8 @@ The checker reports each form that it does not handle yet as not supported:
 - A `static` function that is named through an expression, as in `s.f()`, and with it every other function of that name: a call chooses among all the functions with a name, so the callee that the language chooses could be the one that the checker cannot call yet
 - A function that is used as a value
 - A property or an entry point that is used as a value
-- A subscript term whose base is an expression of another type than an array type, a vector type or a buffer type, because the checker does not handle the subscripts that a type declares
-- A subscript term that states no index, and a subscript term that states more than one index for a vector or for a buffer
+- A subscript term whose base is an expression of another type than an array type, a vector type or a structured buffer type, and is no parameter group that holds a value of such a type, because the checker does not handle the subscripts that a type declares
+- A subscript term that states no index, and a subscript term that states more than one index for a vector or for a structured buffer
 - A member term of a vector whose element count is no constant
 - The keywords `none` and `nullptr`
 - A requirement of an interface that the checker does not judge, or that a term names without a witness, as [Members through a witness](#members-through-a-witness) describes
@@ -1126,7 +1149,7 @@ The checker does not report seven mistakes in declarations yet:
 The condition of a conditional is a `Bool`, and its two values have one type, which is the type of the conditional.
 A term has a _fixed type_ when no expected type can change its type: a prepared term of the kind Checked has one, and a literal, an overload set, a tuple and a pending call have none.
 The first value decides the type of the conditional, and the second value is checked against that type, unless only the second value has a fixed type: the second value then decides, and the first is checked against its type.
-A value without a fixed type that decides, as the first of two literals does, decides with its default type.
+A value without a fixed type that decides, as the first of two literals does, decides with its default type, and a [parameter group](#expressions) that decides does so with the type of its element.
 The type that is expected of a conditional does not help to decide yet, so `let x: Float = c ? 1 : 2` is reported as a mismatch of types.
 A conditional with a value that has an error is an error term, so the checker reports a value of the wrong type once, and not again as a conditional of the wrong type.
 
@@ -1168,7 +1191,7 @@ It checks the type of the argument first, with `checkTypeOfArgument`, and then, 
 An argument can be passed to a parameter in the following cases:
 
 - A parameter of the mode `in` or `borrow` takes an argument that checks against the type of the parameter.
-  Such an argument has the type of the parameter, or can be given that type, as a literal and a pending call can.
+  Such an argument has the type of the parameter, can be given that type, as a literal and a pending call can, or is a parameter group that converts to that type.
   A tuple among the arguments can be given a tuple type with as many elements as the tuple, when each element of the tuple checks against the corresponding element type: `f((1, 2))` applies to a parameter of the type `(Int, Float)`.
 - A parameter of the mode `out` takes an argument that is a place of the type of the parameter and allows writing.
 - A parameter of the mode `inout` or `ref` takes an argument that is a place of the type of the parameter and allows modifying.
@@ -1245,7 +1268,7 @@ The types of the parameters and of the result of a candidate, and of its callee,
 For a generic function with generic arguments, and for a function of a generic type, they are the types that the declaration states, with each generic parameter replaced by its generic argument.
 
 `1 + 2` is therefore a call of `+` at the type `Int` where no type is expected of it, and a call of `+` at `Float32` where a `Float32` is expected.
-The rule about default types stands in for something that is missing: the checker does not rank the applicable candidates by the conversions that their arguments need, because it converts no value from one type to another yet.
+The rule about default types stands in for something that is missing: the checker does not rank the applicable candidates by the conversions that their arguments need, because the one implicit conversion that it has so far, from a parameter group to its element, gives no candidate a rank.
 
 A call whose callee is a proper type, with one argument that checks against that type, is an _explicit coercion_: the call is that argument, as a value of the type.
 `Double(0.1)` is the literal `0.1` as a `Double`, and `Int(x)` is the value of `x` when `x` holds an `Int`.
@@ -1274,7 +1297,7 @@ The struct `Vector` of the core module declares no constructor for such a call e
 No constructor can declare the second way, in which the number of the arguments depends on the element count, and a vector stands for several elements.
 A constructor could declare the first way, and the checker gives both ways their meaning in one place.
 
-The checker tells a vector of elements from the value of one element by the [default type](#expressions) of the argument.
+The checker tells a vector of elements from the value of one element by the [default type](#expressions) of the argument, and by the type of the element for an argument that is a [parameter group](#expressions).
 A vector of elements keeps its type, and the element type is expected of every other argument.
 A vector with another element type is therefore reported as an expression of another type than the element type.
 `prepareCallOfVectorType` reports the following calls:
@@ -1310,12 +1333,15 @@ The checker infers by the following rules:
   The two types must be the same but for the declared parameters of the function, and the generic argument of each declared parameter is what stands in its place in the type of the part: a type for a type parameter, and a compile-time value for a value parameter.
   For `func unbox<T>(box: Box<T>) -> T`, an argument of the type `Box<Int>` gives `T` the generic argument `Int`, and for `func count<let N : Int>(v: Fixed<N>) -> Int`, an argument of the type `Fixed<3>` gives `N` the generic argument `3`.
   The candidate is not applicable when the two types differ anywhere else, or when two parts give one declared parameter two generic arguments that differ.
-- A part that is a [parameter group](#expressions) is matched as its element, because a parameter takes the element of such an argument.
-  The type that the checker matches is then the element type of the parameter group, and the element type of that type when it is a parameter group type in turn.
-  For a `c` of the type `ConstantBuffer<Int>`, `identity(c)` therefore gives the `T` of `func identity<T>(a: T) -> T` the generic argument `Int`, and `c + 1` calls the operator at `Int`.
-  The one exception is a declared type that is a type of the same struct of parameter groups, which takes the parameter group itself: `func unwrap<T>(group: ConstantBuffer<T>) -> T` gets the generic argument `Int` from `c` as well.
   A stuck call in the type of a parameter gives no declared parameter a generic argument, because the checker does not invert the operation of the call, so the match lets the stuck call agree with whatever stands in its place.
   For `func next<let N : Int>(a: Fixed<N>, b: Fixed<N + 1>)`, the first argument gives `N` its generic argument, and the candidate is applicable when the second argument has the type `Fixed<N + 1>` at that generic argument.
+- A part that is a [parameter group](#expressions) stands where its element does, so a parameter takes the part, or an element inside it.
+  The types that the declared type can take are the type of the part, its element type, the element type of that type when it is a parameter group type in turn, and so on, and the checker chooses among them in one of two ways:
+  - A declared type that is a declared parameter alone, and that has no generic argument yet, matches every type.
+    It takes the last of those types, which is no parameter group type, so that a generic function works on the value that a parameter group holds.
+    For a `c` of the type `ConstantBuffer<Int>`, `identity(c)` therefore gives the `T` of `func identity<T>(a: T) -> T` the generic argument `Int`, and `c + 1` calls the operator at `Int`.
+  - Any other declared type takes the first of those types that it matches.
+    `func unwrap<T>(group: ConstantBuffer<T>) -> T` therefore takes `c` itself and gets the generic argument `Int`, and `identity<ConstantBuffer<Int>>(c)` takes `c` itself as well, because the callee term has given `T` its generic argument.
 - A literal, a pending call and a tuple that is a part wait for the type that is expected of them.
   A part that a parameter of the mode `out`, `inout` or `ref` takes does not wait, because no expected type makes such a part a place: the checker matches its default type as it matches the type of a part that has one of its own, and the check of the call then reports that the argument is no place.
   Such a part gives a declared parameter a generic argument only when the type that takes the part is that declared parameter alone, and when no part with a type of its own gives the declared parameter one.
@@ -1366,8 +1392,8 @@ The checker handles the following statements:
 | A block                     | Nothing                                                                                                                                                                                                                                                      |
 | `if`, `while`, `do`-`while` | A condition that is an expression of the type `Bool`                                                                                                                                                                                                         |
 | A C-style `for`             | A condition, when it has one, that is an expression of the type `Bool`; an initializer and a step that meet what their statements require                                                                                                                    |
-| `for`-`in`                  | A pattern that is a name; a sequence that is an array; when the pattern states a type, the element type of the array                                                                                                                                         |
-| `switch`                    | A subject of an integer type or of an enum; in each `case` label, a constant of that type that no other label of the statement states; at most one `default` label                                                                                           |
+| `for`-`in`                  | A pattern that is a name; a sequence that is an array, or a parameter group that holds one; when the pattern states a type, the element type of the array                                                                                                    |
+| `switch`                    | A subject of an integer type or of an enum, or a parameter group that holds such a value; in each `case` label, a constant of that type that no other label of the statement states; at most one `default` label                                             |
 | `return`                    | A value of the result type of the function, or no value in a function that returns nothing                                                                                                                                                                   |
 | `break`, `continue`         | For `break`, a loop or a `switch` statement around it, and for `continue`, a loop; with a label, a statement around it that has the label and is of such a kind                                                                                              |
 | `throw`                     | A thrown error that has [somewhere to go](#error-handling)                                                                                                                                                                                                   |

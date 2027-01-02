@@ -2,15 +2,18 @@
 
 //
 // The core module declares types that the IR has a type of its own for: the scalar
-// types, and the generic structs `Array`, `Vector`, `RWStructuredBuffer` and
-// `StructuredBuffer`. This test lowers the scalar types, vectors and buffers, the terms
-// that denote the elements of a vector and of a buffer, and the conversions between
-// scalar types. The test `arrays.slang` lowers arrays.
+// types, the generic structs `Array`, `Vector`, `RWStructuredBuffer`,
+// `StructuredBuffer`, `ConstantBuffer` and `ParameterBlock`, and the two byte address
+// buffer types. This test lowers the scalar types, vectors and structured buffers, the
+// terms that denote the elements of a vector and of a structured buffer, and the
+// conversions between scalar types. The tests `arrays.slang`, `parameter-groups.slang`
+// and `byte-address-buffers.slang` lower the other types.
 //
 
 //
-// A program parameter is a global parameter of the IR. A buffer type of the IR states
-// the element type and the layout of the elements, which is the default layout.
+// A program parameter is a global parameter of the IR. A structured buffer type of the
+// IR states the element type and the layout of the elements, which is the default
+// layout.
 //
 
 param output : RWStructuredBuffer<Float>;
@@ -81,8 +84,8 @@ func isSmall(i: UInt) -> Bool
 // `Bool` that takes a number, are casts in the IR as well.
 //
 
-func countIfSet(flag: Bool, x: Float) -> Int
+func countTruthValues(flag: Bool, x: Float) -> Int
 {
-    let isPositive = Bool(x);
-    return Int(flag) + Int(isPositive);
+    let isNonzero = Bool(x);
+    return Int(flag) + Int(isNonzero);
 }

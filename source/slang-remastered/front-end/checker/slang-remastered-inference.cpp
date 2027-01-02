@@ -80,15 +80,18 @@
 // applicable, and neither is one with a parameter whose type, at the witnesses of the
 // constraints, is not that of its argument.
 //
-// The checker handles no conversion between types yet, so a parameter takes an argument
-// only when the argument has exactly the type of the parameter. The inference reads the
-// *parts* of each argument, which `PartOfArgument` defines: the elements of a tuple
-// whose parameter has a tuple type with as many elements, and any other argument as a
-// whole. Each part has a declared type that takes it. How the inference reads a part
-// depends on whether the part has a type of its own:
+// A parameter takes an argument that has the type of the parameter, and an argument
+// that converts to that type implicitly, which a parameter group alone does: it
+// converts to what its element converts to. The inference reads the *parts* of each
+// argument, which `PartOfArgument` defines: the elements of a tuple whose parameter has
+// a tuple type with as many elements, and any other argument as a whole. Each part has
+// a declared type that takes it. How the inference reads a part depends on whether the
+// part has a type of its own:
 //
 // - The inference matches the type of a part that has a type of its own with the
-//   declared type that takes the part.
+//   declared type that takes the part. For a part that is a parameter group, it matches
+//   that type or the type of an element inside the part, as
+//   `matchTypeOfArgumentWithDeclaredType` describes.
 // - A literal, a pending call and a tuple that is a part wait for the type that is
 //   expected of them. Such a part gives a declared parameter a type only when the
 //   declared type that takes the part is that declared parameter alone, and no part
@@ -324,6 +327,67 @@ bool matchPartOfTypeWithPartOfDeclaredType(
     return true;
 }
 
+/// Is `declaredType` a declared parameter of the generic declaration of `inference`
+/// alone, which has no generic argument so far?
+///
+bool isDeclaredParameterWithoutArgument(const Inference& inference, const Value* declaredType)
+{
+    // A declared type that is anything but one of those declared parameters alone is no
+    // such parameter.
+    //
+    const Index indexOfDeclaredParameter = findIndexOfDeclaredParameter(inference, declaredType);
+    if (indexOfDeclaredParameter < 0)
+        return false;
+    return inference.declaredArguments[indexOfDeclaredParameter] == nullptr;
+}
+
+/// Match the type of an argument with `declaredType`, the declared type of the
+/// parameter that takes the argument. `typesOfArgument` holds the type of the argument
+/// and then, for an argument that is a parameter group, the type of its element, the
+/// type of the element of that element when it is a parameter group in turn, and so on.
+/// Its last type is therefore no parameter group type. Neither `declaredType` nor a
+/// type of the list may have an error.
+///
+/// A parameter group stands where its element does, so a parameter takes an argument
+/// that is a parameter group, or an element inside it. The match decides which:
+///
+/// - A declared type that is a declared parameter alone, without a generic argument so
+///   far, matches every type. It takes the last type of `typesOfArgument`, so that a
+///   generic function works on the value that a parameter group holds, as an operator
+///   does.
+/// - Any other declared type takes the first type of `typesOfArgument` that it matches.
+///
+/// Returns whether `declaredType` matches the type that it takes. When it does, the
+/// declared parameters have the generic arguments of that match, as
+/// `matchPartOfTypeWithPartOfDeclaredType` gives them. When it matches none of the
+/// types, the declared parameters have the generic arguments that they had before.
+///
+bool matchTypeOfArgumentWithDeclaredType(
+    Inference& inference,
+    const List<const Value*>& typesOfArgument,
+    const Value* declaredType)
+{
+    if (isDeclaredParameterWithoutArgument(inference, declaredType))
+    {
+        return matchPartOfTypeWithPartOfDeclaredType(
+            inference,
+            typesOfArgument.getLast(),
+            declaredType);
+    }
+
+    // A match that fails can have given a declared parameter a generic argument, so
+    // each match starts from the generic arguments as they were before the first.
+    //
+    const List<const Value*> declaredArgumentsBefore = inference.declaredArguments;
+    for (const Value* typeOfArgument : typesOfArgument)
+    {
+        if (matchPartOfTypeWithPartOfDeclaredType(inference, typeOfArgument, declaredType))
+            return true;
+        inference.declaredArguments = declaredArgumentsBefore;
+    }
+    return false;
+}
+
 /// Get what the inference of `inference` has found, once the arguments of the call
 /// have given the declared parameters every generic argument that they give.
 /// `hasMetError` says whether an argument, the declared type of a parameter or a
@@ -488,14 +552,13 @@ OutcomeOfInference Checker::inferGenericArguments(
             if (!isProperValue(part.term->expr))
                 return OutcomeOfInference::NotApplicable;
 
-            // A parameter takes the element of an argument that is a parameter group,
-            // so the type of that element is what we match.
+            // A parameter group stands where its element does, so the declared type
+            // takes the type of the part or, for a part that is a parameter group, the
+            // type of an element inside it.
             //
-            if (!matchPartOfTypeWithPartOfDeclaredType(
+            if (!matchTypeOfArgumentWithDeclaredType(
                     inference,
-                    getTypeThatParamTakesFromArgument(
-                        part.term->expr->classifier,
-                        part.declaredType),
+                    getTypeAndTypesInsideParameterGroupTypes(part.term->expr->classifier),
                     part.declaredType))
             {
                 return OutcomeOfInference::NotApplicable;

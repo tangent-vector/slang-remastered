@@ -9,36 +9,83 @@ block %3:
 [nameHint("declaredOnly")]
 func %declaredOnly	: Func(Int, Int);
 
-[nameHint("bump")]
-func %bump	: Func(Int)
+[nameHint("getNextStep")]
+func %getNextStep	: Func(Int)
 {
 block %4:
 	let  %5	: Int	= load(%1)
 	let  %6	: Int	= add(%5, 1 : Int)
 	return_val(%6)
 }
+[nameHint("Counter")]
+generic %Counter	: Type
+{
+block %7(
+		[nameHint("T")]
+		param %T	: type_t):
+	[nameHint("Counter")]
+	struct %Counter1	: Type;
+
+	return_val(%Counter1)
+}
+[nameHint("bump")]
+func %bump	: Func(Void)
+{
+block %8:
+	let  %9	: Int	= load(%1)
+	let  %10	: Int	= add(%9, 1 : Int)
+	store(%1, %10)
+	return_val(void_constant)
+}
+[nameHint("bytes")]
+let  %bytes	: ByteAddressBuffer	= global_param
+[nameHint("wordAlignment")]
+let  %wordAlignment	: UInt	= globalConstant(4 : UInt)
+[nameHint("loadWithNamedAlignment")]
+func %loadWithNamedAlignment	: Func(Float)
+{
+block %11:
+	let  %12	: Float	= byteAddressBufferLoad(%bytes, 0 : UInt, 0 : UInt)
+	return_val(%12)
+}
+let  %13	: witness_table_t(%Loader)	= thisTypeWitness
+let  %14	: _	= interface_req_entry(%Loaderx5FLoad, Func(UInt, this_type(%Loader), Int))
+[nameHint("Loader")]
+let  %Loader	: Type	= interface(%14)
+[export("_SR11unsupported6Loader4Load")]
+[nameHint("Loader.Load")]
+let  %Loaderx5FLoad	: _	= key
+witness_table %15	: witness_table_t(%Loader)(ByteAddressBuffer)
+{
+	witness_table_entry(%Loaderx5FLoad,%ByteAddressBufferx5FLoad)
+
+}
+
+[nameHint("ByteAddressBuffer.Load")]
+func %ByteAddressBufferx5FLoad	: Func(UInt, ByteAddressBuffer, Int);
+
 [nameHint("highest")]
 func %highest	: Func(Enum(Int))
 {
-block %7:
-	let  %8	: Enum(Int)	= CastIntToEnum(1 : Int)
-	return_val(%8)
+block %16:
+	let  %17	: Enum(Int)	= CastIntToEnum(1 : Int)
+	return_val(%17)
 }
 [nameHint("total")]
 global_var %total	: RateQualified(ActualGlobalRate, Ptr(Int))
 {
-block %9:
+block %18:
 	return_val(0 : Int)
 }
 [nameHint("limit")]
 let  %limit	: Int	= globalConstant(%2)
 [nameHint("nothing")]
 globalConstant(void_constant)
-let  %10	: witness_table_t(%Labeled)	= thisTypeWitness
-let  %11	: _	= interface_req_entry(%Labeledx5Flabel, Func(Int, this_type(%Labeled)))
-let  %12	: _	= interface_req_entry(%Labeledx5Ffallback, Func(Int))
+let  %19	: witness_table_t(%Labeled)	= thisTypeWitness
+let  %20	: _	= interface_req_entry(%Labeledx5Flabel, Func(Int, this_type(%Labeled)))
+let  %21	: _	= interface_req_entry(%Labeledx5Ffallback, Func(Int))
 [nameHint("Labeled")]
-let  %Labeled	: Type	= interface(%11, %12)
+let  %Labeled	: Type	= interface(%20, %21)
 [export("_SR11unsupported7Labeled5label")]
 [nameHint("Labeled.label")]
 let  %Labeledx5Flabel	: _	= key
@@ -57,42 +104,42 @@ struct %Tally	: Type
 [nameHint("Tally.init")]
 func %Tallyx5Finit	: Func(%Tally, Bool)
 {
-block %13(
+block %22(
 		[nameHint("early")]
 		param %early	: Bool):
 	[nameHint("this")]
 	let  %this	: Ptr(%Tally)	= var
-	let  %14	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
-	store(%14, 0 : Int)
-	defer(%15, %16, %17)
+	let  %23	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
+	store(%23, 0 : Int)
+	defer(%24, %25, %26)
 
-block %15:
-	let  %18	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
-	store(%18, 1 : Int)
-	unconditionalBranch(%16)
+block %24:
+	let  %27	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
+	store(%27, 1 : Int)
+	unconditionalBranch(%25)
 
-block %16:
-	ifElse(%early, %19, %20, %20)
+block %25:
+	ifElse(%early, %28, %29, %29)
 
-block %19:
-	let  %21	: %Tally	= load(%this)
-	return_val(%21)
+block %28:
+	let  %30	: %Tally	= load(%this)
+	return_val(%30)
 
-block %20:
-	let  %22	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
-	store(%22, 2 : Int)
-	unconditionalBranch(%17)
+block %29:
+	let  %31	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= get_field_addr(%this, %Tallyx5Fcount)
+	store(%31, 2 : Int)
+	unconditionalBranch(%26)
 
-block %17:
-	let  %23	: %Tally	= load(%this)
-	return_val(%23)
+block %26:
+	let  %32	: %Tally	= load(%this)
+	return_val(%32)
 }
 [nameHint("scale")]
 let  %scale	: Float	= global_param
 [nameHint("scaleGroup")]
 func %scaleGroup	: Func(Void, UInt)
 {
-block %24(
+block %33(
 		[nameHint("index")]
 		param %index	: UInt):
 	return_val(void_constant)

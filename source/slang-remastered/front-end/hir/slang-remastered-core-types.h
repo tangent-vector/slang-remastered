@@ -5,8 +5,9 @@
 /// This file names the structs of the core module that the compiler knows by name, and
 /// declares the functions that find such a struct behind a declaration or a type. It
 /// also declares the functions that say what the compiler knows about a core type from
-/// its enumerator alone: whether it is a scalar type, which sort of values it has, and
-/// how many bits a value of it has at least.
+/// its enumerator alone: which of the three groups of core types it belongs to, which
+/// sort of values a scalar core type has, and how many bits a value of one has at
+/// least.
 ///
 /// The core module declares its types in the language itself, as structs without
 /// fields. The compiler gives some of those structs a meaning that their declarations
@@ -26,9 +27,9 @@ namespace SlangRemastered
 /// whose values are truth values or numbers. A *generic core type* is a generic struct,
 /// which is no type: a reference to it at generic arguments is one, as `Vector<Int, 3>`
 /// is. A *byte address buffer type* is a struct without generic parameters, which is a
-/// type, and whose values are buffers of bytes. A type is *of a core type* when it is
-/// that core type, for a core type without generic parameters, or that generic core
-/// type at generic arguments.
+/// type, and whose values are buffers of bytes. Each core type is of exactly one of the
+/// three. A type is *of a core type* when it is that struct, or, for a generic core
+/// type, that struct at generic arguments.
 ///
 enum class CoreType : uint8_t
 {
@@ -134,8 +135,9 @@ enum class CoreType : uint8_t
     ///
     ConstantBuffer,
 
-    /// `ParameterBlock`. A type of it, `ParameterBlock<T>`, is the type of the
-    /// parameter blocks that hold one value of the type `T`, which a program can read.
+    /// `ParameterBlock`. A type of it, `ParameterBlock<T>`, is the type of the groups
+    /// of program parameters that hold one value of the type `T`, which a program can
+    /// read, and which a target can give a set of parameters of their own.
     ///
     ParameterBlock,
 

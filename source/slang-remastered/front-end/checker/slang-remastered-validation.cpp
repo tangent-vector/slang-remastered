@@ -543,17 +543,43 @@ void DeclarationValidator::validateForm(
             return;
         }
 
-    // A field states its type: the language does not take the type of a field from
-    // an initial value.
-    //
     case CSTNodeClass::VariableDeclaration:
         {
             auto node = static_cast<const CSTVariableDeclaration*>(declaration);
-            if (contentClass != DeclContentClass::Field)
+            switch (contentClass)
+            {
+            // A field states its type: the language does not take the type of a field
+            // from an initial value.
+            //
+            case DeclContentClass::Field:
+                if (!node->typeAscription)
+                {
+                    m_sink->diagnose(
+                        Diagnostics::FieldNeedsType{.name = getRangeToReport(binding)});
+                }
                 return;
-            if (!node->typeAscription)
-                m_sink->diagnose(Diagnostics::FieldNeedsType{.name = getRangeToReport(binding)});
-            return;
+
+            // The strands of a group share the storage of a group-shared variable, and
+            // no code runs once for the group before they start. An initial value would
+            // be one that each strand stores when it starts, over what another strand
+            // has written by then. The language therefore allows such a variable no
+            // initial value, as the legacy language does.
+            //
+            case DeclContentClass::GroupSharedVar:
+                if (node->initialValue)
+                {
+                    m_sink->diagnose(Diagnostics::CannotHaveInitializer{
+                        .reason = "a variable of the rate '@Group'",
+                        .decl = getRangeToReport(binding),
+                        .declText = String(binding->name)});
+                }
+                return;
+
+            // No rule speaks of the parts of a variable of any other kind.
+            //
+            default:
+                return;
+            }
         }
 
     // The grammar reads two identifiers before the `:` of a parameter as an external

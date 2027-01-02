@@ -8,8 +8,9 @@
 // The members of a base-language module are declarations of the compiler's AST. The
 // remastered front end does not use that AST, so it has no declarations of its own to
 // give the module. The module holds the declarations that the AST builder needs before
-// it can hand out a type of the AST: one for each base type, and one for each generic
-// type that the shim describes a type of the remastered front end with.
+// it can hand out a type of the AST: one for each base type, one for each type, generic
+// or not, that the shim describes a type of the remastered front end with, and one for
+// the type that names the default layout rules of a constant buffer.
 //
 
 #include "slang/ast/slang-ast-builder.h"
@@ -30,7 +31,9 @@ namespace Slang
 /// magic name `magicName`, which must name a class of types of the AST.
 ///
 /// Returns the declaration, which has a modifier that states the magic name. The
-/// declaration has no parent yet, and is not registered with the AST builder yet.
+/// declaration has no parent yet, and is not registered with the AST builder yet. The
+/// caller gives a generic struct its parent before it registers the struct, as
+/// `registerMagicStructDecl()` requires.
 ///
 static StructDecl* createMagicStructDecl(
     ASTBuilder* astBuilder,
@@ -49,6 +52,12 @@ static StructDecl* createMagicStructDecl(
 
 /// Register `structDecl`, which `createMagicStructDecl()` created, with the AST builder
 /// under its magic name.
+///
+/// The AST builder registers the parent of a declaration whose parent is a generic
+/// declaration, so that a type of a generic struct is a reference to the generic
+/// declaration at generic arguments. The generic declaration of a generic struct must
+/// therefore be the parent of `structDecl` before this call, and a struct that is not
+/// generic must have no generic declaration as its parent.
 ///
 static void registerMagicStructDecl(ASTBuilder* astBuilder, StructDecl* structDecl)
 {

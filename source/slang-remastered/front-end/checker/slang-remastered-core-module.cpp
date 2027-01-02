@@ -49,11 +49,12 @@ public interface __BuiltinIntegerType : __BuiltinArithmeticType {}
 // The scalar types
 //
 // Each scalar type of numbers declares one generic constructor, which takes a value of
-// each of those types, itself included, and one constructor that takes a `Bool`, which
-// conforms to neither interface. `Bool` declares the generic constructor. Such a
-// constructor has no body, because it stands for a conversion that the compiler knows:
-// a number from a `Bool` is 1 for `true` and 0 for `false`, and a `Bool` from a number
-// is `true` for every number but zero.
+// each of those types, itself included. `Bool` conforms to neither interface, so the
+// generic constructor takes no `Bool`, and each scalar type of numbers declares a
+// second constructor that takes one. `Bool` declares the generic constructor. None of
+// these constructors has a body, because each stands for a conversion that the compiler
+// knows: a number from a `Bool` is 1 for `true` and 0 for `false`, and a `Bool` from a
+// number is `true` for every number but zero.
 //
 
 /// The type of the truth values `true` and `false`.
@@ -225,10 +226,11 @@ public struct StructuredBuffer<T> {}
 ///
 public struct ConstantBuffer<T> {}
 
-/// The type of the parameter blocks that hold one value of the type `T`, which a
-/// program reads. A target that puts the parameters of a program into sets, as Vulkan
-/// does with its descriptor sets, gives the parameters of a parameter block a set of
-/// their own.
+/// The type of the groups of program parameters that hold one value of the type `T`,
+/// which a program reads. A target that puts the parameters of a program into sets, as
+/// Vulkan does with its descriptor sets, gives the value of such a group a set of its
+/// own, where the value of a `ConstantBuffer<T>` is in the set of the parameters around
+/// it.
 ///
 public struct ParameterBlock<T> {}
 
@@ -237,8 +239,23 @@ public struct ParameterBlock<T> {}
 //
 // A byte address buffer is a buffer of bytes. A program reads a value of a type that it
 // chooses at a location of the buffer, and writes one there when the buffer allows it.
-// The location is the number of bytes from the start of the buffer to the first byte of
-// the value, as a value of any integer type.
+// The *location* is the number of bytes from the start of the buffer to the first byte
+// of the value, and it must be a multiple of 4 in every call. A buffer addresses its
+// bytes by a `UInt`, so a function takes a location of another integer type as
+// `UInt(location)` converts it.
+//
+// A call can promise more about its location than a multiple of 4, which lets the
+// compiler read or write more bytes at once. A call of `LoadAligned` or of
+// `StoreAligned` without an alignment promises a multiple of the *natural alignment* of
+// the type of the value: the largest power of two that divides the number of bytes from
+// one value of the type to the next in an array. That is 8 for a vector of two `UInt`,
+// 4 for a vector of three, and 16 for a vector of four. A call that states an
+// `alignment` promises a multiple of that number of bytes instead, and the compiler
+// requires the following of an `alignment`:
+//
+// - It is a constant, and the compiler supports only an integer literal there yet.
+// - It is zero, which promises nothing, or a power of two that is no less than the
+//   alignment that the scalar values inside a value of the type need.
 //
 // Each function of the two structs stands for an instruction of the IR, so none has a
 // body. The compiler knows the functions by their names and by the number of their
@@ -249,39 +266,49 @@ public struct ParameterBlock<T> {}
 // - A function that stores takes a location, then the value to write there, and then an
 //   alignment when it has a third parameter.
 //
-// The function `Load` without generic arguments is declared for an `Int` and for a
-// `UInt`, and not for every integer type: with a generic parameter for the type of its
-// location, the call `b.Load<UInt>(0)` could mean that function as well as the `Load`
-// that states the type of its value.
+// The function `Load` without generic parameters is declared for a location of the type
+// `Int` and for one of the type `UInt`, and not for every integer type. With a generic
+// parameter for the type of its location, the `UInt` of the call `b.Load<UInt>(0)`
+// could be the type of that location, so the call could mean that function as well as
+// the `Load` whose first generic parameter is the type of its value.
 //
 
-/// The type of the buffers of bytes that a program reads.
+/// The type of the buffers of bytes that a program reads. The struct declares no
+/// function that stores.
 ///
 public struct ByteAddressBuffer
 {
-    /// Load the `UInt` at `location`, which must be a multiple of 4.
+    /// Load the `UInt` at `location`, which has the type `Int`.
     ///
     public func Load(location: Int) -> UInt;
+
+    /// Load the `UInt` at `location`, which has the type `UInt`.
+    ///
     public func Load(location: UInt) -> UInt;
 
-    /// Load the vector of two, three or four `UInt` at `location`, which must be a
-    /// multiple of the natural alignment of the vector.
+    /// Load the vector of two `UInt` at `location`.
     ///
     public func Load2<L : __BuiltinIntegerType>(location: L) -> Vector<UInt, 2>;
+
+    /// Load the vector of three `UInt` at `location`.
+    ///
     public func Load3<L : __BuiltinIntegerType>(location: L) -> Vector<UInt, 3>;
+
+    /// Load the vector of four `UInt` at `location`.
+    ///
     public func Load4<L : __BuiltinIntegerType>(location: L) -> Vector<UInt, 4>;
 
-    /// Load the value of the type `T` at `location`, which must be a multiple of 4.
+    /// Load the value of the type `T` at `location`.
     ///
     public func Load<T, L : __BuiltinIntegerType>(location: L) -> T;
 
-    /// Load the value of the type `T` at `location`, which must be a multiple of the
-    /// natural alignment of `T`.
+    /// Load the value of the type `T` at `location`, which the call promises to be a
+    /// multiple of the natural alignment of `T`.
     ///
     public func LoadAligned<T, L : __BuiltinIntegerType>(location: L) -> T;
 
-    /// Load the value of the type `T` at `location`, which must be a multiple of
-    /// `alignment`. `alignment` must be a constant.
+    /// Load the value of the type `T` at `location`, which the call promises to be a
+    /// multiple of `alignment`.
     ///
     public func LoadAligned<T, L : __BuiltinIntegerType>(location: L, alignment: UInt) -> T;
 }
@@ -290,43 +317,51 @@ public struct ByteAddressBuffer
 ///
 public struct RWByteAddressBuffer
 {
-    /// Load the `UInt` at `location`, which must be a multiple of 4.
+    /// Load the `UInt` at `location`, which has the type `Int`.
     ///
     public func Load(location: Int) -> UInt;
+
+    /// Load the `UInt` at `location`, which has the type `UInt`.
+    ///
     public func Load(location: UInt) -> UInt;
 
-    /// Load the vector of two, three or four `UInt` at `location`, which must be a
-    /// multiple of the natural alignment of the vector.
+    /// Load the vector of two `UInt` at `location`.
     ///
     public func Load2<L : __BuiltinIntegerType>(location: L) -> Vector<UInt, 2>;
+
+    /// Load the vector of three `UInt` at `location`.
+    ///
     public func Load3<L : __BuiltinIntegerType>(location: L) -> Vector<UInt, 3>;
+
+    /// Load the vector of four `UInt` at `location`.
+    ///
     public func Load4<L : __BuiltinIntegerType>(location: L) -> Vector<UInt, 4>;
 
-    /// Load the value of the type `T` at `location`, which must be a multiple of 4.
+    /// Load the value of the type `T` at `location`.
     ///
     public func Load<T, L : __BuiltinIntegerType>(location: L) -> T;
 
-    /// Load the value of the type `T` at `location`, which must be a multiple of the
-    /// natural alignment of `T`.
+    /// Load the value of the type `T` at `location`, which the call promises to be a
+    /// multiple of the natural alignment of `T`.
     ///
     public func LoadAligned<T, L : __BuiltinIntegerType>(location: L) -> T;
 
-    /// Load the value of the type `T` at `location`, which must be a multiple of
-    /// `alignment`. `alignment` must be a constant.
+    /// Load the value of the type `T` at `location`, which the call promises to be a
+    /// multiple of `alignment`.
     ///
     public func LoadAligned<T, L : __BuiltinIntegerType>(location: L, alignment: UInt) -> T;
 
-    /// Store `value` at `location`, which must be a multiple of 4.
+    /// Store `value` at `location`.
     ///
     public func Store<T, L : __BuiltinIntegerType>(location: L, value: T);
 
-    /// Store `value` at `location`, which must be a multiple of `alignment`.
-    /// `alignment` must be a constant.
+    /// Store `value` at `location`, which the call promises to be a multiple of
+    /// `alignment`.
     ///
     public func Store<T, L : __BuiltinIntegerType>(location: L, value: T, alignment: UInt);
 
-    /// Store `value` at `location`, which must be a multiple of the natural alignment
-    /// of `T`.
+    /// Store `value` at `location`, which the call promises to be a multiple of the
+    /// natural alignment of `T`.
     ///
     public func StoreAligned<T, L : __BuiltinIntegerType>(location: L, value: T);
 }

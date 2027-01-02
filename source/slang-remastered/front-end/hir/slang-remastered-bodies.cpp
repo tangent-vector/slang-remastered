@@ -894,12 +894,12 @@ private:
     /// The function does not check three things that `hir.md` asks of the node, because
     /// a body node does not say which module is the core module:
     ///
-    /// - That the struct of the buffer type is the struct `RWStructuredBuffer` or the
-    ///   struct `StructuredBuffer` of that module
+    /// - That the struct of the type of the buffer is the struct `RWStructuredBuffer`
+    ///   or the struct `StructuredBuffer` of that module
     /// - That the node is a place exactly when the program can write the buffer
     /// - That the index has an integer type of that module
     ///
-    /// It checks that the type of the buffer has the form of a buffer type.
+    /// It checks that the type of the buffer has the form of a structured buffer type.
     ///
     bool verifyBufferElement(const BodyNode* node)
     {
@@ -911,9 +911,9 @@ private:
             return fail(node, "has a place where it needs the value of a buffer");
         if (index->isPlace)
             return fail(node, "has a place where it needs the value of an index");
-        if (!hasFormOfBufferType(buffer->classifier))
-            return fail(node, "has a buffer whose type is no buffer type");
-        if (node->classifier != getElementTypeOfBufferType(buffer->classifier))
+        if (!hasFormOfStructuredBufferType(buffer->classifier))
+            return fail(node, "has a buffer whose type is no structured buffer type");
+        if (node->classifier != getElementTypeOfStructuredBufferType(buffer->classifier))
             return fail(node, "has a type that is not the type of the elements of its buffer");
         return true;
     }

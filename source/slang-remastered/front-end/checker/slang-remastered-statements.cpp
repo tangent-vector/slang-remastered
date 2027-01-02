@@ -990,7 +990,7 @@ BodyNode* Checker::checkSwitch(const CheckContext& context, const CSTSwitchState
     // whose type the language does not allow, the cases are checked as the cases of a
     // subject whose type has an error.
     //
-    BodyNode* subject = settleTermAsProperValueThatIsNoParameterGroup(
+    BodyNode* subject = settleTermAsProperValueInsideParameterGroups(
         context,
         prepareTerm(context, statement->subject));
     const Value* typeOfSubject =
@@ -1361,7 +1361,8 @@ static bool areTypesKnownToDiffer(const Value* first, const Value* second)
 ///
 /// - Its pattern is not a name. The function then does not check the body, in which
 ///   the names of the pattern would be undefined.
-/// - Its sequence is no array, or has an error.
+/// - Its sequence is neither an array nor a parameter group that holds one, or has an
+///   error.
 /// - Its pattern states another type than the element type of the sequence.
 ///
 BodyNode* Checker::checkForIn(const CheckContext& context, const CSTForInStatement* statement)
@@ -1371,15 +1372,16 @@ BodyNode* Checker::checkForIn(const CheckContext& context, const CSTForInStateme
     // The statement runs its body once for each element of its sequence, in order.
     // The program computes the sequence once, before the first run of the body, so
     // the sequence is a value, and the variable of the statement is not in scope in
-    // it. The sequence is the element of a term that is a parameter group. The parser
-    // has reported an `in` clause that the source text lacks.
+    // it. When the term of the sequence is a parameter group, the statement goes over
+    // the element of the group. The parser has reported an `in` clause that the source
+    // text lacks.
     //
     const CSTInClause* inClause = statement->inClause;
     BodyNode* sequence = nullptr;
     if (inClause->hasFlag(CSTNodeFlag::IsMissing))
         sequence = createErrorExpr(inClause);
     else
-        sequence = settleTermAsProperValueThatIsNoParameterGroup(
+        sequence = settleTermAsProperValueInsideParameterGroups(
             context,
             prepareTerm(context, inClause->sequence));
     const Value* elementType = getElementTypeOfSequence(context, sequence);
@@ -1401,8 +1403,9 @@ BodyNode* Checker::checkForIn(const CheckContext& context, const CSTForInStateme
         return createErrorStmt(statement);
     }
 
-    // A pattern can state the type of the variable. Nothing converts a value from
-    // one type to another yet, so that type has to be the element type.
+    // A pattern can state the type of the variable. The variable holds each element of
+    // the sequence as it is, and a `ForIn` has no expression that converts an element,
+    // so that type has to be the element type.
     //
     const Value* typeOfVariable = elementType;
     bool doesStatedTypeFit = true;
@@ -1521,9 +1524,11 @@ BodyNode* Checker::checkThrow(
     const CSTNode* syntaxNode)
 {
     // The thrown error is the value of the operand, whatever its type is: that type
-    // decides where the thrown error goes.
+    // decides where the thrown error goes. The thrown error of an operand that is a
+    // parameter group is the element of the group.
     //
-    BodyNode* thrownError = settleTermAsProperValue(context, prepareTerm(context, term->operand));
+    BodyNode* thrownError =
+        settleTermAsProperValueInsideParameterGroups(context, prepareTerm(context, term->operand));
     const SourceRange range = getRangeOfToken(*context.tree, term->throwKeyword);
     const bool hasDestination = checkDestinationOfThrownError(
         context,

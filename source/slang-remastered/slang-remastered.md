@@ -109,7 +109,7 @@ The remastered front end [does not check the whole language yet](front-end/front
 
 ## Tests
 
-`CMakeLists.txt` in this directory registers up to eighteen tests with CTest.
+`CMakeLists.txt` in this directory registers up to nineteen tests with CTest.
 `slang-remastered-front-end-unit-test` runs [the unit tests of the front end](#unit-tests-of-the-front-end).
 `slang-remastered-lexer-reproduces-source-files` runs `slang-remastered-dump` on every `.slang` file under `tests/` and `source/`, and checks that the lexer finishes on each file and that the token list of each file holds the whole text of the file, as [the lexer's description](front-end/lexer/lexer.md#tests-and-tools) says.
 `slang-remastered-parser-covers-source-files` runs the tool on the same files, and checks that the parser finishes on each file and that the syntax tree of each file has the properties that the verifier of the tree checks, as [the parser's description](front-end/parser/parser.md#tests-and-tools) says.
@@ -125,12 +125,14 @@ Five tests run the script `extras/check-remastered-front-end-uses.py` or the tes
 - `slang-remastered-front-end-unit-test-check-of-uses-reports-unlisted-header` checks the same with the include directories and the list of the second of these tests, in a build that has the executable of the unit tests.
 - `check-remastered-front-end-uses-script-tests` runs the tests of the script, which are in `extras/tests/test-check-remastered-front-end-uses.py`.
 
-The other six are tests of `slangc`:
+The other seven are tests of `slangc`:
 
 - `slangc-remastered-reports-remastered-front-end` checks that `slangc -print-front-end` prints `remastered`.
 - `slangc-remastered-compiles-source` checks that `slangc` compiles `tests/remastered/compute-entry-point.slang` to SPIR-V: it exits with the code for success, and the disassembly that it prints declares the compute entry point of the file.
   Only a build that has `slang-glslang`, which disassembles the SPIR-V, has this test.
 - `slangc-remastered-compiles-program-parameter` checks that `slangc` compiles `tests/shim/program-parameter.slang`, which has a program parameter, to SPIR-V without a warning.
+- `slangc-remastered-compiles-core-type-parameters` checks that `slangc` compiles `tests/shim/core-type-parameters.slang` to SPIR-V without a warning.
+  The file has program parameters of the two parameter group types and of the two byte address buffer types, and variables with a storage rate.
   Only a build that has `slang-glslang` has this test either.
 - `slangc-remastered-reports-unsupported-entry-points` checks that `slangc` reports each entry point of `tests/shim/unsupported-entry-points.slang` as not supported yet, in the order of the declarations.
 - `slangc-remastered-reports-unsupported-program-parameter` checks that `slangc` reports each program parameter of `tests/shim/unsupported-program-parameter.slang` as not supported yet, in the order of the declarations.

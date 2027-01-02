@@ -1021,5 +1021,20 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANGC)
                 ${slang_SOURCE_DIR}/source/slang-remastered/tests/shim/program-parameter.slang
                 -target spirv-asm -warnings-as-errors all
         )
+
+        # The test `slangc-remastered-compiles-core-type-parameters` checks in the same way
+        # that the same `slangc` compiles, to SPIR-V and without a warning, a source file
+        # with program parameters of the parameter group types and of the byte address
+        # buffer types, and with variables with a storage rate.
+        add_test(
+            NAME slangc-remastered-compiles-core-type-parameters
+            COMMAND
+                ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=0
+                "-DEXPECTED_OUTPUT_REGEX=OpEntryPoint GLCompute %computeMain" -P
+                ${slang_SOURCE_DIR}/cmake/CheckCommandResult.cmake --
+                $<TARGET_FILE:slangc-remastered>
+                ${slang_SOURCE_DIR}/source/slang-remastered/tests/shim/core-type-parameters.slang
+                -target spirv-asm -warnings-as-errors all
+        )
     endif()
 endif()

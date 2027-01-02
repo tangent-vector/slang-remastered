@@ -2753,17 +2753,29 @@ public:
     ///
     BodyNode* settleTermAsProperValue(const CheckContext& context, const PreparedTerm& prepared);
 
-    /// Settle `prepared` as a term that must be a proper value, and whose type says
-    /// what the code around it means, as the type of the subject of a `switch`
-    /// statement does.
+    /// Settle `prepared` as a term that must be a proper value, for a caller that
+    /// chooses by the type of the value what the source text around the term means, as
+    /// the type of the subject of a `switch` statement says which constants a case can
+    /// state.
     ///
-    /// A parameter group stands where its element does, so the code around such a term
-    /// asks about the type of the element. Returns what `settleTermAsProperValue`
-    /// returns for a term that settles as no parameter group, and otherwise the value
-    /// of the element of the group, or of the first element inside it that is no
-    /// parameter group.
+    /// A parameter group stands where its element does, so such a caller chooses by the
+    /// type of the element. Returns what `settleTermAsProperValue` returns for a term
+    /// that settles as no parameter group, and otherwise the value of the element of
+    /// the group, or of the first element inside it that is no parameter group.
     ///
-    BodyNode* settleTermAsProperValueThatIsNoParameterGroup(
+    BodyNode* settleTermAsProperValueInsideParameterGroups(
+        const CheckContext& context,
+        const PreparedTerm& prepared);
+
+    /// Settle `prepared` in a universe of its own, as
+    /// `settleTermAsProperValueInsideParameterGroups` settles a term, for code that
+    /// takes the term only as a value of an integer type.
+    ///
+    /// Returns the checked term, and commits the universe, when settling reports no
+    /// error and gives a value of an integer type. Returns null for any other term, and
+    /// drops what settling has reported.
+    ///
+    BodyNode* trySettleTermAsValueOfIntegerType(
         const CheckContext& context,
         const PreparedTerm& prepared);
 
@@ -2771,8 +2783,8 @@ public:
     /// the classifier of the term to `expectedClassifier`, and apply it to the value of
     /// the term. This is the subsumption rule of the checker, for a checked term that
     /// the code uses as a value. An argument that a parameter takes as a place has a
-    /// rule of its own, in `checkTypeOfArgument`, which takes only a conversion that
-    /// gives a place.
+    /// rule of its own, in `checkTypeOfArgument`, which applies no conversion that
+    /// computes a new value.
     ///
     /// Returns the converted value, whose classifier is `expectedClassifier`. A place
     /// is read first, because a conversion works on a value. Returns an error term when
@@ -2788,8 +2800,14 @@ public:
     /// value whose classifier is `expectedClassifier`.
     ///
     /// The front end has two implicit conversions: the identity, and the conversion
-    /// from a parameter group to its element. The value table gives one value for one
+    /// from a parameter group to its element, or to an element inside that element when
+    /// it is a parameter group in turn. The value table gives one value for one
     /// classifier, so two classifiers are the same when the two pointers are.
+    ///
+    /// Returns the conversion. Its kind is `None` when the language has no conversion
+    /// between the two classifiers, which is a mistake for the caller to report, and
+    /// `BlockedByError` when one of the two classifiers has an error, which a
+    /// diagnostic has reported.
     ///
     ImplicitConversion findImplicitConversion(
         const Value* classifier,
@@ -2805,15 +2823,28 @@ public:
     /// Is `type` a parameter group type: a type of the core type `ConstantBuffer` or of
     /// the core type `ParameterBlock`?
     ///
+    /// The test gives no typed reference to a parameter group type. A category of typed
+    /// references tests a value by the value alone, as `slang-remastered-value-refs.h`
+    /// describes, and a type is of a core type only for the core module of one compile.
+    /// A member that requires a parameter group type therefore asserts this test.
+    ///
     bool isParameterGroupType(const Value* type);
 
-    /// Is `checkedTerm`, which is no error term, a parameter group: a proper value
-    /// whose type is a parameter group type?
+    /// Is `checkedTerm` a parameter group: a proper value whose type is a parameter
+    /// group type?
     ///
     bool isParameterGroup(const BodyNode* checkedTerm);
 
-    /// Create the expression for the element of `parameterGroup`: a checked term that
-    /// denotes no place, and whose classifier is a parameter group type.
+    /// Get the type of the value that a value of the type `type` stands for, where a
+    /// parameter group stands where its element does: `type` itself when it is no
+    /// parameter group type, and otherwise the first type that is no parameter group
+    /// type among its element type, the element type of that type, and so on.
+    ///
+    const Value* getTypeInsideParameterGroupTypes(const Value* type);
+
+    /// Create the expression for the element of `parameterGroup`, which must be a
+    /// checked term that denotes no place, and whose classifier is a parameter group
+    /// type.
     ///
     /// Returns the place of the element, which allows reading alone.
     ///
@@ -2831,38 +2862,21 @@ public:
         BodyNode* parameterGroup,
         Index parameterGroupCount);
 
-    /// Are `first` and `second` types of the same core type of parameter groups: both
-    /// types of `ConstantBuffer`, or both types of `ParameterBlock`?
+    /// Get the types of the values that a value of the type `type` can stand for, where
+    /// a parameter group stands where its element does: `type` itself, then its element
+    /// type when it is a parameter group type, then the element type of that type when
+    /// it is one in turn, and so on. The last type of the list is no parameter group
+    /// type, and it is the type that `getTypeInsideParameterGroupTypes` gives.
     ///
-    bool areTypesOfSameCoreTypeOfParameterGroups(const Value* first, const Value* second);
+    List<const Value*> getTypeAndTypesInsideParameterGroupTypes(const Value* type);
 
-    /// Get the type that the inference of generic arguments matches with
-    /// `declaredType`, the declared type of a parameter, for an argument of the type
-    /// `typeOfArgument`.
+    /// Get the place of the first element inside `term`, a checked term, that is no
+    /// parameter group: the element of `term` when `term` is a parameter group, the
+    /// element of that element when it is a parameter group in turn, and so on.
     ///
-    /// A parameter group stands where its element does, so a parameter takes the
-    /// element of an argument that is a parameter group, and the element of that
-    /// element when it is a parameter group in turn. The one parameter that takes a
-    /// parameter group itself is a parameter whose declared type is a type of the same
-    /// core type of parameter groups.
+    /// Returns `term` itself when it is no parameter group, as an error term is none.
     ///
-    /// Returns the type of the first of these that the parameter can take as it is: the
-    /// argument, its element, the element of that element, and so on.
-    ///
-    const Value* getTypeThatParamTakesFromArgument(
-        const Value* typeOfArgument,
-        const Value* declaredType);
-
-    /// Get the checked term that a member term or a subscript term reaches into when
-    /// its base is `base`, which must be no error term.
-    ///
-    /// A parameter group has no member and no subscript of its own, so such a term
-    /// reaches into the element of a base that is a parameter group, and into the
-    /// element of that element when it is a parameter group in turn. Returns the place
-    /// of the first element that is no parameter group, or `base` itself when `base` is
-    /// no parameter group.
-    ///
-    BodyNode* getTermInsideParameterGroups(BodyNode* base);
+    BodyNode* getTermInsideParameterGroups(BodyNode* term);
 
     /// Get the checked term that gives the value of `checkedTerm` where a value is
     /// used: a read of the place for a term that denotes a place, and the term itself
@@ -3279,10 +3293,10 @@ private:
     ///
     bool isArrayType(const Value* type);
 
-    /// Is `type` a buffer type: a type of the core type `StructuredBuffer` or of the
-    /// core type `RWStructuredBuffer`?
+    /// Is `type` a structured buffer type: a type of the core type `StructuredBuffer`
+    /// or of the core type `RWStructuredBuffer`?
     ///
-    bool isBufferType(const Value* type);
+    bool isStructuredBufferType(const Value* type);
 
     /// Does a value of the type `type` have elements that a subscript term names
     /// without a declaration of a subscript: is the type an array type, a vector type
@@ -3810,12 +3824,15 @@ private:
     /// A parameter that takes a value takes the argument as `checkPreparedTerm` checks
     /// it against the type of the parameter. A parameter that takes a place takes the
     /// argument as `settleTerm` settles it, when it then has exactly the type of the
-    /// parameter. The function does not check that such an argument denotes a place.
+    /// parameter. For an argument that settles as a parameter group, such a parameter
+    /// takes the element inside the group that has exactly that type. The function does
+    /// not check that an argument for such a parameter denotes a place.
     ///
-    /// Returns the checked term of the argument, or an error term, after a report, for
-    /// an argument without such a type. The function reports nothing about an error
-    /// that a diagnostic has reported. For a parameter that takes a place and whose
-    /// type has such an error, it returns the argument as `settleTerm` settles it.
+    /// Returns the checked term that the parameter takes, which is the argument or the
+    /// place of that element. Returns an error term, after a report, for an argument
+    /// without such a type. The function reports nothing about an error that a
+    /// diagnostic has reported. For a parameter that takes a place and whose type has
+    /// such an error, it returns the argument as `settleTerm` settles it.
     ///
     BodyNode* checkTypeOfArgument(
         const CheckContext& context,

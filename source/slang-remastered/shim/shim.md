@@ -49,9 +49,14 @@ The shim is compiled with the same options as the common objects, and its defini
 The shim's definitions of them provide their service:
 
 - `getFrontEndDesc()`, in `slang-remastered-shim-front-end-desc.cpp`, describes the remastered front end: its name is `remastered`, it reads the source files of a translation unit itself when it checks the translation unit, and it has no builtin modules.
-- `createBaseLanguageModuleInScope()`, in `slang-remastered-shim-base-language-module.cpp`, gives a global session a base-language module that declares the base types of the AST, such as `void` and `int`, and the types of the AST that the shim describes a type of the remastered front end with: the array, the vector, the two structured buffers, the constant buffer with the type that names its default layout rules, the parameter block, and the two byte address buffers.
-  The AST builder finds such a type through its declaration, whenever the common objects or the shim ask it for the type.
-  The shim asks for the result type of an entry point and for the type of a parameter.
+- `createBaseLanguageModuleInScope()`, in `slang-remastered-shim-base-language-module.cpp`, gives a global session a base-language module that declares the base types of the AST, such as `void` and `int`, and the types of the AST that the shim describes a type of the remastered front end with:
+  - The array and the vector
+  - The two structured buffers
+  - The constant buffer, with the type that names its default layout rules
+  - The parameter block
+  - The two byte address buffers
+    The AST builder finds such a type through its declaration, whenever the common objects or the shim ask it for the type.
+    The shim asks for the result type of an entry point and for the type of a parameter.
 
 The common objects read two properties of the description before they call a function that works only for some front ends:
 
@@ -96,7 +101,7 @@ The program layer lays out a parameter by its type, so the declaration of each p
 
 - A scalar [core type](../front-end/hir/hir.md#core-types)
 - An array type or a vector type whose element count is a constant, and whose element type the shim can describe; the element type of a vector type must be a scalar core type
-- A buffer type or a parameter group type whose element type the shim can describe
+- A structured buffer type or a parameter group type whose element type the shim can describe
 - A byte address buffer type
 - A struct of module scope of the module, without generic parameters, when the shim can describe the type of each of its fields, and no such type leads back to the struct itself
 
@@ -115,7 +120,7 @@ The shim reports each parameter of an entry point that it cannot describe, and i
 - A parameter of another passing mode than `in`
 - A parameter whose type the shim cannot describe
 - A parameter that has both the rate modifier `@Uniform` and the attribute `[SystemValue(...)]`
-- A parameter whose type holds a buffer, a byte address buffer or a parameter group, and that has no rate modifier `@Uniform`
+- A parameter whose type holds a structured buffer, a byte address buffer or a parameter group, and that has no rate modifier `@Uniform`
 - A parameter of a compute entry point that has neither the rate modifier `@Uniform` nor the attribute `[SystemValue(...)]`
 
 A parameter of an entry point is a uniform parameter, or a varying input of the stage: a system value, or an input that the program defines, which the program layer lays out by its type alone.

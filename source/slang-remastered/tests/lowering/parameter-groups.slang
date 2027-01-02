@@ -4,7 +4,8 @@
 // A parameter group holds one value, its element, which a program reads. The core
 // module declares two generic structs for parameter groups, `ConstantBuffer` and
 // `ParameterBlock`, and the IR has a type of its own for each. This test lowers the two
-// types and the terms that go into a parameter group.
+// types, the terms that name a part of the element of a parameter group, the terms that
+// use the whole element, and a parameter group that is an argument of a call.
 //
 
 struct Settings
@@ -38,7 +39,7 @@ param table : ParameterBlock<StructuredBuffer<Int>>;
 // The IR uses the value of a parameter group as the address of its element. A member
 // term whose base is a parameter group names a field of the element, whose address the
 // IR computes from the parameter group with `get_field_addr`, and a subscript term
-// names an element of the element.
+// whose base is a parameter group applies to the element of the group.
 //
 
 func getScale() -> Float
@@ -53,8 +54,9 @@ func getOffset(index: Int) -> Int
 
 //
 // A parameter group stands where a value of the type of its element is expected, and
-// the IR then loads the element from the parameter group. A field that holds a
-// parameter group is loaded from the element that holds it first.
+// the IR then loads the element from the parameter group. For a field that holds a
+// parameter group, the IR first loads the field from the element that holds it, and
+// then loads the element of the field.
 //
 
 func getSettings() -> Settings
@@ -73,8 +75,9 @@ func writeScaled(index: Int)
 }
 
 //
-// A parameter whose declared type is a parameter group type takes the parameter group
-// itself, and any other parameter takes its element.
+// An argument that is a parameter group is passed as the parameter group itself to a
+// parameter whose declared type is a parameter group type, and as its element to a
+// parameter whose declared type is a generic parameter.
 //
 
 func getScaleOf(group: ConstantBuffer<Settings>) -> Float
@@ -82,12 +85,12 @@ func getScaleOf(group: ConstantBuffer<Settings>) -> Float
     return group.scale;
 }
 
-func getSameOf<T>(value: T) -> T
+func identity<T>(value: T) -> T
 {
     return value;
 }
 
 func passGroups() -> Float
 {
-    return getScaleOf(settings) + getSameOf(settings).scale;
+    return getScaleOf(settings) + identity(settings).scale;
 }

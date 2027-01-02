@@ -454,7 +454,8 @@ static Type* tryGetASTTypeOfStructType(
 /// - An array type or a vector type whose element type the shim can describe, and whose
 ///   element count is a constant; the element type of a vector type must be a scalar
 ///   core type
-/// - A buffer type or a parameter group type whose element type the shim can describe
+/// - A structured buffer type or a parameter group type whose element type the shim can
+///   describe
 /// - A byte address buffer type
 /// - A struct that `tryGetASTTypeOfStructType()` can describe
 ///
@@ -538,7 +539,7 @@ static Type* tryGetASTTypeOfType(
             Type* elementType = tryGetASTTypeOfType(
                 module,
                 state,
-                SlangRemastered::getElementTypeOfBufferType(type),
+                SlangRemastered::getElementTypeOfStructuredBufferType(type),
                 outUnsupportedPart);
             if (!elementType)
                 return nullptr;
@@ -547,8 +548,8 @@ static Type* tryGetASTTypeOfType(
             return astBuilder->getStructuredBufferType(elementType);
         }
 
-    // The AST builder hands out the type of a declaration without generic parameters
-    // that is registered under a magic name when it is given no generic argument.
+    // The byte address buffer types have no generic parameter, so we pass no generic
+    // argument.
     //
     case CoreType::ByteAddressBuffer:
         return astBuilder->getSpecializedBuiltinType(nullptr, "HLSLSizedByteAddressBufferType");
@@ -585,9 +586,10 @@ static Type* tryGetASTTypeOfType(
     SLANG_UNREACHABLE("a core type that the shim does not know");
 }
 
-/// Does `type` hold a buffer or a parameter group: is it a buffer type, a byte address
-/// buffer type or a parameter group type, an array of a type that holds one, or a
-/// struct with a field whose type holds one?
+/// Does `type` hold a buffer or a parameter group: is it a structured buffer type, a
+/// byte address buffer type or a parameter group type, an array of a type that holds
+/// one, or a struct with a field whose type holds one? A *buffer* is a structured
+/// buffer or a byte address buffer.
 ///
 /// `type` must be a type of the remastered front end that the shim can describe, as
 /// `tryGetASTTypeOfType()` decides.

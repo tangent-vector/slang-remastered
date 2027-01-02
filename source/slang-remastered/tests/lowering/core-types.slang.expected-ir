@@ -96,8 +96,8 @@ block %29(
 	let  %30	: Bool	= cmpLT(%i1, 4 : UInt)
 	return_val(%30)
 }
-[nameHint("countIfSet")]
-func %countIfSet	: Func(Int, Bool, Float)
+[nameHint("countTruthValues")]
+func %countTruthValues	: Func(Int, Bool, Float)
 {
 block %31(
 		[nameHint("flag")]

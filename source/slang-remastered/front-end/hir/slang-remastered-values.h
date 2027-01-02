@@ -461,26 +461,28 @@ const Value* getElementTypeOfVectorType(const Value* vectorType);
 const Value* getElementCountOfVectorType(const Value* vectorType);
 
 ///
-/// A buffer type is the struct `RWStructuredBuffer` or the struct `StructuredBuffer` of
-/// the core module at an *element type*, as `RWStructuredBuffer<Int>` is. As for an
-/// array type, a value does not say which module is the core module.
+/// A *structured buffer type* is the struct `RWStructuredBuffer` or the struct
+/// `StructuredBuffer` of the core module at an *element type*, as
+/// `RWStructuredBuffer<Int>` is. As for an array type, a value does not say which
+/// module is the core module.
 ///
 
-/// Does `type` have the form of a buffer type: a generic declaration at one generic
-/// argument?
+/// Does `type` have the form of a structured buffer type: a generic declaration at one
+/// generic argument?
 ///
-bool hasFormOfBufferType(const Value* type);
+bool hasFormOfStructuredBufferType(const Value* type);
 
-/// Get the element type of `bufferType`, which must have the form of a buffer type: its
-/// generic argument.
+/// Get the element type of `structuredBufferType`, which must have the form of a
+/// structured buffer type: its generic argument.
 ///
-const Value* getElementTypeOfBufferType(const Value* bufferType);
+const Value* getElementTypeOfStructuredBufferType(const Value* structuredBufferType);
 
 ///
-/// A *parameter group* holds one value, its *element*, which a program reads. A
-/// parameter group type is the struct `ConstantBuffer` or the struct `ParameterBlock`
-/// of the core module at the *element type*, as `ConstantBuffer<Int>` is. It has the
-/// form of a buffer type, and as for an array type, a value does not say which module
+/// A *parameter group type* is the struct `ConstantBuffer` or the struct
+/// `ParameterBlock` of the core module at the *element type*, as `ConstantBuffer<Int>`
+/// is. A *parameter group* is a value of such a type: it holds one value of the element
+/// type, its *element*, which a program reads. A parameter group type has the form of a
+/// structured buffer type, and as for an array type, a value does not say which module
 /// is the core module.
 ///
 

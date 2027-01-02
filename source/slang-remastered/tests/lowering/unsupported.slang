@@ -19,10 +19,44 @@ func declaredOnly(x : Int) -> Int;
 
 @Link let step : Int = 1;
 
-func bump() -> Int
+func getNextStep() -> Int
 {
     return step + 1;
 }
+
+// A variable with a storage rate that can name a generic parameter is reported at each
+// use as well, and a write to it is lowered as a write to the placeholder.
+
+struct Counter<T>
+{
+    static @Strand var count : Int;
+}
+
+func bump()
+{
+    Counter<Int>.count += 1;
+}
+
+// An alignment of an access to a byte address buffer that is no integer literal is
+// reported, and the access is lowered with the alignment zero.
+
+param bytes : ByteAddressBuffer;
+@Compile let wordAlignment : UInt = 4;
+
+func loadWithNamedAlignment() -> Float
+{
+    return bytes.LoadAligned<Float>(0, wordAlignment);
+}
+
+// A function of a byte address buffer type that satisfies a requirement of an interface
+// is reported, and lowered as an IR function without a block.
+
+interface Loader
+{
+    func Load(location : Int) -> UInt;
+}
+
+extension ByteAddressBuffer : Loader {}
 
 // An enum whose case states its value is reported, and lowered as an enum whose cases
 // state none.

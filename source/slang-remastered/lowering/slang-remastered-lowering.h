@@ -93,10 +93,10 @@ struct ExportOfDeclaration
 ///
 /// The function adds to `irModule` the instructions of each declaration of the module
 /// that it can lower: a struct with its fields, an enum, an interface, a function or a
-/// constructor with its body, a global variable with its initial value, a program
-/// parameter, and a compile-time constant. It reports each declaration, and each
-/// construct of a body, that it cannot lower yet to `sink`, as an error. The IR of a
-/// module with such an error is incomplete.
+/// constructor with its body, a variable with a storage rate with its initial value, a
+/// program parameter, and a compile-time constant. It reports each declaration, and
+/// each construct of a body, that it cannot lower yet to `sink`, as an error. The IR of
+/// a module with such an error is incomplete.
 ///
 /// For each record of `decorationsOfEntryPoints`, the function gives the IR function of
 /// the entry point of the record's `binding` the decorations that the record describes:

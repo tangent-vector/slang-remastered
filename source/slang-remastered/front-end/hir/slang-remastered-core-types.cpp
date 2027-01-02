@@ -16,6 +16,24 @@ namespace SlangRemastered
 namespace
 {
 
+/// A group of core types. Each core type belongs to exactly one of the three groups,
+/// which the documentation of `CoreType` defines.
+///
+enum class GroupOfCoreTypes : uint8_t
+{
+    /// The scalar core types.
+    ///
+    Scalar,
+
+    /// The generic core types.
+    ///
+    Generic,
+
+    /// The byte address buffer types.
+    ///
+    ByteAddressBuffer,
+};
+
 /// What the compiler knows about a core type from its enumerator alone.
 ///
 struct InfoOfCoreType
@@ -24,13 +42,9 @@ struct InfoOfCoreType
     ///
     const char* name = nullptr;
 
-    /// Is the core type a scalar core type?
+    /// The group of core types that the core type belongs to.
     ///
-    bool isScalar = false;
-
-    /// Is the core type a generic core type?
-    ///
-    bool isGeneric = false;
+    GroupOfCoreTypes group = GroupOfCoreTypes::Scalar;
 
     /// The sort of a scalar core type. The field means nothing for any other core type.
     ///
@@ -50,7 +64,7 @@ InfoOfCoreType makeInfoOfScalarCoreType(const char* name, ScalarSort sort, Index
 {
     InfoOfCoreType info;
     info.name = name;
-    info.isScalar = true;
+    info.group = GroupOfCoreTypes::Scalar;
     info.sort = sort;
     info.leastBitCount = leastBitCount;
     return info;
@@ -62,17 +76,17 @@ InfoOfCoreType makeInfoOfGenericCoreType(const char* name)
 {
     InfoOfCoreType info;
     info.name = name;
-    info.isGeneric = true;
+    info.group = GroupOfCoreTypes::Generic;
     return info;
 }
 
-/// Make the information about the byte address buffer type with the name `name`, which
-/// is neither a scalar core type nor a generic core type.
+/// Make the information about the byte address buffer type with the name `name`.
 ///
 InfoOfCoreType makeInfoOfByteAddressBufferType(const char* name)
 {
     InfoOfCoreType info;
     info.name = name;
+    info.group = GroupOfCoreTypes::ByteAddressBuffer;
     return info;
 }
 
@@ -152,30 +166,23 @@ UnownedStringSlice getNameOfCoreType(CoreType coreType)
 
 bool isScalarCoreType(CoreType coreType)
 {
-    return getInfoOfCoreType(coreType).isScalar;
+    return getInfoOfCoreType(coreType).group == GroupOfCoreTypes::Scalar;
 }
 
 bool isGenericCoreType(CoreType coreType)
 {
-    return getInfoOfCoreType(coreType).isGeneric;
+    return getInfoOfCoreType(coreType).group == GroupOfCoreTypes::Generic;
 }
 
 bool isByteAddressBufferCoreType(CoreType coreType)
 {
-    switch (coreType)
-    {
-    case CoreType::ByteAddressBuffer:
-    case CoreType::RWByteAddressBuffer:
-        return true;
-    default:
-        return false;
-    }
+    return getInfoOfCoreType(coreType).group == GroupOfCoreTypes::ByteAddressBuffer;
 }
 
 ScalarSort getSortOfScalarCoreType(CoreType coreType)
 {
     const InfoOfCoreType info = getInfoOfCoreType(coreType);
-    SLANG_ASSERT(info.isScalar);
+    SLANG_ASSERT(info.group == GroupOfCoreTypes::Scalar);
     return info.sort;
 }
 
@@ -194,7 +201,7 @@ bool isIntegerSort(ScalarSort sort)
 Index getLeastBitCountOfScalarCoreType(CoreType coreType)
 {
     const InfoOfCoreType info = getInfoOfCoreType(coreType);
-    SLANG_ASSERT(info.isScalar);
+    SLANG_ASSERT(info.group == GroupOfCoreTypes::Scalar);
     SLANG_ASSERT(info.sort != ScalarSort::TruthValue);
     return info.leastBitCount;
 }

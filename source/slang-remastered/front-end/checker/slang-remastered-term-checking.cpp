@@ -604,19 +604,36 @@ BodyNode* Checker::settleTermAsProperValue(
     return readIfPlace(settled);
 }
 
-BodyNode* Checker::settleTermAsProperValueThatIsNoParameterGroup(
+BodyNode* Checker::settleTermAsProperValueInsideParameterGroups(
     const CheckContext& context,
     const PreparedTerm& prepared)
 {
-    // A diagnostic has reported an error term, which is no parameter group.
+    // The element of a parameter group is a place, which we read for its value. A term
+    // that is no parameter group, as an error term is none, stays as it is.
     //
     BodyNode* settled = settleTermAsProperValue(context, prepared);
-    if (isErrorTerm(settled))
-        return settled;
-
-    // The element of a parameter group is a place, which we read for its value.
-    //
     return readIfPlace(getTermInsideParameterGroups(settled));
+}
+
+BodyNode* Checker::trySettleTermAsValueOfIntegerType(
+    const CheckContext& context,
+    const PreparedTerm& prepared)
+{
+    // We settle the term in a new universe, as `tryCheckPreparedTerm` checks one. A
+    // term whose settling reports an error has given no value.
+    //
+    Universe universe(context);
+    BodyNode* value = settleTermAsProperValueInsideParameterGroups(context, prepared);
+    if (universe.hasReportedError())
+        return nullptr;
+
+    // A value of any other type is not what the caller takes, and the universe goes
+    // with what settling has reported in it.
+    //
+    if (!isIntegerType(value->classifier))
+        return nullptr;
+    universe.commit();
+    return value;
 }
 
 BodyNode* Checker::checkTermAsBool(const CheckContext& context, const PreparedTerm& prepared)
@@ -672,8 +689,8 @@ ImplicitConversion Checker::findImplicitConversion(
     const ImplicitConversion conversionOfElement =
         findImplicitConversion(getElementTypeOfParameterGroupType(classifier), expectedClassifier);
 
-    // What keeps the element from converting keeps the parameter group from converting:
-    // that the language has no such conversion, or an error.
+    // When the element does not convert, neither does the parameter group, and for the
+    // same reason, so we return what we found for the element.
     //
     if (!doesImplicitConversionExist(conversionOfElement))
         return conversionOfElement;
@@ -704,6 +721,103 @@ BodyNode* Checker::applyImplicitConversion(const ImplicitConversion& conversion,
         break;
     }
     SLANG_UNREACHABLE("a conversion that does not exist, or that has no kind");
+}
+
+BodyNode* Checker::coerceCheckedTerm(
+    const CheckContext& context,
+    BodyNode* checkedTerm,
+    const Value* expectedClassifier)
+{
+    const ImplicitConversion conversion =
+        findImplicitConversion(checkedTerm->classifier, expectedClassifier);
+    switch (conversion.kind)
+    {
+    // No value of the classifier of the term stands where the expected classifier is
+    // expected, which is the mistake that we report.
+    //
+    case ImplicitConversion::Kind::None:
+        reportTermWithoutImplicitConversion(context, checkedTerm, expectedClassifier);
+        return createErrorExpr(checkedTerm->syntaxNode);
+
+    // A diagnostic has reported the error that keeps us from telling whether the term
+    // converts. An error term is such a term.
+    //
+    case ImplicitConversion::Kind::BlockedByError:
+        return createErrorExpr(checkedTerm->syntaxNode);
+
+    default:
+        break;
+    }
+
+    // A conversion works on a value, and a place that is used as a value is read.
+    //
+    return applyImplicitConversion(conversion, readIfPlace(checkedTerm));
+}
+
+// ### Parameter Groups
+//
+// A *parameter group* is a proper value of a parameter group type, and it stands where
+// its element does. Five mechanisms of the checker bring that about, and each of them
+// goes into a parameter group that is the element of another:
+//
+// - The implicit conversion from a parameter group to its element, which
+//   `findImplicitConversion` gives, lets a parameter group check against each
+//   classifier that its element checks against.
+// - A member term whose base is a parameter group names a member of the element, and
+//   `prepareMemberWithoutGenericArguments` gets that base from
+//   `getTermInsideParameterGroups`.
+// - A subscript term whose base is a parameter group applies to the element, and
+//   `prepareSubscriptTermWithBase` gets that base in the same way.
+// - Code that chooses by the type of a value what the source text means, and that
+//   expects no type of the value, chooses by the type of the element. It settles a term
+//   with `settleTermAsProperValueInsideParameterGroups`, or asks
+//   `getTypeInsideParameterGroupTypes` about a type.
+// - The inference of generic arguments matches the declared type of a parameter with
+//   the type of an argument or with the type of an element inside the argument, which
+//   `getTypeAndTypesInsideParameterGroupTypes` lists.
+//
+// `checker.md` describes the five under "Expressions", with the terms in which a
+// parameter group keeps its own type.
+//
+// The checker handles no declaration that states an implicit conversion yet, so the
+// core module cannot state this behavior on the two structs of parameter groups, and
+// the checker knows them as the core types `ConstantBuffer` and `ParameterBlock`.
+//
+
+bool Checker::isParameterGroupType(const Value* type)
+{
+    // The two core types of parameter groups differ in where a target keeps the
+    // element, and a type of either is a parameter group type.
+    //
+    if (isTypeOfCoreType(type, CoreType::ConstantBuffer))
+        return true;
+    return isTypeOfCoreType(type, CoreType::ParameterBlock);
+}
+
+bool Checker::isParameterGroup(const BodyNode* checkedTerm)
+{
+    // A parameter group type is a proper type, so a term whose classifier is one is a
+    // proper value. The term `ConstantBuffer<Int>` is no such term: it denotes the
+    // type, and its classifier is the kind of the proper types.
+    //
+    return isParameterGroupType(checkedTerm->classifier);
+}
+
+const Value* Checker::getTypeInsideParameterGroupTypes(const Value* type)
+{
+    const Value* typeInside = type;
+    while (isParameterGroupType(typeInside))
+        typeInside = getElementTypeOfParameterGroupType(typeInside);
+    return typeInside;
+}
+
+List<const Value*> Checker::getTypeAndTypesInsideParameterGroupTypes(const Value* type)
+{
+    List<const Value*> types;
+    types.add(type);
+    while (isParameterGroupType(types.getLast()))
+        types.add(getElementTypeOfParameterGroupType(types.getLast()));
+    return types;
 }
 
 BodyNode* Checker::createElementOfParameterGroup(BodyNode* parameterGroup)
@@ -740,45 +854,14 @@ BodyNode* Checker::createElementOfNestedParameterGroups(
     return element;
 }
 
-BodyNode* Checker::getTermInsideParameterGroups(BodyNode* base)
+BodyNode* Checker::getTermInsideParameterGroups(BodyNode* term)
 {
     // We read each parameter group in order to go into it.
     //
-    BodyNode* term = base;
-    while (isParameterGroup(term))
-        term = createElementOfParameterGroup(readIfPlace(term));
-    return term;
-}
-
-BodyNode* Checker::coerceCheckedTerm(
-    const CheckContext& context,
-    BodyNode* checkedTerm,
-    const Value* expectedClassifier)
-{
-    const ImplicitConversion conversion =
-        findImplicitConversion(checkedTerm->classifier, expectedClassifier);
-    switch (conversion.kind)
-    {
-    // No value of the classifier of the term stands where the expected classifier is
-    // expected, which is the mistake that we report.
-    //
-    case ImplicitConversion::Kind::None:
-        reportTermWithoutImplicitConversion(context, checkedTerm, expectedClassifier);
-        return createErrorExpr(checkedTerm->syntaxNode);
-
-    // A diagnostic has reported the error that keeps us from telling whether the term
-    // converts. An error term is such a term.
-    //
-    case ImplicitConversion::Kind::BlockedByError:
-        return createErrorExpr(checkedTerm->syntaxNode);
-
-    default:
-        break;
-    }
-
-    // A conversion works on a value, and a place that is used as a value is read.
-    //
-    return applyImplicitConversion(conversion, readIfPlace(checkedTerm));
+    BodyNode* termInside = term;
+    while (isParameterGroup(termInside))
+        termInside = createElementOfParameterGroup(readIfPlace(termInside));
+    return termInside;
 }
 
 // ### The Rules of the Kinds That Wait for a Classifier
@@ -2191,64 +2274,14 @@ bool Checker::isArrayType(const Value* type)
     return isTypeOfCoreType(type, CoreType::Array);
 }
 
-bool Checker::isBufferType(const Value* type)
+bool Checker::isStructuredBufferType(const Value* type)
 {
-    // The two core types of buffers differ in whether a program can write the elements,
-    // and a type of either is a buffer type.
+    // The two core types of structured buffers differ in whether a program can write
+    // the elements, and a type of either is a structured buffer type.
     //
     if (isTypeOfCoreType(type, CoreType::StructuredBuffer))
         return true;
     return isTypeOfCoreType(type, CoreType::RWStructuredBuffer);
-}
-
-bool Checker::isParameterGroupType(const Value* type)
-{
-    // The two core types of parameter groups differ in where a target keeps the
-    // element, and a type of either is a parameter group type.
-    //
-    if (isTypeOfCoreType(type, CoreType::ConstantBuffer))
-        return true;
-    return isTypeOfCoreType(type, CoreType::ParameterBlock);
-}
-
-bool Checker::areTypesOfSameCoreTypeOfParameterGroups(const Value* first, const Value* second)
-{
-    // A type of one of the two core types agrees with a type of that core type alone.
-    //
-    if (isTypeOfCoreType(first, CoreType::ConstantBuffer))
-        return isTypeOfCoreType(second, CoreType::ConstantBuffer);
-    if (isTypeOfCoreType(first, CoreType::ParameterBlock))
-        return isTypeOfCoreType(second, CoreType::ParameterBlock);
-
-    // A type of neither core type is no type of a core type of parameter groups.
-    //
-    return false;
-}
-
-const Value* Checker::getTypeThatParamTakesFromArgument(
-    const Value* typeOfArgument,
-    const Value* declaredType)
-{
-    const Value* type = typeOfArgument;
-    while (isParameterGroupType(type))
-    {
-        // A declared type of the same core type takes the parameter group itself.
-        //
-        if (areTypesOfSameCoreTypeOfParameterGroups(type, declaredType))
-            return type;
-        type = getElementTypeOfParameterGroupType(type);
-    }
-    return type;
-}
-
-bool Checker::isParameterGroup(const BodyNode* checkedTerm)
-{
-    // A term that is no proper value has no proper type as its classifier. A parameter
-    // group type itself is such a term: it is a type, and no parameter group.
-    //
-    if (!isProperValue(checkedTerm))
-        return false;
-    return isParameterGroupType(checkedTerm->classifier);
 }
 
 bool Checker::doesTypeHaveBuiltInSubscript(const Value* type)
@@ -2260,7 +2293,7 @@ bool Checker::doesTypeHaveBuiltInSubscript(const Value* type)
         return true;
     if (isTypeOfCoreType(type, CoreType::Vector))
         return true;
-    return isBufferType(type);
+    return isStructuredBufferType(type);
 }
 
 /// Check the parts of the function type term `term`, and get the function type that the

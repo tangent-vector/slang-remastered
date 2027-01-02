@@ -864,15 +864,17 @@ SLANG_UNIT_TEST(vectorsAndBuffersHaveElements, NoRenderApi)
         "31431");
 }
 
-// The test `parameterGroupsStandWhereTheirElementsDo` checks the terms that go into a
-// parameter group: a member term and a subscript term whose base is a parameter group,
-// and a parameter group where a value of the type of its element is expected.
+// The test `parameterGroupsStandWhereTheirElementsDo` checks the terms that use the
+// element of a parameter group in place of the group: a member term and a subscript
+// term whose base is a parameter group, a term by whose type the checker chooses what
+// the source text means, and a parameter group where a value of the type of its element
+// is expected.
 //
 SLANG_UNIT_TEST(parameterGroupsStandWhereTheirElementsDo, NoRenderApi)
 {
     // A member term whose base is a parameter group names a member of the element of
-    // the group, which is a `ParameterGroupElement`, and a subscript term names an
-    // element of that element.
+    // the group, which is a `ParameterGroupElement`, and a subscript term whose base is
+    // a parameter group applies to that element.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -883,23 +885,64 @@ SLANG_UNIT_TEST(parameterGroupsStandWhereTheirElementsDo, NoRenderApi)
         "(LocalLet b:Int (Read (Element (Member (ParameterGroupElement (Read c)) t) 1))) "
         "(LocalLet d:Int (Read (Element (ParameterGroupElement (Read p)) 2))))");
 
-    // An index, the subject of a `switch` statement and the sequence of a `for`-`in`
-    // statement that is a parameter group are each the element of the group.
+    // Where the checker chooses by the type of a term what the source text means, it
+    // uses the element of a term that is a parameter group: for the value that decides
+    // the type of a conditional, for an argument of a call of a vector type, for an
+    // index, for the sequence of a `for`-`in` statement, for the subject of a `switch`
+    // statement and for the operand of a `throw` term.
     //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "param i : ConstantBuffer<Int>; param v : ConstantBuffer<float2>; "
+        "func f(b: Bool) { let a = b ? i : 2; let c = b ? 2 : i; let d = float3(v, 0.0); }",
+        "(BlockStmt "
+        "(LocalLet a:Int (Conditional (Read b) (Read (ParameterGroupElement (Read i))) 2)) "
+        "(LocalLet c:Int (Conditional (Read b) 2 (Read (ParameterGroupElement (Read i))))) "
+        "(LocalLet d:Vector<Float32, 3> "
+        "(MakeVector (Read (ParameterGroupElement (Read v))) 0)))");
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "param i : ConstantBuffer<UInt8>; func f(v: Int[4]) { let a = v[i]; }",
         "(BlockStmt "
         "(LocalLet a:Int (Read (Element v (Read (ParameterGroupElement (Read i)))))))");
     SLANG_CHECK_RENDERING(
-        getDiagnosticIDsOfModule,
+        renderBodyOfF,
         "param i : ConstantBuffer<Int>; param t : ConstantBuffer<Int[4]>; "
-        "func f() -> Int { var n = 0; for (x in t) { n += x; } "
-        "switch (i) { case 1: n += 1; default: n += 2; } return n; }",
-        "");
+        "func f() { for (x in t) {} switch (i) { default: break; } }",
+        "(BlockStmt (ForIn x:Int (Read (ParameterGroupElement (Read t))) (BlockStmt)) "
+        "(Switch (Read (ParameterGroupElement (Read i))) (SwitchCase (BlockStmt (Break)))))");
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "enum E { A } param e : ConstantBuffer<E>; func f() throws E { throw e; }",
+        "(BlockStmt (Throw (Read (ParameterGroupElement (Read e)))))");
 
-    // A parameter group stands where a value of the type of its element is expected,
-    // and the element of an element that is a parameter group in turn does as well.
+    // Each of those terms goes into a parameter group that is the element of another,
+    // and so does the inference of a generic argument from an argument.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct S { var n : Int; var t : Int[4]; } "
+        "param p : ParameterBlock<ConstantBuffer<S>>; "
+        "param q : ParameterBlock<ConstantBuffer<Int>>; "
+        "param r : ParameterBlock<ConstantBuffer<Int[4]>>; "
+        "func g<T>(x: T) -> T { return x; } "
+        "func f() { let a = p.n; let b = p.t[q]; let d = g(q); "
+        "for (x in r) {} switch (q) { default: break; } }",
+        "(BlockStmt (LocalLet a:Int (Read (Member "
+        "(ParameterGroupElement (Read (ParameterGroupElement (Read p)))) n))) "
+        "(LocalLet b:Int (Read (Element (Member "
+        "(ParameterGroupElement (Read (ParameterGroupElement (Read p)))) t) "
+        "(Read (ParameterGroupElement (Read (ParameterGroupElement (Read q)))))))) "
+        "(LocalLet d:Int (Call g<Int> "
+        "(Read (ParameterGroupElement (Read (ParameterGroupElement (Read q))))))) "
+        "(ForIn x:Int (Read (ParameterGroupElement (Read (ParameterGroupElement (Read r))))) "
+        "(BlockStmt)) "
+        "(Switch (Read (ParameterGroupElement (Read (ParameterGroupElement (Read q))))) "
+        "(SwitchCase (BlockStmt (Break)))))");
+
+    // A parameter group stands where a value of the type of its element is expected. So
+    // does a parameter group whose element is a parameter group of such a value, as `p`
+    // is.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -911,9 +954,10 @@ SLANG_UNIT_TEST(parameterGroupsStandWhereTheirElementsDo, NoRenderApi)
         "(Read (ParameterGroupElement (Read (ParameterGroupElement (Read p)))))) "
         "(LocalLet d:Int (Call g (Read (ParameterGroupElement (Read c))))))");
 
-    // A parameter whose declared type is a generic parameter takes the element of a
-    // parameter group, as an operator does, and a parameter whose declared type is a
-    // parameter group type takes the parameter group itself.
+    // A parameter whose declared type is a generic parameter without a generic argument
+    // takes the element of a parameter group, as an operator does. A parameter with any
+    // other declared type takes the parameter group itself when that type matches the
+    // type of the group, as `ConstantBuffer<T>` matches `ConstantBuffer<Int>`.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -927,9 +971,31 @@ SLANG_UNIT_TEST(parameterGroupsStandWhereTheirElementsDo, NoRenderApi)
         "(LocalLet d:Int (Call h<Int> (Read c))) "
         "(LocalLet e:ConstantBuffer<Int> (Read c)))");
 
-    // The element of a parameter group is a place that allows reading alone, so the
-    // checker reports a write of it, and an argument that a parameter takes as a place
-    // that it writes.
+    // A declared type that a generic argument has settled takes the parameter group
+    // when it is that type: the generic argument that the call states, the one that an
+    // earlier argument has given, and the one of a generic type around the function. A
+    // declared type that matches the type of an element inside a parameter group takes
+    // that element: `ConstantBuffer<T>` takes the `ConstantBuffer<Int>` inside `p`.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "param c : ConstantBuffer<Int>; param a : ConstantBuffer<Int>[2]; "
+        "param p : ParameterBlock<ConstantBuffer<Int>>; "
+        "func g<T, U>(x: T, y: U) {} func h<T>(items: T[2], one: T) {} "
+        "func k<T>(x: ConstantBuffer<T>) {} "
+        "struct Box<G> { func m<T>(g: G, x: T) {} } "
+        "func f(b: Box<ConstantBuffer<Int>>) { g<ConstantBuffer<Int>>(c, 1); h(a, a[0]); "
+        "k(p); b.m(c, c); }",
+        "(BlockStmt (ExprStmt (Call g<ConstantBuffer<Int>, Int> (Read c) 1)) "
+        "(ExprStmt (Call h<ConstantBuffer<Int>> (Read a) (Read (Element a 0)))) "
+        "(ExprStmt (Call k<Int> (Read (ParameterGroupElement (Read p))))) "
+        "(ExprStmt (Call Box<ConstantBuffer<Int>>.m<Int> (Read b) (Read c) "
+        "(Read (ParameterGroupElement (Read c))))))");
+
+    // The element of a parameter group is a place that allows reading alone. The
+    // checker therefore reports an assignment to a field of the element, and reports a
+    // parameter group as the argument of an `inout` parameter, which writes the place
+    // that it takes.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -940,9 +1006,9 @@ SLANG_UNIT_TEST(parameterGroupsStandWhereTheirElementsDo, NoRenderApi)
         "param c : ConstantBuffer<Int>; func g(x: inout Int) {} func f() { g(c); }",
         "30047");
 
-    // A parameter group converts to what its element converts to, and to nothing else.
-    // Its type has no member, and neither has a parameter group a member that its
-    // element lacks.
+    // A parameter group converts to its own type and to what its element converts to,
+    // and to nothing else. A parameter group type has no member, and a parameter group
+    // has no member that its element lacks.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -964,10 +1030,12 @@ SLANG_UNIT_TEST(parameterGroupsStandWhereTheirElementsDo, NoRenderApi)
 //
 SLANG_UNIT_TEST(byteAddressBuffersLoadAndStoreValues, NoRenderApi)
 {
-    // A function that loads takes a location of any integer type, and states the type
-    // of the value as a generic argument, except for the `Load` of a `UInt`. A function
-    // that stores takes the type of the value from its argument when the call states
-    // none, and a last argument can state an alignment.
+    // A call of a function that loads states the type of the value as a generic
+    // argument, and its location has any integer type. The `Load` that loads a `UInt`
+    // is the exception: it has no generic parameter, and its location is an `Int` or a
+    // `UInt`. A call of a function that stores takes the type of the value from its
+    // argument when it states no generic argument, and a last argument can state an
+    // alignment.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
@@ -984,15 +1052,33 @@ SLANG_UNIT_TEST(byteAddressBuffersLoadAndStoreValues, NoRenderApi)
         "(Call RWByteAddressBuffer.Store<UInt, UInt64> (Read b) (Read u) (Read a) 4)) "
         "(ExprStmt (Call RWByteAddressBuffer.StoreAligned<Int, Int> (Read b) 0 (Read d))))");
 
-    // A call that names the type `UInt` of the value means the `Load` that states the
-    // type of its value, and not the `Load` of a `UInt`, which takes no generic
-    // argument.
+    // `Load2`, `Load3` and `Load4` load a vector of `UInt`, from a location of any
+    // integer type.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "param b : ByteAddressBuffer; "
+        "func f(i: Int16, u: UInt64) { let a = b.Load2(i); let c = b.Load3(u); "
+        "let d = b.Load4(0); }",
+        "(BlockStmt "
+        "(LocalLet a:Vector<UInt, 2> (Call ByteAddressBuffer.Load2<Int16> (Read b) (Read i))) "
+        "(LocalLet c:Vector<UInt, 3> (Call ByteAddressBuffer.Load3<UInt64> (Read b) (Read u))) "
+        "(LocalLet d:Vector<UInt, 4> (Call ByteAddressBuffer.Load4<Int> (Read b) 0)))");
+
+    // A call that states the generic argument `UInt` means the `Load` whose first
+    // generic parameter is the type of its value, and not the `Load` that loads a
+    // `UInt`, which has no generic parameter. The checker reports a call of the latter
+    // whose location is neither an `Int` nor a `UInt`.
     //
     SLANG_CHECK_RENDERING(
         renderBodyOfF,
         "param b : ByteAddressBuffer; func f() { let a = b.Load<UInt>(0); let c = b.Load(0); }",
         "(BlockStmt (LocalLet a:UInt (Call ByteAddressBuffer.Load<UInt, Int> (Read b) 0)) "
         "(LocalLet c:UInt (Call ByteAddressBuffer.Load (Read b) 0)))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "param b : ByteAddressBuffer; func f(i: Int16) { let a = b.Load(i); }",
+        "39999");
 
     // A buffer that a program only reads declares no function that stores, and a
     // location is no floating-point number.
@@ -1008,8 +1094,9 @@ SLANG_UNIT_TEST(byteAddressBuffersLoadAndStoreValues, NoRenderApi)
 }
 
 // The test `scalarTypesConvertThroughConstructors` checks the type `UInt`, and the
-// constructors of the scalar types of numbers, each of which converts a value of one of
-// those types.
+// constructors of the scalar types. A constructor of a scalar type of numbers converts
+// a value of one of those types or a truth value, and the constructor of `Bool`
+// converts a value of a scalar type of numbers.
 //
 SLANG_UNIT_TEST(scalarTypesConvertThroughConstructors, NoRenderApi)
 {
@@ -1067,6 +1154,10 @@ SLANG_UNIT_TEST(scalarTypesConvertThroughConstructors, NoRenderApi)
         "(LocalLet c:Bool (Call Bool.<Constructor><Float32> (Read x))) "
         "(LocalLet d:Int (Call Int.<Constructor> (Read b))) "
         "(LocalLet e:Float32 (Call Float32.<Constructor> (Read b))))");
+
+    // A truth value and a number convert to each other through those constructors
+    // alone, so the checker reports one where the other is expected.
+    //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f(b: Bool) { let a : Int = b; }",
@@ -1088,7 +1179,8 @@ SLANG_UNIT_TEST(scalarTypesConvertThroughConstructors, NoRenderApi)
         "c:Float16 (Call Float16.<Constructor><Int8> (Read i))) (LocalLet d:Float64 "
         "(Read x)) (LocalLet e:UIntPtr 7))");
 
-    // The checker converts no value without such a call, and `Bool` has no constructor.
+    // The checker converts no value of a scalar type to another scalar type without
+    // such a call.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -2986,6 +3078,16 @@ SLANG_UNIT_TEST(subscriptsOfArraysDenoteElements, NoRenderApi)
         "func f(a: Int[3], u: UInt64, i: Int8) -> Int { return a[u] + a[i] + a[2]; }",
         "(BlockStmt (Return (Call +<Int> (Call +<Int> (Read (Element a (Read u))) "
         "(Read (Element a (Read i)))) (Read (Element a 2)))))");
+
+    // The type `Int` is expected of an index before any other integer type, so it
+    // decides an index that waits for the type that is expected of it: here a call of
+    // functions that differ in their result types.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "func pick() -> Int { return 1; } func pick() -> Float { return 1.0; } "
+        "func f(a: Int[3]) -> Int { return a[pick()]; }",
+        "(BlockStmt (Return (Read (Element a (Call pick)))))");
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
         "func f(a: Int[3], b: Bool) -> Int { return a[b]; }",
@@ -7538,9 +7640,9 @@ SLANG_UNIT_TEST(bodyVerifierRejectsMalformedNodes, NoRenderApi)
 }
 
 // The test `bodyVerifierChecksSwizzlesAndBufferElements` checks what `verifyBodyNode`
-// asks of a `Swizzle` and of a `BufferElement`. A vector type and a buffer type refer
-// to structs of the core module, so the test takes well-formed nodes from the body of a
-// checked function, and changes copies of them.
+// asks of a `Swizzle` and of a `BufferElement`. A vector type and a structured buffer
+// type refer to structs of the core module, so the test takes well-formed nodes from
+// the body of a checked function, and changes copies of them.
 //
 SLANG_UNIT_TEST(bodyVerifierChecksSwizzlesAndBufferElements, NoRenderApi)
 {
@@ -7614,8 +7716,8 @@ SLANG_UNIT_TEST(bodyVerifierChecksSwizzlesAndBufferElements, NoRenderApi)
 //
 SLANG_UNIT_TEST(bodyVerifierChecksParameterGroupElements, NoRenderApi)
 {
-    CheckedText checked(UnownedStringSlice("param c : ConstantBuffer<Int>; "
-                                           "func f(v: float3) { let a : Int = c; let b = v; }"));
+    CheckedText checked(
+        UnownedStringSlice("param c : ConstantBuffer<Int>; func f() { let a : Int = c; }"));
     SLANG_CHECK_ABORT(checked.findProblem().getLength() == 0);
     const BodyNode* const body = findBodyOfF(checked);
     SLANG_CHECK_ABORT(body != nullptr);
@@ -7624,17 +7726,25 @@ SLANG_UNIT_TEST(bodyVerifierChecksParameterGroupElements, NoRenderApi)
     StringBuilder problem;
     SLANG_CHECK(verifyBodyNode(element, problem));
 
-    // A `ParameterGroupElement` holds its parameter group, which is a value: here a
-    // `Read` of the place of the program parameter `c`.
+    // A `ParameterGroupElement` holds its parameter group, which is a value of a
+    // parameter group type: here a `Read` of the place of the program parameter `c`.
+    // The initial value of `a` is a `Read` of the element, which is a value of the type
+    // `Int`, and that type has not the form of a parameter group type.
     //
     const BodyNode* const parameterGroup = element->children[0];
     SLANG_CHECK_ABORT(parameterGroup->nodeClass == BodyNodeClass::Read);
+    const BodyNode* const readOfElement = findNodeOfClass(body, BodyNodeClass::Read);
+    SLANG_CHECK_ABORT(readOfElement != nullptr);
+    SLANG_CHECK_ABORT(readOfElement->children[0] == element);
     const BodyNode* const partsWithPlaceAsGroup[] = {parameterGroup->children[0]};
     const BodyNode* const partsWithTwoGroups[] = {parameterGroup, parameterGroup};
+    const BodyNode* const partsWithIntAsGroup[] = {readOfElement};
     BodyNode changedElement = *element;
     changedElement.children = makeConstArrayView(partsWithPlaceAsGroup, 1);
     SLANG_CHECK(!verifyBodyNode(&changedElement, problem));
     changedElement.children = makeConstArrayView(partsWithTwoGroups, 2);
+    SLANG_CHECK(!verifyBodyNode(&changedElement, problem));
+    changedElement.children = makeConstArrayView(partsWithIntAsGroup, 1);
     SLANG_CHECK(!verifyBodyNode(&changedElement, problem));
 
     // It has the element type of the parameter group, and it is a place that allows

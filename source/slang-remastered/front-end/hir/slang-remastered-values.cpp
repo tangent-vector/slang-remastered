@@ -162,27 +162,27 @@ const Value* getElementCountOfVectorType(const Value* vectorType)
     return getElementCountOfArrayType(vectorType);
 }
 
-bool hasFormOfBufferType(const Value* type)
+bool hasFormOfStructuredBufferType(const Value* type)
 {
     if (!isValueOfClass(type, ValueClass::SpecializedValue))
         return false;
     return getArgumentsOfSpecializedValue(type).getCount() == 1;
 }
 
-const Value* getElementTypeOfBufferType(const Value* bufferType)
+const Value* getElementTypeOfStructuredBufferType(const Value* structuredBufferType)
 {
-    SLANG_ASSERT(hasFormOfBufferType(bufferType));
-    return getArgumentsOfSpecializedValue(bufferType)[0];
+    SLANG_ASSERT(hasFormOfStructuredBufferType(structuredBufferType));
+    return getArgumentsOfSpecializedValue(structuredBufferType)[0];
 }
 
 bool hasFormOfParameterGroupType(const Value* type)
 {
-    return hasFormOfBufferType(type);
+    return hasFormOfStructuredBufferType(type);
 }
 
 const Value* getElementTypeOfParameterGroupType(const Value* parameterGroupType)
 {
-    return getElementTypeOfBufferType(parameterGroupType);
+    return getElementTypeOfStructuredBufferType(parameterGroupType);
 }
 
 bool doesValueHaveError(const Value* value)
