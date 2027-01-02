@@ -83,6 +83,8 @@ A type of the HIR becomes an IR type as follows:
 | An array type, which is the struct `Array` of the core module at its generic arguments                        | The array type of the IR type of the element type and of the instruction of the element count                                         |
 | A vector type, which is the struct `Vector` of the core module at its generic arguments                       | The vector type of the IR type of the element type and of the instruction of the element count                                        |
 | A buffer type, which is `RWStructuredBuffer` or `StructuredBuffer` of the core module at its generic argument | The structured buffer type of the IR with the same name, of the IR type of the element type and of the default layout of the elements |
+| A type of `ConstantBuffer` of the core module                                                                 | The constant buffer type of the IR, of the IR type of the element type and of the default layout of the element                       |
+| A type of `ParameterBlock` of the core module                                                                 | The parameter block type of the IR, of the IR type of the element type                                                                |
 | A struct                                                                                                      | Its struct type                                                                                                                       |
 | An enum                                                                                                       | Its enum type                                                                                                                         |
 | The conforming type of an interface                                                                           | The type `this_type` of the interface [at its own generic parameters](#generics)                                                      |
@@ -252,11 +254,14 @@ An expression that denotes a place lowers to an address or to a value, and the c
 | An element of a place with an address      | The address of the element, which a `getElementPtr` computes from the address of the array and the index      |
 | An element of a place that is a value      | The element of the value, which a `getElement` computes from the array and the index                          |
 | An element of an `RWStructuredBuffer`      | The address of the element, which an `rwstructuredBufferGetElementPtr` computes from the buffer and the index |
+| The element of a parameter group           | The value of the parameter group, as an address                                                               |
 
 A `Member` or an `Element` that is no place is the field or the element of the value that its expression computes: a `get_field` or a `getElement`.
 An element of a vector lowers as an element of an array does.
 Lowering computes the array of an `Element` before the index, as the source text states them.
 A `BufferElement` that is no place is an element of a `StructuredBuffer`, which a `structuredBufferLoad` reads from the buffer and the index.
+The IR uses the value of a parameter group as the address of its element, so a `Read` of a `ParameterGroupElement` is a `load` of the parameter group, and the address of a field of the element is a `get_field_addr` of the parameter group.
+The address of a part of the element is a pointer with the default access and the default address space, because the type of a parameter group states neither.
 A `Swizzle` is a `swizzle` of the value of its vector and of the positions that its constants state.
 A `MakeArray` is a `makeArray` of the values of its elements.
 A `MakeVector` is a `makeVector` of the values of its parts, in which a part that is a vector stands for its elements, and a `MakeVectorFromScalar` is the instruction of the same name.

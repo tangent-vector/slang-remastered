@@ -1,0 +1,135 @@
+[nameHint("Settings.scale")]
+let  %Settingsx5Fscale	: _	= key
+[nameHint("Settings.offsets")]
+let  %Settingsx5Foffsets	: _	= key
+[nameHint("Settings")]
+struct %Settings	: Type
+{
+	field(%Settingsx5Fscale, Float)
+	field(%Settingsx5Foffsets, Array(Int, 4 : Int))
+}
+
+[nameHint("Scene.settings")]
+let  %Scenex5Fsettings	: _	= key
+[nameHint("Scene.count")]
+let  %Scenex5Fcount	: _	= key
+[nameHint("Scene.output")]
+let  %Scenex5Foutput	: _	= key
+[nameHint("Scene")]
+struct %Scene	: Type
+{
+	field(%Scenex5Fsettings, ConstantBuffer(%Settings, DefaultLayout))
+	field(%Scenex5Fcount, ConstantBuffer(Int, DefaultLayout))
+	field(%Scenex5Foutput, RWStructuredBuffer(Float, DefaultLayout))
+}
+
+[nameHint("settings")]
+let  %settings	: ConstantBuffer(%Settings, DefaultLayout)	= global_param
+[nameHint("scene")]
+let  %scene	: ParameterBlock(%Scene)	= global_param
+[nameHint("table")]
+let  %table	: ParameterBlock(StructuredBuffer(Int, DefaultLayout))	= global_param
+[nameHint("getScale")]
+func %getScale	: Func(Float)
+{
+block %1:
+	let  %2	: Ptr(Float)	= get_field_addr(%settings, %Settingsx5Fscale)
+	let  %3	: Float	= load(%2)
+	return_val(%3)
+}
+[nameHint("getOffset")]
+func %getOffset	: Func(Int, Int)
+{
+block %4(
+		[nameHint("index")]
+		param %index	: Int):
+	let  %5	: Ptr(Array(Int, 4 : Int))	= get_field_addr(%settings, %Settingsx5Foffsets)
+	let  %6	: Ptr(Int, 0 : UInt64, 2147483647 : UInt64)	= getElementPtr(%5, %index)
+	let  %7	: Int	= load(%6)
+	let  %8	: StructuredBuffer(Int, DefaultLayout)	= load(%table)
+	let  %9	: Int	= structuredBufferLoad(%8, %index)
+	let  %10	: Int	= add(%7, %9)
+	return_val(%10)
+}
+[nameHint("getSettings")]
+func %getSettings	: Func(%Settings)
+{
+block %11:
+	let  %12	: %Settings	= load(%settings)
+	return_val(%12)
+}
+[nameHint("getCount")]
+func %getCount	: Func(Int)
+{
+block %13:
+	let  %14	: Ptr(ConstantBuffer(Int, DefaultLayout))	= get_field_addr(%scene, %Scenex5Fcount)
+	let  %15	: ConstantBuffer(Int, DefaultLayout)	= load(%14)
+	let  %16	: Int	= load(%15)
+	return_val(%16)
+}
+[nameHint("writeScaled")]
+func %writeScaled	: Func(Void, Int)
+{
+block %17(
+		[nameHint("index")]
+		param %index1	: Int):
+	let  %18	: Ptr(RWStructuredBuffer(Float, DefaultLayout))	= get_field_addr(%scene, %Scenex5Foutput)
+	let  %19	: RWStructuredBuffer(Float, DefaultLayout)	= load(%18)
+	let  %20	: Ptr(Float)	= rwstructuredBufferGetElementPtr(%19, %index1)
+	let  %21	: Ptr(ConstantBuffer(%Settings, DefaultLayout))	= get_field_addr(%scene, %Scenex5Fsettings)
+	let  %22	: ConstantBuffer(%Settings, DefaultLayout)	= load(%21)
+	let  %23	: Ptr(Float)	= get_field_addr(%22, %Settingsx5Fscale)
+	let  %24	: Float	= load(%23)
+	let  %25	: Ptr(ConstantBuffer(Int, DefaultLayout))	= get_field_addr(%scene, %Scenex5Fcount)
+	let  %26	: ConstantBuffer(Int, DefaultLayout)	= load(%25)
+	let  %27	: Int	= load(%26)
+	let  %28	: Int	= add(%27, 1 : Int)
+	let  %29	: Float	= castIntToFloat(%28)
+	let  %30	: Float	= mul(%24, %29)
+	store(%20, %30)
+	return_val(void_constant)
+}
+[nameHint("getScaleOf")]
+func %getScaleOf	: Func(Float, ConstantBuffer(%Settings, DefaultLayout))
+{
+block %31(
+		[nameHint("group")]
+		param %group	: ConstantBuffer(%Settings, DefaultLayout)):
+	let  %32	: Ptr(Float)	= get_field_addr(%group, %Settingsx5Fscale)
+	let  %33	: Float	= load(%32)
+	return_val(%33)
+}
+generic %34	: Generic
+{
+block %35(
+		[nameHint("T")]
+		param %T	: type_t):
+	return_val(Func(%T, %T))
+}
+[nameHint("getSameOf")]
+generic %getSameOf	: %34
+{
+block %36(
+		[nameHint("T")]
+		param %T1	: type_t):
+	[nameHint("getSameOf")]
+		func %getSameOf1	: Func(%T1, %T1)
+	{
+block %37(
+			[nameHint("value")]
+			param %value	: %T1):
+		return_val(%value)
+}
+	return_val(%getSameOf1)
+}
+[nameHint("passGroups")]
+func %passGroups	: Func(Float)
+{
+block %38:
+	let  %39	: Float	= call %getScaleOf(%settings)
+	let  %40	: %Settings	= load(%settings)
+	let  %41	: %Settings	= call specialize(%getSameOf, %Settings)(%40)
+	let  %42	: Float	= get_field(%41, %Settingsx5Fscale)
+	let  %43	: Float	= add(%39, %42)
+	return_val(%43)
+}

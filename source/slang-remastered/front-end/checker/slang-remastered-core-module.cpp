@@ -211,6 +211,26 @@ public struct RWStructuredBuffer<T> {}
 public struct StructuredBuffer<T> {}
 
 //
+// The parameter group types
+//
+// A parameter group holds one value, its element, which a program reads. A member term
+// or a subscript term whose base is a parameter group names a part of the element, and
+// a parameter group stands where a value of the type of its element is expected. The
+// compiler gives a parameter group that meaning, so the structs declare no member.
+//
+
+/// The type of the buffers that hold one value of the type `T`, which a program reads.
+///
+public struct ConstantBuffer<T> {}
+
+/// The type of the parameter blocks that hold one value of the type `T`, which a
+/// program reads. A target that puts the parameters of a program into sets, as Vulkan
+/// does with its descriptor sets, gives the parameters of a parameter block a set of
+/// their own.
+///
+public struct ParameterBlock<T> {}
+
+//
 // Other names of the scalar types
 //
 

@@ -40,6 +40,7 @@ local definitions = {
         { class = "Member" },
         { class = "Element" },
         { class = "BufferElement" },
+        { class = "ParameterGroupElement" },
         { class = "Swizzle" },
         { class = "MakeTuple" },
         { class = "MakeArray" },

@@ -111,6 +111,10 @@ InfoOfCoreType getInfoOfCoreType(CoreType coreType)
         return makeInfoOfGenericCoreType("RWStructuredBuffer");
     case CoreType::StructuredBuffer:
         return makeInfoOfGenericCoreType("StructuredBuffer");
+    case CoreType::ConstantBuffer:
+        return makeInfoOfGenericCoreType("ConstantBuffer");
+    case CoreType::ParameterBlock:
+        return makeInfoOfGenericCoreType("ParameterBlock");
 
     case CoreType::Count:
         break;

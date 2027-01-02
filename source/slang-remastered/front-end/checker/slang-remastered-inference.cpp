@@ -487,9 +487,15 @@ OutcomeOfInference Checker::inferGenericArguments(
             //
             if (!isProperValue(part.term->expr))
                 return OutcomeOfInference::NotApplicable;
+
+            // A parameter takes the element of an argument that is a parameter group,
+            // so the type of that element is what we match.
+            //
             if (!matchPartOfTypeWithPartOfDeclaredType(
                     inference,
-                    part.term->expr->classifier,
+                    getTypeThatParamTakesFromArgument(
+                        part.term->expr->classifier,
+                        part.declaredType),
                     part.declaredType))
             {
                 return OutcomeOfInference::NotApplicable;

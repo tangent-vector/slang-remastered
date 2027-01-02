@@ -864,6 +864,101 @@ SLANG_UNIT_TEST(vectorsAndBuffersHaveElements, NoRenderApi)
         "31431");
 }
 
+// The test `parameterGroupsStandWhereTheirElementsDo` checks the terms that go into a
+// parameter group: a member term and a subscript term whose base is a parameter group,
+// and a parameter group where a value of the type of its element is expected.
+//
+SLANG_UNIT_TEST(parameterGroupsStandWhereTheirElementsDo, NoRenderApi)
+{
+    // A member term whose base is a parameter group names a member of the element of
+    // the group, which is a `ParameterGroupElement`, and a subscript term names an
+    // element of that element.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "struct S { var n : Int; var t : Int[4]; } "
+        "param c : ConstantBuffer<S>; param p : ParameterBlock<Int[4]>; "
+        "func f() { let a = c.n; let b = c.t[1]; let d = p[2]; }",
+        "(BlockStmt (LocalLet a:Int (Read (Member (ParameterGroupElement (Read c)) n))) "
+        "(LocalLet b:Int (Read (Element (Member (ParameterGroupElement (Read c)) t) 1))) "
+        "(LocalLet d:Int (Read (Element (ParameterGroupElement (Read p)) 2))))");
+
+    // An index, the subject of a `switch` statement and the sequence of a `for`-`in`
+    // statement that is a parameter group are each the element of the group.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "param i : ConstantBuffer<UInt8>; func f(v: Int[4]) { let a = v[i]; }",
+        "(BlockStmt "
+        "(LocalLet a:Int (Read (Element v (Read (ParameterGroupElement (Read i)))))))");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "param i : ConstantBuffer<Int>; param t : ConstantBuffer<Int[4]>; "
+        "func f() -> Int { var n = 0; for (x in t) { n += x; } "
+        "switch (i) { case 1: n += 1; default: n += 2; } return n; }",
+        "");
+
+    // A parameter group stands where a value of the type of its element is expected,
+    // and the element of an element that is a parameter group in turn does as well.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "param c : ConstantBuffer<Int>; param p : ParameterBlock<ConstantBuffer<Int>>; "
+        "func g(x: Int) -> Int { return x; } "
+        "func f() { let a : Int = c; let b : Int = p; let d = g(c); }",
+        "(BlockStmt (LocalLet a:Int (Read (ParameterGroupElement (Read c)))) "
+        "(LocalLet b:Int "
+        "(Read (ParameterGroupElement (Read (ParameterGroupElement (Read p)))))) "
+        "(LocalLet d:Int (Call g (Read (ParameterGroupElement (Read c))))))");
+
+    // A parameter whose declared type is a generic parameter takes the element of a
+    // parameter group, as an operator does, and a parameter whose declared type is a
+    // parameter group type takes the parameter group itself.
+    //
+    SLANG_CHECK_RENDERING(
+        renderBodyOfF,
+        "param c : ConstantBuffer<Int>; "
+        "func g<T>(x: T) -> T { return x; } "
+        "func h<T>(x: ConstantBuffer<T>) -> T { return x; } "
+        "func f() { let a = c + 1; let b = g(c); let d = h(c); let e = c; }",
+        "(BlockStmt "
+        "(LocalLet a:Int (Call +<Int> (Read (ParameterGroupElement (Read c))) 1)) "
+        "(LocalLet b:Int (Call g<Int> (Read (ParameterGroupElement (Read c))))) "
+        "(LocalLet d:Int (Call h<Int> (Read c))) "
+        "(LocalLet e:ConstantBuffer<Int> (Read c)))");
+
+    // The element of a parameter group is a place that allows reading alone, so the
+    // checker reports a write of it, and an argument that a parameter takes as a place
+    // that it writes.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { var n : Int; } param c : ConstantBuffer<S>; func f() { c.n = 1; }",
+        "30011");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "param c : ConstantBuffer<Int>; func g(x: inout Int) {} func f() { g(c); }",
+        "30047");
+
+    // A parameter group converts to what its element converts to, and to nothing else.
+    // Its type has no member, and neither has a parameter group a member that its
+    // element lacks.
+    //
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "param c : ConstantBuffer<Int>; func f() { let a : Bool = c; }",
+        "30019");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { var n : Int; } param c : ConstantBuffer<S>; "
+        "func f() { let a = ConstantBuffer<S>.n; }",
+        "30027");
+    SLANG_CHECK_RENDERING(
+        getDiagnosticIDsOfModule,
+        "struct S { var n : Int; } param c : ConstantBuffer<S>; func f() { let a = c.m; }",
+        "30027");
+}
+
 // The test `scalarTypesConvertThroughConstructors` checks the type `UInt`, and the
 // constructors of the scalar types of numbers, each of which converts a value of one of
 // those types.
@@ -7453,6 +7548,51 @@ SLANG_UNIT_TEST(bodyVerifierChecksSwizzlesAndBufferElements, NoRenderApi)
     SLANG_CHECK(!verifyBodyNode(&changedBufferElement, problem));
     changedBufferElement.children = makeConstArrayView(partsWithPlaceAsIndex, 2);
     SLANG_CHECK(!verifyBodyNode(&changedBufferElement, problem));
+}
+
+// The test `bodyVerifierChecksParameterGroupElements` checks what `verifyBodyNode` asks
+// of a `ParameterGroupElement`. A parameter group type refers to a struct of the core
+// module, so the test takes a well-formed node from the body of a checked function, and
+// changes copies of it.
+//
+SLANG_UNIT_TEST(bodyVerifierChecksParameterGroupElements, NoRenderApi)
+{
+    CheckedText checked(UnownedStringSlice("param c : ConstantBuffer<Int>; "
+                                           "func f(v: float3) { let a : Int = c; let b = v; }"));
+    SLANG_CHECK_ABORT(checked.findProblem().getLength() == 0);
+    const BodyNode* const body = findBodyOfF(checked);
+    SLANG_CHECK_ABORT(body != nullptr);
+    const BodyNode* const element = findNodeOfClass(body, BodyNodeClass::ParameterGroupElement);
+    SLANG_CHECK_ABORT(element != nullptr);
+    StringBuilder problem;
+    SLANG_CHECK(verifyBodyNode(element, problem));
+
+    // A `ParameterGroupElement` holds its parameter group, which is a value: here a
+    // `Read` of the place of the program parameter `c`.
+    //
+    const BodyNode* const parameterGroup = element->children[0];
+    SLANG_CHECK_ABORT(parameterGroup->nodeClass == BodyNodeClass::Read);
+    const BodyNode* const partsWithPlaceAsGroup[] = {parameterGroup->children[0]};
+    const BodyNode* const partsWithTwoGroups[] = {parameterGroup, parameterGroup};
+    BodyNode changedElement = *element;
+    changedElement.children = makeConstArrayView(partsWithPlaceAsGroup, 1);
+    SLANG_CHECK(!verifyBodyNode(&changedElement, problem));
+    changedElement.children = makeConstArrayView(partsWithTwoGroups, 2);
+    SLANG_CHECK(!verifyBodyNode(&changedElement, problem));
+
+    // It has the element type of the parameter group, and it is a place that allows
+    // reading alone.
+    //
+    changedElement = *element;
+    changedElement.classifier = parameterGroup->classifier;
+    SLANG_CHECK(!verifyBodyNode(&changedElement, problem));
+    changedElement = *element;
+    changedElement.accesses = AccessSet(Access::Everything);
+    SLANG_CHECK(!verifyBodyNode(&changedElement, problem));
+    changedElement = *element;
+    changedElement.isPlace = false;
+    changedElement.accesses = AccessSet(0);
+    SLANG_CHECK(!verifyBodyNode(&changedElement, problem));
 }
 
 // The test `bodyVerifierChecksErrorHandling` checks that `verifyBodyNode` rejects a

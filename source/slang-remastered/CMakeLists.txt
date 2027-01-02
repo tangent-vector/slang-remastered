@@ -955,7 +955,7 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANGC)
         NAME slangc-remastered-reports-unsupported-entry-points
         COMMAND
             ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2
-            "-DEXPECTED_OUTPUT_REGEX=an entry point without a 'shader' attribute.*an entry point of the 'geometry' stage or of the 'mesh' stage.*a parameter of an entry point with another passing mode than 'in'.*a type other than a scalar, a vector, an array, a structured buffer or a struct in the type of a parameter of an entry point.*a parameter of a compute entry point that has neither the rate 'Uniform' nor a 'SystemValue' attribute.*a parameter of a compute entry point that has neither the rate 'Uniform' nor a 'SystemValue' attribute.*a parameter of an entry point whose type holds a buffer, without the rate 'Uniform'.*a parameter of an entry point that has both the rate 'Uniform' and a 'SystemValue' attribute.*an entry point with generic parameters"
+            "-DEXPECTED_OUTPUT_REGEX=an entry point without a 'shader' attribute.*an entry point of the 'geometry' stage or of the 'mesh' stage.*a parameter of an entry point with another passing mode than 'in'.*a type other than a scalar, a vector, an array, a structured buffer, a constant buffer, a parameter block or a struct in the type of a parameter of an entry point.*a parameter of a compute entry point that has neither the rate 'Uniform' nor a 'SystemValue' attribute.*a parameter of a compute entry point that has neither the rate 'Uniform' nor a 'SystemValue' attribute.*a parameter of an entry point whose type holds a buffer or a parameter group, without the rate 'Uniform'.*a parameter of an entry point that has both the rate 'Uniform' and a 'SystemValue' attribute.*an entry point with generic parameters"
             -P ${slang_SOURCE_DIR}/cmake/CheckCommandResult.cmake --
             $<TARGET_FILE:slangc-remastered>
             ${slang_SOURCE_DIR}/source/slang-remastered/tests/shim/unsupported-entry-points.slang
@@ -970,7 +970,7 @@ if(SLANG_ENABLE_TESTS AND SLANG_ENABLE_SLANGC)
         NAME slangc-remastered-reports-unsupported-program-parameter
         COMMAND
             ${CMAKE_COMMAND} -DEXPECTED_EXIT_CODE=2
-            "-DEXPECTED_OUTPUT_REGEX=a struct with generic parameters in the type of a program parameter.*a struct with a field whose type leads back to the struct in the type of a program parameter.*a type other than a scalar, a vector, an array, a structured buffer or a struct in the type of a program parameter.*a vector whose elements are no scalars in the type of a program parameter"
+            "-DEXPECTED_OUTPUT_REGEX=a struct with generic parameters in the type of a program parameter.*a struct with a field whose type leads back to the struct in the type of a program parameter.*a type other than a scalar, a vector, an array, a structured buffer, a constant buffer, a parameter block or a struct in the type of a program parameter.*a vector whose elements are no scalars in the type of a program parameter"
             -P ${slang_SOURCE_DIR}/cmake/CheckCommandResult.cmake --
             $<TARGET_FILE:slangc-remastered>
             ${slang_SOURCE_DIR}/source/slang-remastered/tests/shim/unsupported-program-parameter.slang

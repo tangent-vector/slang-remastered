@@ -126,6 +126,16 @@ enum class CoreType : uint8_t
     ///
     StructuredBuffer,
 
+    /// `ConstantBuffer`. A type of it, `ConstantBuffer<T>`, is the type of the buffers
+    /// that hold one value of the type `T`, which a program can read.
+    ///
+    ConstantBuffer,
+
+    /// `ParameterBlock`. A type of it, `ParameterBlock<T>`, is the type of the
+    /// parameter blocks that hold one value of the type `T`, which a program can read.
+    ///
+    ParameterBlock,
+
     /// The number of core types, which is no core type.
     ///
     Count,

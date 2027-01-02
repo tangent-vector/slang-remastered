@@ -604,6 +604,21 @@ BodyNode* Checker::settleTermAsProperValue(
     return readIfPlace(settled);
 }
 
+BodyNode* Checker::settleTermAsProperValueThatIsNoParameterGroup(
+    const CheckContext& context,
+    const PreparedTerm& prepared)
+{
+    // A diagnostic has reported an error term, which is no parameter group.
+    //
+    BodyNode* settled = settleTermAsProperValue(context, prepared);
+    if (isErrorTerm(settled))
+        return settled;
+
+    // The element of a parameter group is a place, which we read for its value.
+    //
+    return readIfPlace(getTermInsideParameterGroups(settled));
+}
+
 BodyNode* Checker::checkTermAsBool(const CheckContext& context, const PreparedTerm& prepared)
 {
     return checkPreparedTerm(context, prepared, getCoreType(CoreType::Bool));
@@ -612,7 +627,9 @@ BodyNode* Checker::checkTermAsBool(const CheckContext& context, const PreparedTe
 // ### The Subsumption Rule
 //
 
-ImplicitConversion findImplicitConversion(const Value* classifier, const Value* expectedClassifier)
+ImplicitConversion Checker::findImplicitConversion(
+    const Value* classifier,
+    const Value* expectedClassifier)
 {
     ImplicitConversion conversion;
 
@@ -639,9 +656,29 @@ ImplicitConversion findImplicitConversion(const Value* classifier, const Value* 
         return conversion;
     }
 
-    // The front end converts a value of one classifier to no other classifier yet.
+    // A value of any classifier but a parameter group type converts to no other
+    // classifier.
     //
-    conversion.kind = ImplicitConversion::Kind::None;
+    if (!isParameterGroupType(classifier))
+    {
+        conversion.kind = ImplicitConversion::Kind::None;
+        return conversion;
+    }
+
+    // A parameter group stands where its element does, so it converts to whatever its
+    // element converts to. The conversion of the element says how many parameter groups
+    // it goes into in turn, which is none for the identity.
+    //
+    const ImplicitConversion conversionOfElement =
+        findImplicitConversion(getElementTypeOfParameterGroupType(classifier), expectedClassifier);
+
+    // What keeps the element from converting keeps the parameter group from converting:
+    // that the language has no such conversion, or an error.
+    //
+    if (!doesImplicitConversionExist(conversionOfElement))
+        return conversionOfElement;
+    conversion.kind = ImplicitConversion::Kind::ElementOfParameterGroup;
+    conversion.parameterGroupCount = conversionOfElement.parameterGroupCount + 1;
     return conversion;
 }
 
@@ -655,11 +692,62 @@ BodyNode* Checker::applyImplicitConversion(const ImplicitConversion& conversion,
     case ImplicitConversion::Kind::Identity:
         return value;
 
+    // The element of a parameter group is a place, and the converted value is what a
+    // read of that place gives.
+    //
+    case ImplicitConversion::Kind::ElementOfParameterGroup:
+        return readIfPlace(
+            createElementOfNestedParameterGroups(value, conversion.parameterGroupCount));
+
     case ImplicitConversion::Kind::None:
     case ImplicitConversion::Kind::BlockedByError:
         break;
     }
     SLANG_UNREACHABLE("a conversion that does not exist, or that has no kind");
+}
+
+BodyNode* Checker::createElementOfParameterGroup(BodyNode* parameterGroup)
+{
+    SLANG_ASSERT(!parameterGroup->isPlace);
+    SLANG_ASSERT(isParameterGroupType(parameterGroup->classifier));
+
+    // The element is no part of the value of the parameter group, which only names the
+    // memory that holds the element. A program reads that memory and cannot write it,
+    // so the element is a place that allows reading alone, whether or not the parameter
+    // group is a place.
+    //
+    BodyNode* element =
+        createNode(BodyNodeClass::ParameterGroupElement, parameterGroup->syntaxNode);
+    element->classifier = getElementTypeOfParameterGroupType(parameterGroup->classifier);
+    element->isPlace = true;
+    element->accesses = AccessSet(Access::Read);
+    setChild(element, parameterGroup);
+    return element;
+}
+
+BodyNode* Checker::createElementOfNestedParameterGroups(
+    BodyNode* parameterGroup,
+    Index parameterGroupCount)
+{
+    SLANG_ASSERT(parameterGroupCount >= 1);
+
+    // Each element but the last is a parameter group, which we read in order to go into
+    // it.
+    //
+    BodyNode* element = createElementOfParameterGroup(parameterGroup);
+    for (Index i = 1; i < parameterGroupCount; i++)
+        element = createElementOfParameterGroup(readIfPlace(element));
+    return element;
+}
+
+BodyNode* Checker::getTermInsideParameterGroups(BodyNode* base)
+{
+    // We read each parameter group in order to go into it.
+    //
+    BodyNode* term = base;
+    while (isParameterGroup(term))
+        term = createElementOfParameterGroup(readIfPlace(term));
+    return term;
 }
 
 BodyNode* Checker::coerceCheckedTerm(
@@ -2111,6 +2199,56 @@ bool Checker::isBufferType(const Value* type)
     if (isTypeOfCoreType(type, CoreType::StructuredBuffer))
         return true;
     return isTypeOfCoreType(type, CoreType::RWStructuredBuffer);
+}
+
+bool Checker::isParameterGroupType(const Value* type)
+{
+    // The two core types of parameter groups differ in where a target keeps the
+    // element, and a type of either is a parameter group type.
+    //
+    if (isTypeOfCoreType(type, CoreType::ConstantBuffer))
+        return true;
+    return isTypeOfCoreType(type, CoreType::ParameterBlock);
+}
+
+bool Checker::areTypesOfSameCoreTypeOfParameterGroups(const Value* first, const Value* second)
+{
+    // A type of one of the two core types agrees with a type of that core type alone.
+    //
+    if (isTypeOfCoreType(first, CoreType::ConstantBuffer))
+        return isTypeOfCoreType(second, CoreType::ConstantBuffer);
+    if (isTypeOfCoreType(first, CoreType::ParameterBlock))
+        return isTypeOfCoreType(second, CoreType::ParameterBlock);
+
+    // A type of neither core type is no type of a core type of parameter groups.
+    //
+    return false;
+}
+
+const Value* Checker::getTypeThatParamTakesFromArgument(
+    const Value* typeOfArgument,
+    const Value* declaredType)
+{
+    const Value* type = typeOfArgument;
+    while (isParameterGroupType(type))
+    {
+        // A declared type of the same core type takes the parameter group itself.
+        //
+        if (areTypesOfSameCoreTypeOfParameterGroups(type, declaredType))
+            return type;
+        type = getElementTypeOfParameterGroupType(type);
+    }
+    return type;
+}
+
+bool Checker::isParameterGroup(const BodyNode* checkedTerm)
+{
+    // A term that is no proper value has no proper type as its classifier. A parameter
+    // group type itself is such a term: it is a type, and no parameter group.
+    //
+    if (!isProperValue(checkedTerm))
+        return false;
+    return isParameterGroupType(checkedTerm->classifier);
 }
 
 bool Checker::doesTypeHaveBuiltInSubscript(const Value* type)

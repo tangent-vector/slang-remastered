@@ -542,6 +542,9 @@ private:
         case BodyNodeClass::BufferElement:
             return verifyBufferElement(node);
 
+        case BodyNodeClass::ParameterGroupElement:
+            return verifyParameterGroupElement(node);
+
         case BodyNodeClass::Swizzle:
             return verifySwizzle(node);
 
@@ -912,6 +915,33 @@ private:
             return fail(node, "has a buffer whose type is no buffer type");
         if (node->classifier != getElementTypeOfBufferType(buffer->classifier))
             return fail(node, "has a type that is not the type of the elements of its buffer");
+        return true;
+    }
+
+    /// Verify `node`, a `ParameterGroupElement`: a place that allows reading alone,
+    /// with one part, the parameter group, which is a value.
+    ///
+    /// The function does not check that the struct of the type of the parameter group
+    /// is the struct `ConstantBuffer` or the struct `ParameterBlock` of the core
+    /// module, which `hir.md` asks of the node, because a body node does not say which
+    /// module is the core module. It checks that the type has the form of a parameter
+    /// group type.
+    ///
+    bool verifyParameterGroupElement(const BodyNode* node)
+    {
+        if (!verifyChildren(node, {.minCount = 1, .maxCount = 1, .exprCount = 1}))
+            return false;
+        const BodyNode* parameterGroup = node->children[0];
+        if (parameterGroup->isPlace)
+            return fail(node, "has a place where it needs the value of a parameter group");
+        if (!hasFormOfParameterGroupType(parameterGroup->classifier))
+            return fail(node, "has a parameter group whose type is no parameter group type");
+        if (node->classifier != getElementTypeOfParameterGroupType(parameterGroup->classifier))
+            return fail(node, "has a type that is not the type of the element of its group");
+        if (!node->isPlace)
+            return fail(node, "is no place");
+        if (node->accesses != AccessSet(Access::Read))
+            return fail(node, "allows an access other than reading");
         return true;
     }
 

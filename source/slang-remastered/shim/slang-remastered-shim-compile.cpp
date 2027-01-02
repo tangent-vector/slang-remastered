@@ -404,7 +404,8 @@ static Type* tryGetASTTypeOfStructType(
     // a function type are among the types that it cannot describe.
     //
     const char* const typeThatIsNeitherCoreTypeNorStruct =
-        "a type other than a scalar, a vector, an array, a structured buffer or a struct";
+        "a type other than a scalar, a vector, an array, a structured buffer, a constant "
+        "buffer, a parameter block or a struct";
     if (!SlangRemastered::isNominalType(type))
     {
         outUnsupportedPart = typeThatIsNeitherCoreTypeNorStruct;
@@ -454,7 +455,7 @@ static Type* tryGetASTTypeOfStructType(
 /// - An array type or a vector type whose element type the shim can describe, and whose
 ///   element count is a constant; the element type of a vector type must be a scalar
 ///   core type
-/// - A buffer type whose element type the shim can describe
+/// - A buffer type or a parameter group type whose element type the shim can describe
 /// - A struct that `tryGetASTTypeOfStructType()` can describe
 ///
 /// For a struct, the function adds the declarations that describe the struct to the
@@ -546,19 +547,44 @@ static Type* tryGetASTTypeOfType(
             return astBuilder->getStructuredBufferType(elementType);
         }
 
+    case CoreType::ConstantBuffer:
+    case CoreType::ParameterBlock:
+        {
+            Type* elementType = tryGetASTTypeOfType(
+                module,
+                state,
+                SlangRemastered::getElementTypeOfParameterGroupType(type),
+                outUnsupportedPart);
+            if (!elementType)
+                return nullptr;
+            if (coreType == CoreType::ParameterBlock)
+                return astBuilder->getParameterBlockType(elementType);
+
+            // The remastered language has no way to state the rules by which the
+            // element of a constant buffer is laid out, so every constant buffer states
+            // the type that names the default rules. The generic declaration of the
+            // base-language module takes the element type and that type.
+            //
+            Val* genericArguments[] = {elementType, astBuilder->getDefaultLayoutType()};
+            return astBuilder->getSpecializedBuiltinType(
+                makeArrayView(genericArguments),
+                "ConstantBufferType");
+        }
+
     default:
         break;
     }
     SLANG_UNREACHABLE("a core type that the shim does not know");
 }
 
-/// Does `type` hold a buffer: is it a buffer type, an array of a type that holds a
-/// buffer, or a struct with a field whose type holds a buffer?
+/// Does `type` hold a buffer or a parameter group: is it a buffer type or a parameter
+/// group type, an array of a type that holds one, or a struct with a field whose type
+/// holds one?
 ///
 /// `type` must be a type of the remastered front end that the shim can describe, as
 /// `tryGetASTTypeOfType()` decides.
 ///
-static bool doesTypeHoldBuffer(
+static bool doesTypeHoldBufferOrParameterGroup(
     const SlangRemastered::CompileScope& compileScope,
     const SlangRemastered::Value* type)
 {
@@ -579,13 +605,13 @@ static bool doesTypeHoldBuffer(
                 continue;
             const SlangRemastered::Value* typeOfField =
                 getFact(compileScope, SlangRemastered::Analysis::Signature, member).value;
-            if (doesTypeHoldBuffer(compileScope, typeOfField))
+            if (doesTypeHoldBufferOrParameterGroup(compileScope, typeOfField))
                 return true;
         }
         return false;
     }
 
-    // A scalar holds no buffer.
+    // A scalar holds neither.
     //
     if (SlangRemastered::isScalarCoreType(coreType))
         return false;
@@ -594,10 +620,14 @@ static bool doesTypeHoldBuffer(
     {
     case CoreType::RWStructuredBuffer:
     case CoreType::StructuredBuffer:
+    case CoreType::ConstantBuffer:
+    case CoreType::ParameterBlock:
         return true;
 
     case CoreType::Array:
-        return doesTypeHoldBuffer(compileScope, SlangRemastered::getElementTypeOfArrayType(type));
+        return doesTypeHoldBufferOrParameterGroup(
+            compileScope,
+            SlangRemastered::getElementTypeOfArrayType(type));
 
     // The elements of a vector that the shim can describe are scalars.
     //
@@ -750,16 +780,16 @@ static bool tryDescribeEntryPointParam(
     if (outParam.isUniform)
         return true;
 
-    // A buffer is no value that a stage takes as a varying input, and the remastered
-    // language states no rule that makes a uniform parameter of a parameter whose type
-    // holds one.
+    // Neither a buffer nor a parameter group is a value that a stage takes as a varying
+    // input, and the remastered language states no rule that makes a uniform parameter
+    // of a parameter whose type holds one.
     //
-    if (doesTypeHoldBuffer(state->compileScope, typeOfParam))
+    if (doesTypeHoldBufferOrParameterGroup(state->compileScope, typeOfParam))
     {
         diagnoseNotSupportedYet(
             sink,
-            "a parameter of an entry point whose type holds a buffer, without the rate "
-            "'Uniform'",
+            "a parameter of an entry point whose type holds a buffer or a parameter "
+            "group, without the rate 'Uniform'",
             loc);
         return false;
     }
@@ -798,7 +828,8 @@ static bool tryDescribeEntryPointParam(
 ///   the parameter, which it has reported itself.
 /// - The parameter has both the rate modifier `@Uniform` and the attribute
 ///   `[SystemValue(...)]`.
-/// - The parameter has no rate modifier `@Uniform`, and its type holds a buffer.
+/// - The parameter has no rate modifier `@Uniform`, and its type holds a buffer or a
+///   parameter group.
 /// - The parameter is a parameter of a compute entry point, and has neither the rate
 ///   modifier `@Uniform` nor the attribute `[SystemValue(...)]`.
 ///

@@ -175,6 +175,16 @@ const Value* getElementTypeOfBufferType(const Value* bufferType)
     return getArgumentsOfSpecializedValue(bufferType)[0];
 }
 
+bool hasFormOfParameterGroupType(const Value* type)
+{
+    return hasFormOfBufferType(type);
+}
+
+const Value* getElementTypeOfParameterGroupType(const Value* parameterGroupType)
+{
+    return getElementTypeOfBufferType(parameterGroupType);
+}
+
 bool doesValueHaveError(const Value* value)
 {
     if (isErrorValue(value))

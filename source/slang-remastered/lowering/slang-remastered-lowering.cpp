@@ -1615,6 +1615,26 @@ private:
                 return m_builder.getType(op, 2, operands);
             }
 
+        // The IR type of a constant buffer states the element type and the rules by
+        // which the element is laid out, as the IR type of a buffer does.
+        //
+        case CoreType::ConstantBuffer:
+            {
+                IRInst* operands[] = {
+                    lowerType(genericEnvironment, getElementTypeOfParameterGroupType(type)),
+                    m_builder.getType(Slang::kIROp_DefaultBufferLayoutType)};
+                return m_builder.getType(Slang::kIROp_ConstantBufferType, 2, operands);
+            }
+
+        // The IR type of a parameter block states the element type alone.
+        //
+        case CoreType::ParameterBlock:
+            {
+                IRInst* operands[] = {
+                    lowerType(genericEnvironment, getElementTypeOfParameterGroupType(type))};
+                return m_builder.getType(Slang::kIROp_ParameterBlockType, 1, operands);
+            }
+
         default:
             break;
         }
@@ -3549,6 +3569,18 @@ private:
                 return place;
             }
 
+        // The IR uses the value of a parameter group as the address of its element: a
+        // `load` of that value reads the element, and the address of a part of the
+        // element is computed from it.
+        //
+        case BodyNodeClass::ParameterGroupElement:
+            {
+                LoweredPlace place;
+                place.isAddress = true;
+                place.inst = lowerExpr(code, node->children[0]);
+                return place;
+            }
+
         // An `Element` that is a place has an array that is a place. The element has
         // an address of its own when the array has one, and is otherwise the element
         // of the value that the array is. The array stands before the index in the
@@ -3672,6 +3704,13 @@ private:
     ///
     static IRType* getTypeOfAddressOfPart(IRBuilder& builder, IRInst* baseAddress, IRType* partType)
     {
+        // The value of a parameter group stands for the address of its element, and the
+        // type of such a value states no access and no address space. The address of a
+        // part of the element is then a pointer with the default of each.
+        //
+        if (Slang::as<Slang::IRParameterGroupType>(baseAddress->getDataType()))
+            return builder.getPtrType(partType);
+
         // The address of a part is a pointer that allows what the address of the
         // whole allows, and that points into the same address space.
         //

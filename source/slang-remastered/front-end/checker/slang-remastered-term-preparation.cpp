@@ -2493,6 +2493,11 @@ PreparedTerm Checker::prepareMemberWithoutGenericArguments(
     if (isErrorTerm(base))
         return makeErrorTerm(term);
 
+    // A parameter group has no member of its own, and the term names a member of its
+    // element.
+    //
+    base = getTermInsideParameterGroups(base);
+
     const SourceRange range = getRangeOfNode(*context.tree, term);
     const UnownedStringSlice name = getSpellingOrEmpty(*context.tree, term->name);
 
@@ -2851,6 +2856,11 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
     if (doesValueHaveError(base->classifier))
         return makeErrorTerm(term);
 
+    // A parameter group has no element that an index names, and the term names an
+    // element of the element of the group.
+    //
+    base = getTermInsideParameterGroups(base);
+
     // The language lets a type declare subscripts, which the term then calls. We do
     // not handle the declarations of subscripts yet, so the bases that we handle are
     // those whose elements the compiler knows: an array, a vector and a buffer, after
@@ -2931,9 +2941,11 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
 BodyNode* Checker::checkIndexOfSubscript(const CheckContext& context, const CSTTerm* index)
 {
     // No one type is expected of an index, so we settle the term, which gives an
-    // integer literal its default type.
+    // integer literal its default type. The element of an index that is a parameter
+    // group is the index.
     //
-    BodyNode* value = settleTermAsProperValue(context, prepareTerm(context, index));
+    BodyNode* value =
+        settleTermAsProperValueThatIsNoParameterGroup(context, prepareTerm(context, index));
 
     // A diagnostic has reported a term with an error.
     //
@@ -4071,6 +4083,16 @@ BodyNode* Checker::checkTypeOfArgument(
     case ImplicitConversion::Kind::Identity:
         return settled;
 
+    // The element of a parameter group is a place that holds a value of the type of the
+    // parameter, and the argument denotes that place. The place allows reading alone,
+    // so `checkPlaceOfArgument` reports it for a passing mode that needs another
+    // access.
+    //
+    case ImplicitConversion::Kind::ElementOfParameterGroup:
+        return createElementOfNestedParameterGroups(
+            readIfPlace(settled),
+            conversion.parameterGroupCount);
+
     // A diagnostic has reported the error that keeps us from telling whether the place
     // holds a value of the type of the parameter. Whether the argument denotes a place
     // does not depend on that type, so the argument stands as it is, and
@@ -4080,9 +4102,9 @@ BodyNode* Checker::checkTypeOfArgument(
         return settled;
 
     // The place holds a value of another type, which we report as we report a value
-    // that has no conversion to the type of the parameter. A conversion of a kind that
-    // is not the identity would give the callee a new value, and not the place, so a
-    // new kind of conversion gets a case here that reports the place as well.
+    // that has no conversion to the type of the parameter. A conversion that computes a
+    // new value would give the callee that value, and not a place, so a new kind of
+    // such a conversion gets a case here that reports the place as well.
     //
     case ImplicitConversion::Kind::None:
         reportTermWithoutImplicitConversion(context, settled, param.type);

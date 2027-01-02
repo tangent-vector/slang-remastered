@@ -738,19 +738,23 @@ struct ImplicitConversion
         /// itself.
         ///
         Identity,
+
+        /// The value is a parameter group, and the converted value is its element. An
+        /// element that is a parameter group in turn can give its own element, and
+        /// `parameterGroupCount` says how many parameter groups the conversion goes
+        /// into. The element that it reaches has the expected classifier.
+        ///
+        ElementOfParameterGroup,
     };
 
     Kind kind = Kind::None;
-};
 
-/// Find the implicit conversion from a value whose classifier is `classifier` to a
-/// value whose classifier is `expectedClassifier`.
-///
-/// The identity is the one implicit conversion that the front end has so far. The value
-/// table gives one value for one classifier, so two classifiers are the same when the
-/// two pointers are.
-///
-ImplicitConversion findImplicitConversion(const Value* classifier, const Value* expectedClassifier);
+    /// For the kind `ElementOfParameterGroup`, the number of parameter groups, each the
+    /// element of the one before it, that the conversion goes into. The number is zero
+    /// for any other kind.
+    ///
+    Index parameterGroupCount = 0;
+};
 
 /// Does `conversion` say that there is an implicit conversion, which
 /// `Checker::applyImplicitConversion` can carry out?
@@ -764,6 +768,7 @@ inline bool doesImplicitConversionExist(const ImplicitConversion& conversion)
         return false;
 
     case ImplicitConversion::Kind::Identity:
+    case ImplicitConversion::Kind::ElementOfParameterGroup:
         return true;
     }
     SLANG_UNREACHABLE("a conversion has no kind");
@@ -2748,11 +2753,26 @@ public:
     ///
     BodyNode* settleTermAsProperValue(const CheckContext& context, const PreparedTerm& prepared);
 
+    /// Settle `prepared` as a term that must be a proper value, and whose type says
+    /// what the code around it means, as the type of the subject of a `switch`
+    /// statement does.
+    ///
+    /// A parameter group stands where its element does, so the code around such a term
+    /// asks about the type of the element. Returns what `settleTermAsProperValue`
+    /// returns for a term that settles as no parameter group, and otherwise the value
+    /// of the element of the group, or of the first element inside it that is no
+    /// parameter group.
+    ///
+    BodyNode* settleTermAsProperValueThatIsNoParameterGroup(
+        const CheckContext& context,
+        const PreparedTerm& prepared);
+
     /// Coerce `checkedTerm` to `expectedClassifier`: find the implicit conversion from
     /// the classifier of the term to `expectedClassifier`, and apply it to the value of
     /// the term. This is the subsumption rule of the checker, for a checked term that
     /// the code uses as a value. An argument that a parameter takes as a place has a
-    /// rule of its own, in `checkTypeOfArgument`, which takes the identity alone.
+    /// rule of its own, in `checkTypeOfArgument`, which takes only a conversion that
+    /// gives a place.
     ///
     /// Returns the converted value, whose classifier is `expectedClassifier`. A place
     /// is read first, because a conversion works on a value. Returns an error term when
@@ -2764,12 +2784,85 @@ public:
         BodyNode* checkedTerm,
         const Value* expectedClassifier);
 
+    /// Find the implicit conversion from a value whose classifier is `classifier` to a
+    /// value whose classifier is `expectedClassifier`.
+    ///
+    /// The front end has two implicit conversions: the identity, and the conversion
+    /// from a parameter group to its element. The value table gives one value for one
+    /// classifier, so two classifiers are the same when the two pointers are.
+    ///
+    ImplicitConversion findImplicitConversion(
+        const Value* classifier,
+        const Value* expectedClassifier);
+
     /// Apply `conversion`, which must be one that exists, to `value`: a checked term
     /// that denotes no place, and whose classifier the conversion converts from.
     ///
     /// Returns the checked term of the converted value.
     ///
     BodyNode* applyImplicitConversion(const ImplicitConversion& conversion, BodyNode* value);
+
+    /// Is `type` a parameter group type: a type of the core type `ConstantBuffer` or of
+    /// the core type `ParameterBlock`?
+    ///
+    bool isParameterGroupType(const Value* type);
+
+    /// Is `checkedTerm`, which is no error term, a parameter group: a proper value
+    /// whose type is a parameter group type?
+    ///
+    bool isParameterGroup(const BodyNode* checkedTerm);
+
+    /// Create the expression for the element of `parameterGroup`: a checked term that
+    /// denotes no place, and whose classifier is a parameter group type.
+    ///
+    /// Returns the place of the element, which allows reading alone.
+    ///
+    BodyNode* createElementOfParameterGroup(BodyNode* parameterGroup);
+
+    /// Create the expression for the element that is reached by going into
+    /// `parameterGroupCount` parameter groups from `parameterGroup`: the element of
+    /// `parameterGroup` for the count one, the element of that element for the count
+    /// two, and so on. `parameterGroup` must be a checked term that denotes no place,
+    /// and each element that the function goes into must be a parameter group.
+    ///
+    /// Returns the place of the element, which allows reading alone.
+    ///
+    BodyNode* createElementOfNestedParameterGroups(
+        BodyNode* parameterGroup,
+        Index parameterGroupCount);
+
+    /// Are `first` and `second` types of the same core type of parameter groups: both
+    /// types of `ConstantBuffer`, or both types of `ParameterBlock`?
+    ///
+    bool areTypesOfSameCoreTypeOfParameterGroups(const Value* first, const Value* second);
+
+    /// Get the type that the inference of generic arguments matches with
+    /// `declaredType`, the declared type of a parameter, for an argument of the type
+    /// `typeOfArgument`.
+    ///
+    /// A parameter group stands where its element does, so a parameter takes the
+    /// element of an argument that is a parameter group, and the element of that
+    /// element when it is a parameter group in turn. The one parameter that takes a
+    /// parameter group itself is a parameter whose declared type is a type of the same
+    /// core type of parameter groups.
+    ///
+    /// Returns the type of the first of these that the parameter can take as it is: the
+    /// argument, its element, the element of that element, and so on.
+    ///
+    const Value* getTypeThatParamTakesFromArgument(
+        const Value* typeOfArgument,
+        const Value* declaredType);
+
+    /// Get the checked term that a member term or a subscript term reaches into when
+    /// its base is `base`, which must be no error term.
+    ///
+    /// A parameter group has no member and no subscript of its own, so such a term
+    /// reaches into the element of a base that is a parameter group, and into the
+    /// element of that element when it is a parameter group in turn. Returns the place
+    /// of the first element that is no parameter group, or `base` itself when `base` is
+    /// no parameter group.
+    ///
+    BodyNode* getTermInsideParameterGroups(BodyNode* base);
 
     /// Get the checked term that gives the value of `checkedTerm` where a value is
     /// used: a read of the place for a term that denotes a place, and the term itself

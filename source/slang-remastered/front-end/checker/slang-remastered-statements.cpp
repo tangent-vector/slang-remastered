@@ -985,11 +985,14 @@ BodyNode* Checker::checkSwitch(const CheckContext& context, const CSTSwitchState
     BodyNode* node = createNode(BodyNodeClass::Switch, statement);
     List<const BodyNode*> children;
 
-    // A case states constants of the type of the subject. After a report of a subject
+    // A case states constants of the type of the subject, which is the type of the
+    // element for a subject that is a parameter group. After a report of a subject
     // whose type the language does not allow, the cases are checked as the cases of a
     // subject whose type has an error.
     //
-    BodyNode* subject = settleTermAsProperValue(context, prepareTerm(context, statement->subject));
+    BodyNode* subject = settleTermAsProperValueThatIsNoParameterGroup(
+        context,
+        prepareTerm(context, statement->subject));
     const Value* typeOfSubject =
         checkTypeOfSubjectOfSwitch(context, statement, subject->classifier);
     children.add(subject);
@@ -1368,14 +1371,17 @@ BodyNode* Checker::checkForIn(const CheckContext& context, const CSTForInStateme
     // The statement runs its body once for each element of its sequence, in order.
     // The program computes the sequence once, before the first run of the body, so
     // the sequence is a value, and the variable of the statement is not in scope in
-    // it. The parser has reported an `in` clause that the source text lacks.
+    // it. The sequence is the element of a term that is a parameter group. The parser
+    // has reported an `in` clause that the source text lacks.
     //
     const CSTInClause* inClause = statement->inClause;
     BodyNode* sequence = nullptr;
     if (inClause->hasFlag(CSTNodeFlag::IsMissing))
         sequence = createErrorExpr(inClause);
     else
-        sequence = settleTermAsProperValue(context, prepareTerm(context, inClause->sequence));
+        sequence = settleTermAsProperValueThatIsNoParameterGroup(
+            context,
+            prepareTerm(context, inClause->sequence));
     const Value* elementType = getElementTypeOfSequence(context, sequence);
 
     // The pattern declares the variable that holds the element of each run. A

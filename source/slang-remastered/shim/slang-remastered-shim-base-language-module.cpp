@@ -20,33 +20,90 @@
 namespace Slang
 {
 
-/// Whether a generic struct of the base-language module declares a parameter for an
-/// element count.
 ///
-enum class ElementCountParam
+/// The AST builder makes a type such as a vector type as a reference to a declaration
+/// that is registered under a *magic name*. The magic name is also the name of the
+/// class of the AST that such a type is an object of.
+///
+
+/// Create the declaration of a struct with the name `name`, for registration under the
+/// magic name `magicName`, which must name a class of types of the AST.
+///
+/// Returns the declaration, which has a modifier that states the magic name. The
+/// declaration has no parent yet, and is not registered with the AST builder yet.
+///
+static StructDecl* createMagicStructDecl(
+    ASTBuilder* astBuilder,
+    const char* name,
+    const char* magicName)
 {
-    NotDeclared,
-    Declared,
+    auto structDecl = astBuilder->create<StructDecl>();
+    structDecl->nameAndLoc.name = astBuilder->getNamePool()->getName(name);
+    auto magicTypeModifier = astBuilder->create<MagicTypeModifier>();
+    magicTypeModifier->magicName = magicName;
+    magicTypeModifier->magicNodeType = astBuilder->findSyntaxClass(UnownedStringSlice(magicName));
+    SLANG_ASSERT(magicTypeModifier->magicNodeType);
+    structDecl->modifiers.first = magicTypeModifier;
+    return structDecl;
+}
+
+/// Register `structDecl`, which `createMagicStructDecl()` created, with the AST builder
+/// under its magic name.
+///
+static void registerMagicStructDecl(ASTBuilder* astBuilder, StructDecl* structDecl)
+{
+    auto magicTypeModifier = structDecl->findModifier<MagicTypeModifier>();
+    SLANG_ASSERT(magicTypeModifier);
+    astBuilder->getSharedASTBuilder()->registerMagicDecl(structDecl, magicTypeModifier);
+}
+
+/// Add to `moduleDecl` the declaration of a struct with the name `name` that is not
+/// generic, and register it with the AST builder under the magic name `magicName`,
+/// which must name a class of types of the AST.
+///
+static void addMagicStruct(
+    ASTBuilder* astBuilder,
+    ModuleDecl* moduleDecl,
+    const char* name,
+    const char* magicName)
+{
+    StructDecl* structDecl = createMagicStructDecl(astBuilder, name, magicName);
+    moduleDecl->addMember(structDecl);
+    registerMagicStructDecl(astBuilder, structDecl);
+}
+
+/// The generic parameter that a generic struct of the base-language module declares
+/// after the type parameter that takes its element type.
+///
+enum class SecondGenericParam
+{
+    /// The struct declares no second generic parameter.
+    ///
+    None,
+
+    /// A value parameter of the type `int`, which takes an element count.
+    ///
+    ElementCount,
+
+    /// A type parameter, which takes the type that names the rules by which the program
+    /// layer lays out the element.
+    ///
+    LayoutType,
 };
 
 /// Add to `moduleDecl` the declaration of a generic struct with the name `name`, and
-/// register it with the AST builder under the magic name `magicName`.
+/// register it with the AST builder under the magic name `magicName`, which must name a
+/// class of types of the AST.
 ///
-/// The AST builder makes a type such as a vector type as a reference to a generic
-/// declaration that is registered under a *magic name*, at generic arguments. The magic
-/// name is also the name of the class of the AST that such a type is an object of, so
-/// `magicName` must name a class of types of the AST.
-///
-/// The generic declaration has a type parameter, which takes the element type. For
-/// `ElementCountParam::Declared`, it has a value parameter of the type `int` after it,
-/// which takes the element count.
+/// The generic declaration has a type parameter, which takes the element type, and
+/// after it the generic parameter that `secondGenericParam` names.
 ///
 static void addMagicGenericStruct(
     ASTBuilder* astBuilder,
     ModuleDecl* moduleDecl,
     const char* name,
     const char* magicName,
-    ElementCountParam elementCountParam)
+    SecondGenericParam secondGenericParam)
 {
     auto namePool = astBuilder->getNamePool();
     auto genericDecl = astBuilder->create<GenericDecl>();
@@ -56,32 +113,41 @@ static void addMagicGenericStruct(
     elementTypeParamDecl->parameterIndex = 0;
     genericDecl->addMember(elementTypeParamDecl);
 
-    if (elementCountParam == ElementCountParam::Declared)
+    switch (secondGenericParam)
     {
-        auto elementCountParamDecl = astBuilder->create<GenericValueParamDecl>();
-        elementCountParamDecl->nameAndLoc.name = namePool->getName("N");
-        elementCountParamDecl->type.type = astBuilder->getIntType();
-        elementCountParamDecl->parameterIndex = 1;
-        genericDecl->addMember(elementCountParamDecl);
-    }
+    case SecondGenericParam::None:
+        break;
 
-    auto structDecl = astBuilder->create<StructDecl>();
-    structDecl->nameAndLoc.name = namePool->getName(name);
-    auto magicTypeModifier = astBuilder->create<MagicTypeModifier>();
-    magicTypeModifier->magicName = magicName;
-    magicTypeModifier->magicNodeType = astBuilder->findSyntaxClass(UnownedStringSlice(magicName));
-    SLANG_ASSERT(magicTypeModifier->magicNodeType);
-    structDecl->modifiers.first = magicTypeModifier;
+    case SecondGenericParam::ElementCount:
+        {
+            auto elementCountParamDecl = astBuilder->create<GenericValueParamDecl>();
+            elementCountParamDecl->nameAndLoc.name = namePool->getName("N");
+            elementCountParamDecl->type.type = astBuilder->getIntType();
+            elementCountParamDecl->parameterIndex = 1;
+            genericDecl->addMember(elementCountParamDecl);
+            break;
+        }
+
+    case SecondGenericParam::LayoutType:
+        {
+            auto layoutTypeParamDecl = astBuilder->create<GenericTypeParamDecl>();
+            layoutTypeParamDecl->nameAndLoc.name = namePool->getName("L");
+            layoutTypeParamDecl->parameterIndex = 1;
+            genericDecl->addMember(layoutTypeParamDecl);
+            break;
+        }
+    }
 
     // A generic declaration holds the declaration that its parameters apply to as its
     // inner declaration, and has the name of that declaration.
     //
+    StructDecl* structDecl = createMagicStructDecl(astBuilder, name, magicName);
     genericDecl->inner = structDecl;
     structDecl->parentDecl = genericDecl;
     genericDecl->nameAndLoc = structDecl->nameAndLoc;
     moduleDecl->addMember(genericDecl);
 
-    astBuilder->getSharedASTBuilder()->registerMagicDecl(structDecl, magicTypeModifier);
+    registerMagicStructDecl(astBuilder, structDecl);
 }
 
 ModuleDecl* createBaseLanguageModuleInScope(ASTBuilder* astBuilder, Scope* scope)
@@ -112,37 +178,56 @@ ModuleDecl* createBaseLanguageModuleInScope(ASTBuilder* astBuilder, Scope* scope
 
     // The shim describes to the program layer the type of each parameter of a program
     // of the remastered front end, as a type of the AST. Besides a base type and a
-    // struct of the program, such a type can be an array, a vector or a structured
-    // buffer, and the AST builder hands out each of those three only once a generic
-    // declaration is registered under the magic name of its class. We declare each
-    // under the name that the legacy language gives it, which the compiler prints when
-    // it describes such a type to a user. The element count parameter has the type
-    // `int`, so these declarations follow the base types.
+    // struct of the program, such a type can be an array, a vector, a structured
+    // buffer, a constant buffer or a parameter block, and the AST builder hands out
+    // each of those only once a generic declaration is registered under the magic name
+    // of its class. We declare each under the name that the legacy language gives it,
+    // which the compiler prints when it describes such a type to a user. The element
+    // count parameter has the type `int`, so these declarations follow the base types.
     //
     addMagicGenericStruct(
         astBuilder,
         moduleDecl,
         "Array",
         "ArrayExpressionType",
-        ElementCountParam::Declared);
+        SecondGenericParam::ElementCount);
     addMagicGenericStruct(
         astBuilder,
         moduleDecl,
         "vector",
         "VectorExpressionType",
-        ElementCountParam::Declared);
+        SecondGenericParam::ElementCount);
     addMagicGenericStruct(
         astBuilder,
         moduleDecl,
         "StructuredBuffer",
         "HLSLSizedStructuredBufferType",
-        ElementCountParam::NotDeclared);
+        SecondGenericParam::None);
     addMagicGenericStruct(
         astBuilder,
         moduleDecl,
         "RWStructuredBuffer",
         "HLSLSizedRWStructuredBufferType",
-        ElementCountParam::NotDeclared);
+        SecondGenericParam::None);
+    addMagicGenericStruct(
+        astBuilder,
+        moduleDecl,
+        "ParameterBlock",
+        "ParameterBlockType",
+        SecondGenericParam::None);
+
+    // The type of a constant buffer of the AST states, after the element type, a type
+    // that names the rules by which the program layer lays out the element. The shim
+    // gives every constant buffer the type that names the default rules, which the AST
+    // builder hands out once a struct is registered under its magic name.
+    //
+    addMagicGenericStruct(
+        astBuilder,
+        moduleDecl,
+        "ConstantBuffer",
+        "ConstantBufferType",
+        SecondGenericParam::LayoutType);
+    addMagicStruct(astBuilder, moduleDecl, "DefaultDataLayout", "DefaultDataLayoutType");
 
     // We make the module the container declaration of `scope`, as the declaration of this
     // function requires of every definition.

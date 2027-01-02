@@ -322,7 +322,12 @@ A term whose classifier does not depend on what is expected of it checks against
 An _implicit conversion_ is a way in which the language lets a value of one classifier stand where a value of another is expected.
 The function finds the implicit conversion from the classifier of the term to the expected classifier, and applies that conversion to the value of the term.
 A term that denotes a place is read first, because a conversion works on a value.
-The identity, from a classifier to itself, is the one implicit conversion that the front end has so far, so such a term checks against its own classifier alone.
+The front end has two implicit conversions so far:
+
+- The identity, from a classifier to itself
+- The conversion from a [parameter group](#expressions) to its element, which the conversion of the element to the expected classifier follows
+
+Such a term therefore checks against its own classifier, and a parameter group checks against each classifier that its element checks against as well.
 
 Some code has to know whether a term checks against a classifier before it can say what the code around the term means: which candidate of a call takes an argument, which declaration takes a generic argument, and whether a tuple before brackets is a tuple type.
 The checker asks by checking the term in a _universe_ of its own.
@@ -1022,6 +1027,7 @@ The checker handles the following terms as expressions:
 | A subscript term whose base is a type                                                                                                                          | The array type, as [Type terms](#type-terms) describes                                                                                    |
 | A subscript term whose base is an expression of an array type or of a vector type                                                                              | An `Element` of the array or the vector and of the index, which must have an integer type                                                 |
 | A subscript term whose base is an expression of a buffer type                                                                                                  | A `BufferElement` of the buffer and of the index, which must have an integer type                                                         |
+| A member term or a subscript term whose base is an expression of a parameter group type                                                                        | What the term is with the `ParameterGroupElement` of the parameter group as its base, as the paragraphs below describe                    |
 | A member term whose base is an expression of a vector type                                                                                                     | An `Element` or a `Swizzle` of the vector, as the paragraphs below describe                                                               |
 | An application of an operator other than `&&` and `\|\|`                                                                                                       | A call of the functions with the name of the operator                                                                                     |
 | A `try` term                                                                                                                                                   | A `Try` of the call that is its operand, as [Error handling](#error-handling) describes                                                   |
@@ -1043,6 +1049,25 @@ A program can read and write the elements of an `RWStructuredBuffer`, so its `Bu
 A program can only read the elements of a `StructuredBuffer`, so its `BufferElement` is a value.
 The checker knows the two structs by their names, and does not yet call a subscript that a type declares.
 
+A _parameter group type_ is the struct `ConstantBuffer` or the struct `ParameterBlock` of the core module at an element type, and a _parameter group_ is a value of such a type.
+A parameter group holds one value of its element type, its _element_, which a program can read and cannot write.
+The element is a `ParameterGroupElement`: a place that allows reading alone, whether or not the expression of the parameter group is a place.
+The two structs declare no member, and the checker knows them by their names.
+A parameter group stands where its element does, which the checker brings about in five ways:
+
+- A member term or a subscript term whose base is a parameter group names a member or an element of the element of the group.
+  When that element is a parameter group in turn, the term goes into its element as well, and so on.
+  `getTermInsideParameterGroups` gives the base that such a term then has.
+- Where the type of a term says what the code around the term means, and no type is expected of the term, the code asks about the element of a term that is a parameter group.
+  The index of a subscript term, the subject of a `switch` statement and the sequence of a `for`-`in` statement are such terms, and `settleTermAsProperValueThatIsNoParameterGroup` settles each.
+- A parameter group converts implicitly to whatever its element converts to, by the subsumption rule.
+  The converted value is a `Read` of the `ParameterGroupElement`.
+- A parameter that takes a place takes the place of the element of an argument that is a parameter group.
+  That place allows reading alone, so the checker reports it for a passing mode that needs another access.
+- [Inference](#inference-of-generic-arguments) matches the type of the element with the declared type of a parameter.
+
+A term whose base is a parameter group type names no member: the type is no parameter group, and its struct declares nothing.
+
 A member term whose base is an expression of a vector type names elements of the vector, and no member that the struct `Vector` declares.
 The name is one to four letters, all of the set `xyzw` or all of the set `rgba`, and the letter at a position of either set names the element of the vector at that position.
 `prepareElementsOfVectorByName` checks such a term:
@@ -1053,7 +1078,7 @@ The name is one to four letters, all of the set `xyzw` or all of the set `rgba`,
 The checker reports any other name, and a name with a letter for an element that the vector does not have, with one diagnostic, which says that the name names no elements of the vector.
 It reports a member term of a vector whose element count is no constant as not supported, because it cannot tell which elements such a vector has.
 
-Two types are the same type exactly when they are the same value: the checker converts no value from one type to another yet.
+Two types are the same type exactly when they are the same value, and the checker converts a value from one type to another only when the value is a parameter group.
 An expression of another type than its expected type is reported with both types.
 A type with an error, which a diagnostic has reported, is compared with no other type, so one mistake gives one diagnostic.
 
@@ -1281,6 +1306,10 @@ The checker infers by the following rules:
   The two types must be the same but for the declared parameters of the function, and the generic argument of each declared parameter is what stands in its place in the type of the part: a type for a type parameter, and a compile-time value for a value parameter.
   For `func unbox<T>(box: Box<T>) -> T`, an argument of the type `Box<Int>` gives `T` the generic argument `Int`, and for `func count<let N : Int>(v: Fixed<N>) -> Int`, an argument of the type `Fixed<3>` gives `N` the generic argument `3`.
   The candidate is not applicable when the two types differ anywhere else, or when two parts give one declared parameter two generic arguments that differ.
+- A part that is a [parameter group](#expressions) is matched as its element, because a parameter takes the element of such an argument.
+  The type that the checker matches is then the element type of the parameter group, and the element type of that type when it is a parameter group type in turn.
+  For a `c` of the type `ConstantBuffer<Int>`, `identity(c)` therefore gives the `T` of `func identity<T>(a: T) -> T` the generic argument `Int`, and `c + 1` calls the operator at `Int`.
+  The one exception is a declared type that is a type of the same struct of parameter groups, which takes the parameter group itself: `func unwrap<T>(group: ConstantBuffer<T>) -> T` gets the generic argument `Int` from `c` as well.
   A stuck call in the type of a parameter gives no declared parameter a generic argument, because the checker does not invert the operation of the call, so the match lets the stuck call agree with whatever stands in its place.
   For `func next<let N : Int>(a: Fixed<N>, b: Fixed<N + 1>)`, the first argument gives `N` its generic argument, and the candidate is applicable when the second argument has the type `Fixed<N + 1>` at that generic argument.
 - A literal, a pending call and a tuple that is a part wait for the type that is expected of them.
