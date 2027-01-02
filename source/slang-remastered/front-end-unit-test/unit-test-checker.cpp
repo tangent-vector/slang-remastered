@@ -1803,8 +1803,8 @@ SLANG_UNIT_TEST(callsPassDefaultValues, NoRenderApi)
 
     // A parameter takes an argument that is a call with several candidates when its
     // type chooses one of them. The checker asks by checking the argument against the
-    // type in a trial, so an argument whose candidates the type does not decide gives
-    // one report, which is about the call that takes the argument.
+    // type in a universe, so an argument whose candidates the type does not decide
+    // gives one report, which is about the call that takes the argument.
     //
     SLANG_CHECK_RENDERING(
         getDiagnosticIDsOfModule,
@@ -2423,7 +2423,7 @@ SLANG_UNIT_TEST(subscriptsOfArraysDenoteElements, NoRenderApi)
         "30019");
 
     // An array takes one index, of the type `Int` or of the type `UInt`. The checker
-    // checks the index against each of the two types in a trial, so an index of the
+    // checks the index against each of the two types in a universe, so an index of the
     // type `UInt` gets no report, and an index that is neither gets one.
     //
     SLANG_CHECK_RENDERING(

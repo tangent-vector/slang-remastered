@@ -31,8 +31,8 @@ bool parseIntegerLiteral(UnownedStringSlice spelling, uint64_t& outValue);
 
 /// A list of diagnostics that have been reported and not yet passed to a sink.
 ///
-/// Each run of an analysis has a buffer, which holds the diagnostics of the run until
-/// the run ends.
+/// Each universe of a run has a buffer, which holds the diagnostics that the run
+/// reports in that universe. `Universe` describes universes.
 ///
 class DiagnosticBuffer
 {
@@ -40,6 +40,15 @@ public:
     DiagnosticBuffer() = default;
     DiagnosticBuffer(const DiagnosticBuffer&) = delete;
     DiagnosticBuffer& operator=(const DiagnosticBuffer&) = delete;
+
+    /// Take the diagnostics of `other`, which holds none afterward.
+    ///
+    DiagnosticBuffer(DiagnosticBuffer&& other);
+
+    /// Drop the diagnostics that the buffer holds, and take those of `other`, which
+    /// holds none afterward.
+    ///
+    DiagnosticBuffer& operator=(DiagnosticBuffer&& other);
 
     /// Drop the diagnostics that the buffer still holds.
     ///
@@ -70,10 +79,10 @@ public:
     ///
     Index getCount() const { return m_entries.getCount(); }
 
-    /// Drop each diagnostic that the buffer received after its first `count`
-    /// diagnostics. The buffer must hold at least `count` diagnostics.
+    /// Move each diagnostic of `other` to the end of this buffer, in the order in which
+    /// `other` received them. `other` holds none afterward.
     ///
-    void dropDiagnosticsAfterFirst(Index count);
+    void takeAllFrom(DiagnosticBuffer& other);
 
 private:
     /// One diagnostic that the buffer holds.
@@ -100,10 +109,35 @@ private:
     List<Entry> m_entries;
 };
 
+/// What a universe of a run holds: what the run has produced in the universe beside the
+/// results of its checking. `Universe` describes universes.
+///
+struct UniverseContents
+{
+    /// The diagnostics that the run has reported in the universe.
+    ///
+    DiagnosticBuffer diagnostics;
+
+    /// The key of each fact that the run has asked for in the universe while the
+    /// analysis of the fact was running, which is a cycle that the run has reported
+    /// there.
+    ///
+    List<AnalysisKey> keysOfReportedCycles;
+
+    /// The contents of the universe around this one. Null for the outermost universe of
+    /// a run, and for the contents of a universe that its run has left.
+    ///
+    UniverseContents* outer = nullptr;
+};
+
 /// One run of an analysis: the computation of one fact.
 ///
 struct AnalysisRun
 {
+    AnalysisRun() = default;
+    AnalysisRun(const AnalysisRun&) = delete;
+    AnalysisRun& operator=(const AnalysisRun&) = delete;
+
     /// The key of the fact that the run computes.
     ///
     AnalysisKey key;
@@ -113,14 +147,15 @@ struct AnalysisRun
     ///
     AnalysisRun* requester = nullptr;
 
-    /// The diagnostics that the run has reported.
+    /// The contents of the outermost universe of the run, whose diagnostics the run
+    /// passes to the sink of the checker when it ends.
     ///
-    DiagnosticBuffer diagnostics;
+    UniverseContents outermostUniverse;
 
-    /// The key of each fact that this run has asked for while the analysis of the fact
-    /// was running, which is a cycle that the checker has reported.
+    /// The contents of the current universe of the run: the universe in which the run
+    /// reports now.
     ///
-    List<AnalysisKey> keysOfReportedCycles;
+    UniverseContents* currentUniverse = &outermostUniverse;
 };
 
 /// The accesses that a place allows: a set of the enumerators of `Access`.
@@ -657,7 +692,7 @@ const CSTTerm* getTypeTermOrNull(const CSTTypeAscriptionClause* clause);
 /// an overload set can, and the classifier of the parameter that takes an argument says
 /// what the argument is. The checker therefore prepares an argument once, and judges it
 /// against the classifier of a declared parameter once for each declaration. It checks
-/// the argument against a classifier, in a trial, the first time that a declared
+/// the argument against a classifier, in a universe, the first time that a declared
 /// parameter with that classifier takes it. A later judgment against the same
 /// classifier uses the result of that check.
 ///
@@ -1353,56 +1388,87 @@ struct CheckContext
     const Scope* parameterScopeWhoseWhereClausesHold = nullptr;
 };
 
-/// A *trial* is a stretch of checking in which the checker reports nothing to the user:
-/// the trial drops each diagnostic that the checking reports in it.
+/// A *universe* holds what a stretch of checking produces beside its result: the
+/// diagnostics that the checking reports, and the notes of the cycles that it has
+/// reported.
 ///
-/// The checker runs an operation in a trial where it has to know whether the operation
-/// succeeds before it can say what the code means: whether a candidate of a call takes
-/// an argument, for example. It asks by doing the operation, and the operation has
-/// succeeded when it has reported nothing. The checker keeps what an operation that
-/// succeeded built, and drops what any other operation built, so the rules of the
-/// operation are stated once, in the operation.
+/// The checker checks in a universe of its own where it does not know yet whether the
+/// code means what it checks: whether a call calls a given candidate, for example. It
+/// does the operation there, which reports a failure as it does anywhere, and then it
+/// decides what becomes of the universe:
 ///
-/// A trial lasts from the construction of a `Trial` to its destruction, and covers the
-/// diagnostics of one run. An analysis that the checking asks for in the meantime is a
-/// run of its own. Its diagnostics are about another declaration, and they hold
-/// whatever the checker learns from the trial, so they are no part of the trial.
+/// - To *commit* a universe is to pass what it holds to the universe around it, as if
+///   the checking had run there.
+/// - To *discard* a universe is to drop what it holds.
+///
+/// An operation has succeeded when its universe holds no diagnostic. The rules of an
+/// operation are therefore stated once, in the operation, and the diagnostics of an
+/// operation that failed are those that the checker reports when it commits the
+/// universe.
+///
+/// A run reports in its *current universe*. Constructing a `Universe` *enters* a
+/// universe inside the current one, which is then the current universe, until the run
+/// *leaves* it and the universe around it is current again. The contents of a universe
+/// that the run has left can be kept, and committed later or dropped.
+///
+/// An analysis that the checking asks for in the meantime is a run of its own. Its
+/// diagnostics are about another declaration, and they hold whatever becomes of the
+/// universe, so they are no part of it.
 ///
 /// A warning counts as any other diagnostic does. The checker reports a warning only
 /// for a literal that its type cannot represent, while it prepares the literal.
 ///
-class Trial
+class Universe
 {
 public:
-    /// Begin a trial in the run of `context`.
+    /// Enter a universe inside the current universe of the run of `context`.
     ///
-    explicit Trial(const CheckContext& context);
+    explicit Universe(const CheckContext& context);
 
-    Trial(const Trial&) = delete;
-    Trial& operator=(const Trial&) = delete;
+    Universe(const Universe&) = delete;
+    Universe& operator=(const Universe&) = delete;
 
-    /// End the trial, and drop each diagnostic that the run has reported since the
-    /// trial began.
+    /// Leave the universe, when the run has not left it, and discard it.
     ///
-    ~Trial();
+    ~Universe();
 
-    /// Has the run reported a diagnostic since the trial began?
+    /// Has the run reported a diagnostic in the universe?
     ///
     bool hasReported() const;
 
+    /// Leave the universe, which must be the current universe of its run, and commit
+    /// it.
+    ///
+    void commit();
+
+    /// Leave the universe, which must be the current universe of its run, and give the
+    /// caller what it holds. The caller commits the contents with
+    /// `commitContentsOfUniverse`, or discards them by destroying them.
+    ///
+    UniverseContents leaveAndTakeContents();
+
 private:
-    /// The run whose diagnostics the trial covers.
+    /// Leave the universe, which must be the current universe of its run.
+    ///
+    void leave();
+
+    /// The run that entered the universe.
     ///
     AnalysisRun& m_run;
 
-    /// The number of diagnostics that the run held when the trial began.
+    /// What the universe holds.
     ///
-    Index m_diagnosticCountAtStart;
+    UniverseContents m_contents;
 
-    /// The number of cycles that the run had reported when the trial began.
+    /// Has the run left the universe?
     ///
-    Index m_reportedCycleCountAtStart;
+    bool m_hasRunLeft = false;
 };
+
+/// Commit `contents`, which a universe that the run of `context` has left held, to the
+/// current universe of that run. `contents` holds nothing afterward.
+///
+void commitContentsOfUniverse(const CheckContext& context, UniverseContents& contents);
 
 /// The checker of one module.
 ///
@@ -1462,7 +1528,7 @@ public:
     template<typename D>
     void diagnose(const CheckContext& context, const D& diagnostic)
     {
-        context.run->diagnostics.add(diagnostic);
+        context.run->currentUniverse->diagnostics.add(diagnostic);
     }
 
     /// Report that the compiler does not support `construct` yet, at `range`.
@@ -2332,13 +2398,13 @@ public:
         const PreparedTerm& prepared,
         const Value* expectedClassifier);
 
-    /// Check `prepared` against `expectedClassifier` in a trial, for code that has to
-    /// know whether the term checks before it can say what the code means.
+    /// Check `prepared` against `expectedClassifier` in a universe of its own, for code
+    /// that has to know whether the term checks before it can say what the code means.
     ///
-    /// Returns the checked term when the check reports nothing, and null when the check
-    /// reports a diagnostic, which the trial drops. The check of a term with an error
-    /// reports nothing, because a diagnostic has reported the error, so such a term
-    /// gives its `ErrorExpr`.
+    /// Returns the checked term, and commits the universe, when the check reports
+    /// nothing. Returns null, and discards the universe, when the check reports a
+    /// diagnostic. The check of a term with an error reports nothing, because a
+    /// diagnostic has reported the error, so such a term gives its `ErrorExpr`.
     ///
     BodyNode* tryCheckPreparedTerm(
         const CheckContext& context,
@@ -2576,7 +2642,7 @@ private:
     /// when it does.
     ///
     /// The function checks the argument against the classifier of the parameter in a
-    /// trial, through `tryCheckGenericArgument`. The judgment is of the kind
+    /// universe, through `tryCheckGenericArgument`. The judgment is of the kind
     /// `DoesNotCheck` for an argument whose check reports a diagnostic, and of the kind
     /// `BlockedByError` when the checked term has an error that a diagnostic has
     /// reported.
@@ -2591,7 +2657,7 @@ private:
         const DeclBinding* parameter,
         PreparedGenericArgument& ioArgument);
 
-    /// Check `ioArgument` against `classifier` in a trial, as `tryCheckPreparedTerm`
+    /// Check `ioArgument` against `classifier` in a universe, as `tryCheckPreparedTerm`
     /// checks its term, unless `ioArgument` holds the result of an earlier check
     /// against the same classifier. The function adds the result of a check that it
     /// makes to `ioArgument`.
@@ -3088,9 +3154,9 @@ private:
     /// Can `argument` be passed to a parameter that takes a value of the type
     /// `paramType`?
     ///
-    /// The function answers by checking the argument against `paramType` in a trial, as
-    /// `tryCheckPreparedTerm` does, so it reports nothing, and it answers `true` for an
-    /// argument or a type with an error that a diagnostic has reported.
+    /// The function answers by checking the argument against `paramType` in a universe,
+    /// as `tryCheckPreparedTerm` does, so it reports nothing, and it answers `true` for
+    /// an argument or a type with an error that a diagnostic has reported.
     ///
     /// An argument that stands for no term of the source text, which
     /// `judgeCandidateAtParameterTypesOf` makes, states a type alone. Nothing can check
@@ -3174,7 +3240,8 @@ private:
 
     /// Find the default type of `prepared`: the type that the term has when no type is
     /// expected of it, which is the type of the term as `settleTerm` settles it. The
-    /// function settles the term in a trial, so it reports nothing.
+    /// function settles the term in a universe, and discards the universe of a term
+    /// whose settling reports, so it reports nothing.
     ///
     /// Returns null for a term that has no default type:
     ///

@@ -754,13 +754,14 @@ BodyNode* Checker::tryCheckPreparedTerm(
     const PreparedTerm& prepared,
     const Value* expectedClassifier)
 {
-    // The trial drops what the check reports, and a check that reports has not given a
-    // term that the caller can use.
+    // We check in a universe of its own. A check that reports has not given a term that
+    // the caller can use, and we discard its universe, which holds the reports.
     //
-    Trial trial(context);
+    Universe universe(context);
     BodyNode* checkedTerm = checkPreparedTerm(context, prepared, expectedClassifier);
-    if (trial.hasReported())
+    if (universe.hasReported())
         return nullptr;
+    universe.commit();
     return checkedTerm;
 }
 
@@ -1293,8 +1294,8 @@ JudgmentOfGenericArgument Checker::judgeGenericArgument(
     if (isErrorValue(classifier))
         return judgment;
 
-    // The argument must check against the classifier. We check it in a trial, which
-    // drops the report of an argument that does not check: a judgment does not report
+    // The argument must check against the classifier. We check it in a universe, and
+    // discard the report of an argument that does not check: a judgment does not report
     // that a parameter does not accept its argument, because another declaration with
     // the same name can accept the argument.
     //
@@ -1710,16 +1711,18 @@ void Checker::reportGenericArgumentWithoutValue(
         diagnoseNotSupportedYet(context, judgment.unsupportedConstruct, range);
         return;
 
-    // The judgment comes from a check of the argument in a trial, which dropped what
-    // the check reported. We make the same check again, outside a trial, for its report
-    // alone: it says why the argument does not check, with a report for each element of
-    // a tuple that does not.
+    // The judgment comes from a check of the argument in a universe that we discarded
+    // with what the check reported. We make the same check again, in the current
+    // universe, for its report alone: it says why the argument does not check, with a
+    // report for each element of a tuple that does not.
     //
     case JudgmentOfGenericArgument::Kind::DoesNotCheck:
         {
-            const Index diagnosticCountBefore = context.run->diagnostics.getCount();
+            const DiagnosticBuffer& diagnostics = context.run->currentUniverse->diagnostics;
+            const Index diagnosticCountBefore = diagnostics.getCount();
             checkPreparedTerm(context, argument, getClassifierOfDeclaredParam(context, parameter));
-            SLANG_ASSERT(context.run->diagnostics.getCount() > diagnosticCountBefore);
+            SLANG_ASSERT(diagnostics.getCount() > diagnosticCountBefore);
+            SLANG_UNUSED(diagnostics);
             SLANG_UNUSED(diagnosticCountBefore);
             return;
         }

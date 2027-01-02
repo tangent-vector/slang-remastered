@@ -46,9 +46,10 @@
 // type.
 //
 // Where the checker has to know whether a term checks against a classifier before it
-// can say what the code means, it checks the term in a *trial*, which drops what the
-// check reports: `tryCheckPreparedTerm` does that. The rules of a check are therefore
-// stated once, in the functions that check.
+// can say what the code means, it checks the term in a *universe* of its own, which
+// holds what the check reports until the checker commits or discards it:
+// `tryCheckPreparedTerm` does that. The rules of a check are therefore stated once, in
+// the functions that check.
 //
 // A call chooses among the functions that its callee term names, each of which is a
 // *candidate*. For a value `a` whose type is a generic type parameter, the callee term
@@ -2381,16 +2382,19 @@ PreparedTerm Checker::prepareBaseOfSubscript(const CheckContext& context, const 
     if (doesTermHaveError(prepared))
         return makeErrorTerm(base);
 
-    // We settle the tuple as a tuple type in a trial, which drops the report of each
+    // We settle the tuple as a tuple type in a universe, and discard the report of each
     // element that is no proper type. A tuple that settles without a report is a tuple
     // type.
     //
     {
-        Trial trial(context);
+        Universe universe(context);
         const PreparedTerm tupleType =
             settleTermToward(context, prepared, m_values.getKindOfProperTypes());
-        if (!trial.hasReported())
+        if (!universe.hasReported())
+        {
+            universe.commit();
             return tupleType;
+        }
     }
 
     // A tuple with an element that is no proper type is a tuple of values. We decide
@@ -2526,8 +2530,8 @@ PreparedTerm Checker::prepareSubscriptTermWithBase(
 BodyNode* Checker::checkIndexOfSubscript(const CheckContext& context, const CSTTerm* index)
 {
     // A term that checks against `Int` is an index of that type, which is the default
-    // type of an integer literal. We check in a trial, which drops the report of a term
-    // that is no `Int`, because such a term can still be a `UInt`.
+    // type of an integer literal. We check in a universe, and discard the report of a
+    // term that is no `Int`, because such a term can still be a `UInt`.
     //
     const PreparedTerm prepared = prepareTerm(context, index);
     const Value* typeOfInt = getCoreType(CoreType::Int);
@@ -3452,13 +3456,14 @@ const Value* Checker::findCandidateOfDefaultTypes(
 const Value* Checker::findDefaultType(const CheckContext& context, const PreparedTerm& prepared)
 {
     // The default type of a term is the type of the term as `settleTerm` settles it, so
-    // we settle the term. We do so in a trial, which drops the report of a term that
-    // its defaults do not settle, and such a term has no default type.
+    // we settle the term. We do so in a universe, and discard the report of a term that
+    // its defaults do not settle: such a term has no default type.
     //
-    Trial trial(context);
+    Universe universe(context);
     const PreparedTerm settled = settleTerm(context, prepared);
-    if (trial.hasReported())
+    if (universe.hasReported())
         return nullptr;
+    universe.commit();
 
     // A diagnostic has reported a term with an error, whose settling reports nothing.
     //

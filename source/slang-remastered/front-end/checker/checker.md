@@ -307,10 +307,13 @@ No tuple is an interface, so the checker reports a tuple as a whole where the ki
 A generic declaration without generic arguments has no classifier yet, so a term that names one is no checked term, and the checker reports it wherever a classifier is expected.
 
 Some code has to know whether a term checks against a classifier before it can say what the code around the term means: which candidate of a call takes an argument, which declaration takes a generic argument, whether an index is an `Int` or a `UInt`, and whether a tuple before brackets is a tuple type.
-The checker asks by checking the term in a _trial_, which is a stretch of checking that reports nothing to the user: the trial drops each diagnostic that the checking reports in it, and a check that reports none has succeeded.
-`tryCheckPreparedTerm` checks a prepared term in a trial, and gives the checked term only when the check has succeeded.
+The checker asks by checking the term in a _universe_ of its own.
+A universe holds what a stretch of checking produces beside its result, which is the diagnostics that the checking reports, so checking in a universe reports nothing to the user.
+The code that entered the universe then decides what becomes of it: to _commit_ a universe is to pass what it holds to the universe around it, as if the checking had run there, and to _discard_ a universe is to drop what it holds.
+A check whose universe holds no diagnostic has succeeded.
+`tryCheckPreparedTerm` checks a prepared term in a universe, and commits the universe and gives the checked term only when the check has succeeded.
 The rules of a check are therefore stated once, in the functions that check, and the question has no rules of its own.
-An analysis that a check asks for during a trial is [a run of its own](#how-the-analyses-run), whose diagnostics are about another declaration, so they are no part of the trial.
+An analysis that a check asks for in a universe is [a run of its own](#how-the-analyses-run), whose diagnostics are about another declaration, so they are no part of the universe.
 
 A _rate_ says when a value is known.
 The checker tells two rates apart, in the order of time: a value of the rate `Compile` is known when the compiler checks the module that states the term, and a value of the rate `Link` is known when the modules of the program are linked.
@@ -393,7 +396,7 @@ The language requires that an element count is not negative, and the checker doe
 Nothing after the checker enforces the requirement either.
 The pass `checkForOutOfBoundAccess` over the IR reports an index into an array of such a type only when the index is a constant, and the compiler runs that pass only when its options ask for non-essential validation.
 A subscript term whose base has an error does not say whether it is an array type or [an element of an array](#expressions), so the checker judges nothing about the terms between its brackets, and reports only a mistake that it finds in one of those terms by itself, such as an undefined name.
-A tuple before the brackets is a tuple type when each of its elements denotes a proper type, which the checker finds out by settling the tuple as a tuple type in a trial, and a tuple of values otherwise.
+A tuple before the brackets is a tuple type when each of its elements denotes a proper type, which the checker finds out by settling the tuple as a tuple type in a [universe](#type-terms) that it commits only when the settling reports nothing, and a tuple of values otherwise.
 The checker decides that from the tuple alone, before it knows what the position of the subscript term expects, so it reports `(Int, 3)[2]` as a tuple of values with an element that is a type, even where a type is expected.
 
 A term names a _proper type_, which a variable can have, when its value is a struct, an enum, an associated type, a generic type parameter, the conforming type of an interface, a tuple type or a function type.
@@ -448,12 +451,12 @@ The term of an argument does not say what the argument is for, because a name ca
 A judgment does not report that a declared parameter does not accept its argument, or that the argument has no value, because another declaration with the same name can accept an argument that one declaration does not.
 It therefore takes two steps:
 
-1. `tryCheckPreparedTerm` checks the term against the classifier in a [trial](#type-terms), as the checker checks every other term.
-   An argument whose check reports a diagnostic does not check against the classifier, and the trial drops the report.
+1. `tryCheckPreparedTerm` checks the term against the classifier in a [universe](#type-terms), as the checker checks every other term.
+   An argument whose check reports a diagnostic does not check against the classifier, and the checker discards the universe with the report.
    The argument keeps the result of the check for each classifier, so the declarations that state one classifier share one check.
 2. `evaluateExpr` gives the value of the checked term at the rate `Link`, and says what keeps the term from having one, without a report.
 
-`reportGenericArgumentWithoutValue` reports an argument that does not check by making the same check outside a trial.
+`reportGenericArgumentWithoutValue` reports an argument that does not check by making the same check again, in the universe of the code around the argument.
 
 - Against a kind, the argument must denote a type of that kind, and a tuple is the tuple type of its elements.
   A type is known at every rate.
@@ -910,7 +913,7 @@ The checker therefore checks a term in two steps, and the description of the ste
 - To _check_ a prepared term against a classifier is to decide what is left with that classifier as the expected one, and to report a term that cannot have the classifier.
   The result is a checked term.
 - To _settle_ a prepared term is to decide what is left where no classifier is expected, so that each part of the term has its default type.
-  `findDefaultType` finds the default type of a term by settling the term in a [trial](#type-terms): a term whose settling reports a diagnostic has no default type.
+  `findDefaultType` finds the default type of a term by settling the term in a [universe](#type-terms): a term whose settling reports a diagnostic has no default type, and the checker discards the universe.
 
 A prepared term has one of the following kinds:
 
@@ -1075,7 +1078,7 @@ The description of how a call chooses its callee uses the following terms:
 
 An argument can be passed to a parameter in the following cases:
 
-- A parameter of the mode `in` or `borrow` takes an argument that checks against the type of the parameter, which the checker finds out by checking the argument in a [trial](#type-terms).
+- A parameter of the mode `in` or `borrow` takes an argument that checks against the type of the parameter, which the checker finds out by checking the argument in a [universe](#type-terms).
   Such an argument has the type of the parameter, or can be given that type, as a literal and a pending call can.
   A tuple among the arguments can be given a tuple type with as many elements as the tuple, when each element of the tuple checks against the corresponding element type: `f((1, 2))` applies to a parameter of the type `(Int, Float)`.
 - A parameter of the mode `out` takes an argument that is a place of the type of the parameter and allows writing.

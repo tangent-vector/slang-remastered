@@ -31,40 +31,96 @@ void DiagnosticBuffer::flushTo(DiagnosticSink* sink)
     clear();
 }
 
-void DiagnosticBuffer::dropDiagnosticsAfterFirst(Index count)
+DiagnosticBuffer::DiagnosticBuffer(DiagnosticBuffer&& other)
 {
-    SLANG_ASSERT(count <= m_entries.getCount());
-    for (Index i = count; i < m_entries.getCount(); i++)
-        m_entries[i].destroy(m_entries[i].diagnostic);
-    m_entries.setCount(count);
+    takeAllFrom(other);
+}
+
+DiagnosticBuffer& DiagnosticBuffer::operator=(DiagnosticBuffer&& other)
+{
+    clear();
+    takeAllFrom(other);
+    return *this;
+}
+
+void DiagnosticBuffer::takeAllFrom(DiagnosticBuffer& other)
+{
+    for (const Entry& entry : other.m_entries)
+        m_entries.add(entry);
+    other.m_entries.clear();
 }
 
 void DiagnosticBuffer::clear()
 {
-    dropDiagnosticsAfterFirst(0);
+    for (const Entry& entry : m_entries)
+        entry.destroy(entry.diagnostic);
+    m_entries.clear();
 }
 
-Trial::Trial(const CheckContext& context)
+Universe::Universe(const CheckContext& context)
     : m_run(*context.run)
-    , m_diagnosticCountAtStart(context.run->diagnostics.getCount())
-    , m_reportedCycleCountAtStart(context.run->keysOfReportedCycles.getCount())
 {
+    m_contents.outer = m_run.currentUniverse;
+    m_run.currentUniverse = &m_contents;
 }
 
-Trial::~Trial()
+Universe::~Universe()
 {
-    m_run.diagnostics.dropDiagnosticsAfterFirst(m_diagnosticCountAtStart);
-
-    // The run reports one cycle once, and notes each cycle that it has reported. A
-    // cycle that it reported in the trial has lost its diagnostic, so we drop the note
-    // as well: the run then reports the cycle when it asks for the same fact again.
-    //
-    m_run.keysOfReportedCycles.setCount(m_reportedCycleCountAtStart);
+    if (!m_hasRunLeft)
+        leave();
 }
 
-bool Trial::hasReported() const
+bool Universe::hasReported() const
 {
-    return m_run.diagnostics.getCount() > m_diagnosticCountAtStart;
+    return m_contents.diagnostics.getCount() != 0;
+}
+
+void Universe::leave()
+{
+    SLANG_ASSERT(!m_hasRunLeft);
+    SLANG_ASSERT(m_run.currentUniverse == &m_contents);
+    m_run.currentUniverse = m_contents.outer;
+    m_contents.outer = nullptr;
+    m_hasRunLeft = true;
+}
+
+void Universe::commit()
+{
+    leave();
+    UniverseContents& outer = *m_run.currentUniverse;
+    outer.diagnostics.takeAllFrom(m_contents.diagnostics);
+    for (const AnalysisKey& key : m_contents.keysOfReportedCycles)
+        outer.keysOfReportedCycles.add(key);
+    m_contents.keysOfReportedCycles.clear();
+}
+
+UniverseContents Universe::leaveAndTakeContents()
+{
+    leave();
+    return static_cast<UniverseContents&&>(m_contents);
+}
+
+void commitContentsOfUniverse(const CheckContext& context, UniverseContents& contents)
+{
+    UniverseContents& current = *context.run->currentUniverse;
+    current.diagnostics.takeAllFrom(contents.diagnostics);
+    for (const AnalysisKey& key : contents.keysOfReportedCycles)
+        current.keysOfReportedCycles.add(key);
+    contents.keysOfReportedCycles.clear();
+}
+
+/// Has `run` reported that the fact with the key `key` depends on itself, in its
+/// current universe or in a universe around that one?
+///
+static bool hasRunReportedCycle(const AnalysisRun& run, const AnalysisKey& key)
+{
+    for (const UniverseContents* universe = run.currentUniverse; universe;
+         universe = universe->outer)
+    {
+        if (universe->keysOfReportedCycles.contains(key))
+            return true;
+    }
+    return false;
 }
 
 Checker::Checker(CompileScope& compileScope, DiagnosticSink* sink)
@@ -131,7 +187,8 @@ AnalysisResult Checker::requireFact(AnalysisRun* requester, const AnalysisKey& k
     tables.beginEntry(key);
     const AnalysisResult result = runAnalysis(run);
     tables.completeEntry(key, result);
-    run.diagnostics.flushTo(m_sink);
+    SLANG_ASSERT(run.currentUniverse == &run.outermostUniverse);
+    run.outermostUniverse.diagnostics.flushTo(m_sink);
     return result;
 }
 
@@ -177,9 +234,9 @@ void Checker::reportCycle(AnalysisRun* requester, const AnalysisKey& key)
     // fact closes another chain, which is another cycle.
     //
     SLANG_ASSERT(requester);
-    if (requester->keysOfReportedCycles.contains(key))
+    if (hasRunReportedCycle(*requester, key))
         return;
-    requester->keysOfReportedCycles.add(key);
+    requester->currentUniverse->keysOfReportedCycles.add(key);
 
     // The run of the fact is `requester` or one of the runs that lead to it: an
     // analysis runs only inside the call of `requireFact` that began it, and that call
@@ -208,7 +265,7 @@ void Checker::reportCycle(AnalysisRun* requester, const AnalysisKey& key)
     const Index runCount = runsOfCycle.getCount();
     if (runCount == 1)
     {
-        requester->diagnostics.add(diagnostic);
+        requester->currentUniverse->diagnostics.add(diagnostic);
         return;
     }
 
@@ -230,7 +287,7 @@ void Checker::reportCycle(AnalysisRun* requester, const AnalysisKey& key)
             .neededFact = neededFact.produceString(),
             .dependent = getRangeToReport(dependentKey.binding)});
     }
-    requester->diagnostics.add(diagnostic);
+    requester->currentUniverse->diagnostics.add(diagnostic);
 }
 
 void appendDescriptionOfDeclaration(StringBuilder& builder, const DeclBinding* binding)
